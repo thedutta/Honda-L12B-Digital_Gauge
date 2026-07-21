@@ -22,7 +22,7 @@ data recording, built around an **ESP32-C3 SuperMini**.
   3. a **data-recording** screen.
 - **8× WS2812 shift-light:** warm-white idle → green → orange → hyper-flash → red across
   the rev range.
-- **MPU6050 IMU:** lateral/longitudinal g with session peak-hold.
+- **MPU6500 IMU:** lateral/longitudinal g with session peak-hold.
 - **2 buttons:** slide navigation, display on/off, and record start/stop.
 - **50 Hz data recording** to on-board flash, exportable over USB.
 

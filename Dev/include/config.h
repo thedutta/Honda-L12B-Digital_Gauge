@@ -5,12 +5,16 @@
 // ─────────────────────────────────────────────────────────────────────────────
 #pragma once
 
-// ── I²C bus (OLED + MPU6050, and a reserved header for a future ADS1115) ──────
-#define PIN_I2C_SDA        5
-#define PIN_I2C_SCL        6
+// ── I²C bus (OLED + MPU6500 + BME280, and a reserved header for a future ADS1115) ─
+// SDA/SCL on GPIO0/1 (swapped with the buttons) so the I²C block sits next to the
+// 3V3/GND power cluster on the board. Both pairs are non-strapping, so the swap is
+// electrically free.
+#define PIN_I2C_SDA        0
+#define PIN_I2C_SCL        1
 #define I2C_CLOCK_HZ       400000   // 400 kHz fast mode for 30+ FPS OLED
 #define OLED_I2C_ADDR      0x3C
-#define MPU6050_I2C_ADDR   0x68
+#define MPU6500_I2C_ADDR   0x68   // MPU6500 (AD0=low); 0x69 if AD0 high
+#define BME280_I2C_ADDR    0x76   // BME280 (SDO=low); 0x77 if SDO high
 
 // ── TFT SPI (pins also declared to TFT_eSPI via platformio build flags) ───────
 #define PIN_TFT_MOSI       3
@@ -31,8 +35,9 @@
 #define WS2812_COUNT       8
 
 // ── Buttons (INPUT_PULLUP, non-strapping — safe to pull low at boot) ──────────
-#define PIN_BTN_LEFT       0        // nav: cycle slides / long-press = recovery
-#define PIN_BTN_RIGHT      1        // act: displays on-off / record start-stop
+// On GPIO5/6 (swapped with I²C). Route both ground legs to the GND rail.
+#define PIN_BTN_LEFT       5        // nav: cycle slides / long-press = recovery
+#define PIN_BTN_RIGHT      6        // act: displays on-off / record start-stop
 
 // ── Backlight (LEDC PWM on GPIO21; configurable brightness) ───────────────────
 #define PIN_TFT_BACKLIGHT  21

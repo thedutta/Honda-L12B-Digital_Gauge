@@ -17,8 +17,8 @@ strapping pin (GPIO2/8/9), and CAN TX idles recessive.
 
 | GPIO | Connects to | Device | Function check |
 |---|---|---|---|
-| **5** | SDA | OLED + MPU6050 (+ future ADS1115) | general GPIO (ADC2) — I²C data, pull-up→3V3 ✓ |
-| **6** | SCL | OLED + MPU6050 (+ future ADS1115) | general GPIO — I²C clock, pull-up→3V3 ✓ |
+| **0** | SDA | OLED + MPU6500 (+ future ADS1115) | general GPIO (ADC1), not strapping — I²C data, pull-up→3V3 ✓ |
+| **1** | SCL | OLED + MPU6500 (+ future ADS1115) | general GPIO (ADC1), not strapping — I²C clock, pull-up→3V3 ✓ |
 | **3** | MOSI | TFT (ILI9341) | general GPIO (ADC1) — SPI data ✓ |
 | **4** | SCK | TFT | general GPIO (ADC1) — SPI clock ✓ |
 | **2** | CS | TFT | **strapping** — idles HIGH = deselected → boot-safe ✓ |
@@ -26,14 +26,14 @@ strapping pin (GPIO2/8/9), and CAN TX idles recessive.
 | **7** | CTX (D/TXD-in) | VP230 CAN | general GPIO — **+10 kΩ→3V3** keeps bus recessive at boot ✓ |
 | **20** | CRX (R/RXD-out) | VP230 CAN | UART0-RX — input at boot ✓ |
 | **10** | DIN | WS2812 NeoPixel | general GPIO — data out ✓ |
-| **0** | leg → GND | Button LEFT (nav) | general GPIO (ADC1), **not strapping on C3** — INPUT_PULLUP ✓ |
-| **1** | leg → GND | Button RIGHT (act) | general GPIO (ADC1), not strapping — INPUT_PULLUP ✓ |
+| **5** | leg → GND | Button LEFT (nav) | general GPIO (ADC2), **not strapping** — INPUT_PULLUP ✓ |
+| **6** | leg → GND | Button RIGHT (act) | general GPIO, not strapping — INPUT_PULLUP ✓ |
 | **21** | LED/BLK | TFT backlight | UART0-TX — LEDC PWM (brief harmless boot-log flicker) ✓ |
 | **9** | — | **BOOT — leave unconnected** | strapping/boot-select — never wire ✓ |
 | **EN** | RST | TFT **and** OLED reset | chip reset — both display resets tie here ✓ |
 | — | — | GPIO18/19 | **native USB D-/D+** — used internally, not on headers ✓ |
 
-Power: **3V3** → OLED, MPU6050, VP230, TFT logic (VCC=3V3, →5V if dim). **5V** → WS2812,
+Power: **3V3** → OLED, MPU6500, VP230, TFT logic (VCC=3V3, →5V if dim). **5V** → WS2812,
 TFT backlight. **One common GND** for everything incl. the charger 5V return and OBD ground.
 
 ---
@@ -48,14 +48,17 @@ TFT backlight. **One common GND** for everything incl. the charger 5V return and
   IO20  ●  CAN RXD  (VP230 CRX/R)     TFT SCK           ●  IO4
   IO21  ●  TFT Backlight (PWM)        TFT MOSI          ●  IO3
   IO10  ●  WS2812 DIN                 TFT CS            ●  IO2
-  IO9   ●  BOOT — leave unconnected   Button RIGHT →GND ●  IO1
-  IO8   ●  TFT DC/RS                  Button LEFT  →GND ●  IO0
+  IO9   ●  BOOT — leave unconnected   I²C SCL           ●  IO1
+  IO8   ●  TFT DC/RS                  I²C SDA           ●  IO0
   IO7   ●  CAN TXD (+10kΩ→3V3)        3V3 rail          ●  3V3
-  IO6   ●  I²C SCL                    GND (common)      ●  GND
-  IO5   ●  I²C SDA                    5V rail           ●  5V
+  IO6   ●  Button RIGHT →GND          GND (common)      ●  GND
+  IO5   ●  Button LEFT  →GND          5V rail           ●  5V
         └───────────────────────┐   ┌──────────────────┘
                                  │USB│
                                  └───┘
+
+  The right column now reads SCL · SDA · 3V3 · GND · 5V — a contiguous I²C+power
+  block, so each I²C device (OLED, MPU6500) is a clean 4-wire drop next to power.
 ```
 
 ### LEFT side (top → bottom)
@@ -68,8 +71,8 @@ TFT backlight. **One common GND** for everything incl. the charger 5V return and
 | 4 | IO9 | **BOOT — leave unconnected** |
 | 5 | IO8 | TFT **DC/RS** |
 | 6 | IO7 | CAN **TXD** → VP230 CTX (D) · **+10 kΩ to 3V3** |
-| 7 | IO6 | I²C **SCL** (OLED + MPU6050) |
-| 8 | IO5 | I²C **SDA** (OLED + MPU6050) |
+| 7 | IO6 | **Button RIGHT** (other leg → GND rail) |
+| 8 | IO5 | **Button LEFT** (other leg → GND rail) |
 
 ### RIGHT side (top → bottom)
 
@@ -78,9 +81,9 @@ TFT backlight. **One common GND** for everything incl. the charger 5V return and
 | 1 | IO4 | TFT **SCK** |
 | 2 | IO3 | TFT **MOSI** |
 | 3 | IO2 | TFT **CS** |
-| 4 | IO1 | **Button RIGHT** (other leg → GND) |
-| 5 | IO0 | **Button LEFT** (other leg → GND) |
-| 6 | 3V3 | **3.3 V rail** → OLED, MPU6050, VP230, TFT VCC |
+| 4 | IO1 | I²C **SCL** (OLED + MPU6500) |
+| 5 | IO0 | I²C **SDA** (OLED + MPU6500) |
+| 6 | 3V3 | **3.3 V rail** → OLED, MPU6500, VP230, TFT VCC |
 | 7 | GND | **common ground** |
 | 8 | 5V | **5 V rail** → WS2812, TFT backlight |
 
@@ -93,8 +96,8 @@ TFT backlight. **One common GND** for everything incl. the charger 5V return and
 
 **Buttons (active-low, internal pull-up):**
 ```
-Button LEFT:   leg A → IO0    leg B → GND
-Button RIGHT:  leg A → IO1    leg B → GND
+Button LEFT:   leg A → IO5    leg B → GND
+Button RIGHT:  leg A → IO6    leg B → GND
 ```
 `pinMode(pin, INPUT_PULLUP)` → HIGH idle, LOW pressed. No external resistor.
 (Optional 100 nF across each button's legs; also debounced in software.)

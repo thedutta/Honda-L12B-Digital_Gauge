@@ -12,7 +12,7 @@ RX independent of scheduling.
 | `CanBus` | Native TWAI wrapper. Phase-1 listen-only sniffer + supported-PID scan; Phase-2 Mode 01 request/response helpers |
 | `HealthMonitor` | Prioritised warnings engine (CRITICAL/WARN/INFO), evaluated against `vehicle_profile.h` thresholds |
 | `Displays` | `OledView` (U8g2) + `TftView` (TFT_eSPI) + `SlideManager` |
-| `Imu` | MPU6050 read, g-vector, peak-hold |
+| `Imu` | MPU6500 read, g-vector, peak-hold |
 | `PowerEstimator` | Accelerometer-dyno HP estimate + 0–100 km/h timer |
 | `RevLeds` | WS2812 revmeter / shift-light bands |
 | `Inputs` | Debounced buttons → nav / record / recovery events |
@@ -32,7 +32,7 @@ RX independent of scheduling.
 | Task | Priority | Cadence | Job |
 |---|---|---|---|
 | CAN | high | event | Phase-1 log / Phase-2 PID scheduler + bus-off recovery |
-| IMU | med | 100 Hz | MPU6050 read, g-vector, peak-hold |
+| IMU | med | 100 Hz | MPU6500 read, g-vector, peak-hold |
 | Input | med | 5 ms | debounce → events |
 | Render | low | ~30 FPS | OLED full-frame + TFT slide redraw from snapshot |
 | RevLED | low | ~60 Hz | RPM → LED bands |
@@ -76,7 +76,7 @@ slide 3). Displays-off blanks OLED+TFT+LEDs; the first button press while off ju
 
 - **Gear:** RPM ÷ road-speed matched to `gearRatios[]` within tolerance; no match / clutch-in
   → `N`/`–`. Optional auto-learn by clustering RPM/speed pairs.
-- **Power:** fuse MPU6050 longitudinal g (high-rate, grade-biased) with the speed derivative
+- **Power:** fuse MPU6500 longitudinal g (high-rate, grade-biased) with the speed derivative
   (grade-immune) → true acceleration; `P ≈ (m·a + F_aero + F_roll)·v`, corrected to crank HP.
   Accurate on flat WOT pulls; a peak-hold/pull tool, not a steady-state dyno.
 

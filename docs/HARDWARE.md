@@ -11,8 +11,8 @@ nothing that could be pulled low at power-on (a bus line or a button) sits on th
 
 | Signal | GPIO | Notes |
 |---|---|---|
-| I²C SDA | 5 | OLED + MPU6050 (+ reserved ADS1115 header). 4.7 kΩ pull-up → **3.3 V** |
-| I²C SCL | 6 | 4.7 kΩ pull-up → 3.3 V |
+| I²C SDA | 0 | OLED + MPU6500 (+ reserved ADS1115 header). 4.7 kΩ pull-up → **3.3 V** |
+| I²C SCL | 1 | 4.7 kΩ pull-up → 3.3 V |
 | TFT MOSI | 3 | ILI9341 |
 | TFT SCK | 4 | ILI9341 |
 | TFT CS | 2 | **strapping**: idles HIGH = deselected → boot-safe |
@@ -22,17 +22,17 @@ nothing that could be pulled low at power-on (a bus line or a button) sits on th
 | CAN TXD | 7 | **add 10 kΩ pull-up → 3.3 V** (keeps bus recessive at boot/reset) |
 | CAN RXD | 20 | UART0-RX pin — pure input at boot |
 | WS2812 DIN | 10 | 8 LEDs. See level-shift note below |
-| Button LEFT (nav) | 0 | INPUT_PULLUP, non-strapping — safe to press at boot |
-| Button RIGHT (act) | 1 | INPUT_PULLUP, non-strapping |
+| Button LEFT (nav) | 5 | INPUT_PULLUP, non-strapping — safe to press at boot |
+| Button RIGHT (act) | 6 | INPUT_PULLUP, non-strapping |
 | BOOT | 9 | **left as BOOT only** — never a button/bus, so it can't force download mode |
 
-`I²C_CLOCK = 400 kHz`. OLED I²C addr `0x3C`, MPU6050 `0x68`.
+`I²C_CLOCK = 400 kHz`. OLED I²C addr `0x3C`, MPU6500 `0x68`.
 
 ## Power
 
 - Switched **12 V ignition** feed (fused in the car's fuse box) → an **automotive-grade
   USB charger board** → 5 V rail on the perfboard (470 µF bulk + 0.1 µF per IC).
-- **3.3 V rail** from the SuperMini's onboard LDO feeds: ESP32-C3, OLED, MPU6050, VP230.
+- **3.3 V rail** from the SuperMini's onboard LDO feeds: ESP32-C3, OLED, MPU6500, VP230.
 - **5 V rail** feeds: WS2812 strip, TFT backlight.
 - Keep **WiFi/BT off** (LDO current budget; it's a gauge).
 
@@ -68,7 +68,8 @@ nothing that could be pulled low at power-on (a bus line or a button) sits on th
 | OLED | 2.42" SSD1309, I²C |
 | TFT | 2.8" ILI9341 240×320, SPI (red board) |
 | CAN transceiver | VP230 / SN65HVD230 (3.3 V) |
-| IMU | MPU6050 (I²C) |
+| IMU | MPU6500 6-axis (I²C, 0x68) |
+| Ambient sensor | BME280 temp/pressure/humidity (I²C, 0x76) |
 | Shift-light | 8× WS2812B |
 | Buttons | 2× tactile |
 | Power | automotive USB charger board + 470 µF |
