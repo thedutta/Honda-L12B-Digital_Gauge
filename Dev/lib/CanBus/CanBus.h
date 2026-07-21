@@ -1,0 +1,64 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  CanBus — ESP32-C3 native TWAI (CAN) wrapper.
+//
+//  Phase 1 (this file's focus): the discovery/diagnostic tool you run on the car
+//  to answer "CAN or K-line? which bitrate? which PIDs?" without a scanner:
+//    • LISTEN_ONLY sniffer  — zero bus disturbance, logs every frame + unique IDs
+//    • supported-PID scan   — active Mode 01 PID 00/20/40 enumeration
+//    • serial console        — drive it all over USB-CDC while parked
+//
+//  Phase 2 (later) reuses begin(Mode::Normal) + the request/response helpers for
+//  the live Mode 01 polling scheduler.
+// ─────────────────────────────────────────────────────────────────────────────
+#pragma once
+#include <Arduino.h>
+#include <stdint.h>
+
+namespace canbus {
+
+enum class Mode { ListenOnly, Normal };
+
+// Install + start the TWAI driver on the configured pins with an accept-all
+// filter. bitrate: 500000 or 250000. Returns false if the driver won't install.
+bool begin(Mode mode, uint32_t bitrate = 500000);
+
+// Stop + uninstall (safe to call when not running).
+void stop();
+
+// Convenience: stop() then begin() with new settings.
+bool reconfigure(Mode mode, uint32_t bitrate);
+
+// True once begin() has succeeded.
+bool isRunning();
+
+// ── Phase 1 diagnostics ──────────────────────────────────────────────────────
+
+// Drain all pending RX frames, printing each as "ID DLC  b0 b1 .. bn" and
+// maintaining a unique-ID activity table. Call frequently (from a task/loop).
+// Returns the number of frames processed this call.
+int sniffPoll(Stream& out);
+
+// Print the unique-ID table seen so far (id, count, last payload, Hz estimate).
+void printIdTable(Stream& out);
+
+// Active supported-PID enumeration. Requires Normal mode (will report if you're
+// in ListenOnly). Sends Mode 01 PID 0x00/0x20/0x40/0x60/0x80 support requests,
+// waits for 0x7E8 replies, and prints the exact list of PIDs this ECU answers.
+void enumerateSupportedPids(Stream& out);
+
+// Interactive one-line command handler for USB-CDC. Recognises:
+//   sniff | table | 500k | 250k | listen | normal | pids | help
+// Call once per loop; it reads a line if one is available (non-blocking).
+void serviceConsole(Stream& io);
+
+// ── Low-level request/response (shared with Phase 2) ─────────────────────────
+
+// Send a single-frame OBD-II request (functional 0x7DF): mode + optional pid.
+bool sendObdRequest(uint8_t mode, uint8_t pid, bool hasPid = true);
+
+// Wait up to timeoutMs for an OBD response (0x7E8..0x7EF) matching mode|0x40.
+// On success fills up to 8 payload bytes into buf and returns the byte count.
+int receiveObdResponse(uint8_t expectMode, uint8_t expectPid,
+                       uint8_t* buf, uint32_t timeoutMs = 100);
+
+}  // namespace canbus

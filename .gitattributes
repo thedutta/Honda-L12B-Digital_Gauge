@@ -1,0 +1,9 @@
+# Normalise line endings: LF in the repo, checked out native on each OS.
+* text=auto eol=lf
+
+# Treat these as binary (no EOL munging, no diff).
+*.png binary
+*.jpg binary
+*.stl binary
+*.3mf binary
+*.step binary

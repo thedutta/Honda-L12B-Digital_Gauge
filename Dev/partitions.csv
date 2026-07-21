@@ -1,0 +1,11 @@
+# Brio Gauge partition table — 4 MB flash (ESP32-C3 SuperMini)
+# Single app (no OTA) + a LittleFS data partition for recorded runs.
+# Name,   Type, SubType,  Offset,   Size,     Flags
+# NOTE: LittleFS reuses the 'spiffs' subtype (0x82). Partition is LABELLED
+# 'littlefs' -> Recorder must call LittleFS.begin(fmt, "/littlefs", n, "littlefs").
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xe000,   0x2000,
+app0,     app,  ota_0,    0x10000,  0x280000,
+littlefs, data, spiffs,   0x290000, 0x160000,
+# app0  = 2.5 MB firmware
+# littlefs = 1.375 MB for run_XXXX.bin recordings (~ hours at 50 Hz)
