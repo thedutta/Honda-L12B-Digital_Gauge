@@ -14,6 +14,8 @@
 #include "Telemetry.h"
 #ifdef APP_SNIFFER
 #include "CanBus.h"
+#else
+#include "Displays.h"
 #endif
 
 static void printBanner() {
@@ -60,12 +62,14 @@ void setup() {
         Serial.println(F("If silent: try '250k'. If still silent but bus reads ~60Ω, do 'normal' then 'pids'."));
     }
 #else
-    // TODO(milestone 2+): init displays, then create FreeRTOS tasks:
-    //   xTaskCreate(canTask,    "can",    4096, nullptr, PRIO_CAN,    nullptr);
-    //   xTaskCreate(imuTask,    "imu",    3072, nullptr, PRIO_IMU,    nullptr);
-    //   xTaskCreate(inputTask,  "input",  2048, nullptr, PRIO_INPUT,  nullptr);
-    //   xTaskCreate(renderTask, "render", 4096, nullptr, PRIO_RENDER, nullptr);
-    //   xTaskCreate(revLedTask, "revled", 2048, nullptr, PRIO_REVLED, nullptr);
+    // ── Displays (milestone 2) ───────────────────────────────────────────────
+    displays::begin();
+    displays::showBootSplash();
+    delay(1500);   // let the easter egg breathe
+
+    // TODO(next milestones): create FreeRTOS tasks (CAN / IMU / Input / Render /
+    // RevLED) and drive slide selection from the Inputs module. For now the loop
+    // below renders directly and auto-cycles slides so all three are visible.
 #endif
 }
 
@@ -75,11 +79,16 @@ void loop() {
     canbus::serviceConsole(Serial);
     delay(2);
 #else
-    // Heartbeat until the real tasks take over.
-    static uint32_t last = 0;
-    if (millis() - last >= 2000) {
-        last = millis();
-        Serial.printf("[hb] up %lus\n", millis() / 1000);
+    // Render loop. TEMP: auto-cycle slides every 3 s until the Inputs module
+    // drives navigation. Telemetry is all zeros until the CAN task lands.
+    static uint32_t lastCycle = 0;
+    static int slide = 0;
+    TelemetryData d = Telemetry.snapshot();
+    displays::renderOled(d);
+    displays::renderTft(d, (displays::Slide)slide);
+    if (millis() - lastCycle >= 3000) {
+        lastCycle = millis();
+        slide = (slide + 1) % displays::SLIDE_COUNT;
     }
     delay(50);
 #endif

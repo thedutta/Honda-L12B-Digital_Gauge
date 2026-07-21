@@ -18,6 +18,9 @@
 #define PIN_TFT_CS         2        // strapping: idles HIGH = deselected. Safe.
 #define PIN_TFT_DC         8        // strapping: high-Z load, CS-gated. Safe.
 // TFT RST -> EN (chip reset), no GPIO.
+#define TFT_ROTATION       0        // 0 = portrait 240x320 (matches render). 1/3 = landscape.
+#define OLED_W             128
+#define OLED_H             64
 
 // ── CAN (VP230 / SN65HVD230) ──────────────────────────────────────────────────
 #define PIN_CAN_TX         7        // add 10 kΩ pull-up to 3V3 (recessive at boot)
