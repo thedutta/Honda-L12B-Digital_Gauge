@@ -43,6 +43,7 @@ Brio_Gauge/
 │   └── src/main.cpp
 ├── docs/
 │   ├── HARDWARE.md         ← pinout, power, BOM, soldering notes
+│   ├── WIRING.md           ← protoboard soldering reference (physical side tables)
 │   ├── ARCHITECTURE.md     ← firmware design, tasks, data flow, UX
 │   └── CAN_GUIDE.md        ← protocol testing (no scanner), sniffer usage, PIDs
 ├── CAD/                    ← 3D-printed enclosure (WIP)
