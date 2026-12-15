@@ -1,28 +1,48 @@
 // ─────────────────────────────────────────────────────────────────────────────
 //  vehicle_profile.h — the ONE place car-specific constants live.
 //
-//  The Brio is actively evolving (L15A swap + wheels + tires incoming). When any
-//  of that changes, edit THIS FILE ONLY — no logic elsewhere hardcodes these.
+//  The Brio is evolving (L-series swap incoming). When the car changes, edit
+//  THIS FILE ONLY — no logic elsewhere hardcodes these.
 //
-//  Current profile: 2012 Honda Brio, 1.2L L12B i-VTEC, 5-speed manual, stock.
+//  Current profile: 2012 Honda Brio, 1.2L L12B i-VTEC, 5MT, stock, on E20.
+//  L12B facts: 88 PS @ 6000, 109 Nm @ 4500, redline 6500, fuel cut ~6800.
+//  Its i-VTEC is the ECONOMY type (one intake valve idled below ~2.1k, load-
+//  dependent), so the green→yellow split is the torque band, not a cam switch.
 //  Values marked TODO(calibrate) are estimates — refine from recorded runs.
 // ─────────────────────────────────────────────────────────────────────────────
 #pragma once
 
 namespace vehicle {
 
-// ── Rev / shift thresholds (rpm) ──────────────────────────────────────────────
-constexpr int   kIdleRpm        = 800;
-constexpr int   kRevMeterStart  = 3000;   // LEDs stay dim warm-white below this
-constexpr int   kBandGreenMax   = 4500;   // green  < 4.5k
-constexpr int   kBandOrangeMax  = 5900;   // orange 4.5–5.9k
-constexpr int   kBandFlashMax   = 6400;   // hyper-flash orange 5.9–6.4k
-constexpr int   kRedline        = 6800;   // solid red above kBandFlashMax
-constexpr int   kShiftRpm       = 5900;   // OLED gear box inverts at/above this
+// ── Engine ────────────────────────────────────────────────────────────────────
+constexpr int   kIdleRpm        = 750;
+constexpr int   kRedline        = 6500;
+constexpr int   kFuelCutRpm     = 6800;
+constexpr float kDisplacementL  = 1.198f;
 
-// ── Drivetrain (gear estimation from RPM ÷ road speed) ────────────────────────
-// gearRatio[i] = engine rpm per km/h in gear (i+1). TODO(calibrate): verify on
-// the car (drive each gear steady, log rpm & speed) or let auto-learn fill these.
+// ── Rev bar (8 × WS2812, 1 LED per 1000 rpm, fractional last LED) ─────────────
+constexpr int   kRpmPerLed      = 1000;   // 1500 rpm = LED1 full + LED2 half
+constexpr int   kPowerBandRpm   = 4200;   // green below, solid yellow from here
+constexpr int   kBestShiftRpm   = 6400;   // max-accel shift point. TODO(calibrate) from power curve
+constexpr int   kShiftFlashRpm  = kBestShiftRpm - 500;  // red 8 Hz flash from here
+constexpr float kShiftFlashHz   = 8.0f;
+
+// Cold engine: shift flash comes in early, LED8 glows blue while far from temp.
+constexpr int   kColdShiftRpm     = 4000;   // flash point when stone cold
+constexpr float kWarmStartC       = 40.0f;  // warmth 0 at/below this
+constexpr float kWarmFullC        = 80.0f;  // warmth 1 at/above this
+constexpr float kColdBlueFullC    = 60.0f;  // LED8 full blue below this
+constexpr float kColdBlueOffC     = 75.0f;  // LED8 blue gone above this
+constexpr float kNoPushSeconds    = 30.0f;  // all-blue "don't move yet" after start
+
+// Calm mode: bar hides if no spirited driving; floor it once to wake.
+constexpr int   kCalmSpiritedRpm  = 3000;   // any rpm above this resets the timer
+constexpr float kCalmAfterS       = 300.0f; // 5 min without spirited driving → calm
+constexpr int   kCalmWakeRpm      = 4000;   // wake on this rpm…
+constexpr float kCalmWakeThrottle = 70.0f;  // …or this throttle % (L12B TPS reads ~11% closed)
+
+// ── Drivetrain (gear from RPM ÷ road speed) ──────────────────────────────────
+// gearRatio[i] = engine rpm per km/h in gear (i+1). TODO(calibrate) on the car.
 constexpr int   kNumGears       = 5;
 constexpr float kGearRpmPerKmh[kNumGears] = {
     148.0f,  // 1st
@@ -31,34 +51,54 @@ constexpr float kGearRpmPerKmh[kNumGears] = {
      43.0f,  // 4th
      35.0f,  // 5th
 };
-constexpr float kGearMatchTolerance = 0.12f;  // ±12% band to accept a gear
-constexpr float kFinalDrive        = 4.294f;  // TODO(calibrate)
-constexpr float kTireCircumferenceM = 1.79f;  // 175/65 R14 ≈ 1.79 m. TODO(wheels)
+constexpr float kGearMatchTolerance = 0.08f;  // ±8% band to accept a gear
+constexpr int   kGearStableMs       = 500;    // candidate must hold this long to show
+constexpr int   kGearDropMs         = 150;    // hide stale gear this fast when it breaks
+constexpr float kTireCircumferenceM = 1.79f;  // 175/65 R14. TODO(wheels)
 
 // ── Traction / friction circle (g) ────────────────────────────────────────────
 constexpr float kTractionLimitG = 0.80f;  // stock tires, dry. TODO(calibrate)
-constexpr float kWarnMarginPct  = 0.10f;  // danger ring at limit × (1 - margin)
-constexpr float kDangerRingG    = kTractionLimitG * (1.0f - kWarnMarginPct); // ≈0.72
+constexpr float kWarnMarginPct  = 0.10f;
+constexpr float kDangerRingG    = kTractionLimitG * (1.0f - kWarnMarginPct);
 
-// ── PowerEstimator (accelerometer-dyno) ───────────────────────────────────────
+// ── Power (accelerometer dyno) ───────────────────────────────────────────────
 constexpr float kMassKg          = 1010.0f; // kerb ~920 + driver/fuel. TODO(calibrate)
-constexpr float kCdA             = 0.68f;   // drag area (Cd·A) m². TODO(calibrate)
-constexpr float kRollingResist   = 0.013f;  // rolling resistance coeff
-constexpr float kDrivetrainLoss  = 0.15f;   // wheel→crank correction (~15%)
-constexpr float kAirDensity      = 1.20f;   // kg/m³
+constexpr float kCdA             = 0.68f;   // TODO(calibrate) via coast-down
+constexpr float kRollingResist   = 0.013f;
+constexpr float kDrivetrainLoss  = 0.15f;
+constexpr float kAirDensity      = 1.20f;
+
+// ── Engine power from calculated load (always available, unlike the IMU dyno) ─
+// hp = load × T(rpm) × rpm / 7121. L12B: 88 PS @ 6000, 109 Nm @ 4500 (stock).
+constexpr float kRatedHp          = 87.0f;  // power card full scale. TODO(L swap)
+constexpr int   kTorquePts        = 6;
+constexpr float kTorqueRpm[6]     = {1000.0f, 2000.0f, 3000.0f, 4500.0f, 6000.0f, 6800.0f};
+constexpr float kTorqueNm[6]      = {  78.0f,   92.0f,  100.0f,  109.0f,  103.0f,   90.0f};
+
+// ── Fuel (speed-density estimate; no MAF on the L12B) ────────────────────────
+constexpr float kVolEff          = 0.85f;   // TODO(calibrate) — folded into kFuelCal
+constexpr float kStoichAfr       = 13.6f;   // E20 (petrol 14.7, ethanol 9.0, by mass)
+constexpr float kFuelDensityKgL  = 0.750f;  // E20
+constexpr float kFuelCal         = 1.00f;   // tank-to-tank correction. TODO(calibrate)
+constexpr float kTpsClosedPct    = 14.0f;   // ≤ this = throttle closed (raw TPS idles ~11%)
 
 // ── MAP / boost ───────────────────────────────────────────────────────────────
-// NA today: MAP maxes ~100 kPa. If a turbo L15 goes in, readings above this flip
-// the telemetry MAP gauge into a boost gauge automatically.
-constexpr float kMapBoostThresholdKpa = 105.0f;
+constexpr float kMapBoostThresholdKpa = 105.0f;  // turbo L-swap → MAP gauge becomes boost
 
-// ── Health thresholds ─────────────────────────────────────────────────────────
+// ── Health thresholds (feed the info bar rules in Insights) ──────────────────
 constexpr float kCoolantWarnC     = 105.0f;
 constexpr float kCoolantCritC     = 110.0f;
-constexpr float kCoolantColdC     = 60.0f;   // below = "take it easy" info
 constexpr float kIatWarnC         = 60.0f;
-constexpr float kVoltLowRunning   = 11.5f;   // engine running, alternator should hold >13
+constexpr float kVoltLowRunning   = 13.0f;
+constexpr float kVoltFailRunning  = 12.2f;   // below this while running: alternator not charging
+constexpr float kEctRiseMinC      = 90.0f;   // "rising fast" only once warm …
+constexpr float kEctRiseCPerS     = 0.5f;    // … and climbing ≥ 5 °C in 10 s (fan / coolant loss)
 constexpr float kVoltHigh         = 15.0f;
-constexpr float kFuelTrimWarnPct  = 10.0f;   // |LTFT| beyond this = warn
+constexpr float kFuelTrimWarnPct  = 12.0f;   // |STFT+LTFT| (E20 shifts LTFT +3..+6)
+constexpr float kKnockTimingDeg   = 5.0f;    // advance below this under low-rpm load = retard
+constexpr float kIdleMapHighKpa   = 35.0f;   // warm idle MAP above this = lash/cat suspect
+constexpr float kCruiseLoadHigh   = 50.0f;   // % load at flat 80 km/h = drag suspect
+constexpr float kThermostatLowC   = 75.0f;   // ECT below this at highway cruise
+constexpr float kIdleBurnHighLph  = 1.2f;
 
 }  // namespace vehicle

@@ -5,14 +5,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
 #pragma once
 
-// ── I²C bus (OLED + MPU6500 + BME280, and a reserved header for a future ADS1115) ─
+// ── I²C bus (MPU6500 + BME280, and a reserved header for a future ADS1115) ────────
+// (The 2.42" OLED was dropped from the build — the TFT carries everything now.)
 // SDA/SCL on GPIO0/1 (swapped with the buttons) so the I²C block sits next to the
 // 3V3/GND power cluster on the board. Both pairs are non-strapping, so the swap is
 // electrically free.
 #define PIN_I2C_SDA        0
 #define PIN_I2C_SCL        1
-#define I2C_CLOCK_HZ       400000   // 400 kHz fast mode for 30+ FPS OLED
-#define OLED_I2C_ADDR      0x3C
+#define I2C_CLOCK_HZ       400000
 #define MPU6500_I2C_ADDR   0x68   // MPU6500 (AD0=low); 0x69 if AD0 high
 #define BME280_I2C_ADDR    0x76   // BME280 (SDO=low); 0x77 if SDO high
 
@@ -22,9 +22,7 @@
 #define PIN_TFT_CS         2        // strapping: idles HIGH = deselected. Safe.
 #define PIN_TFT_DC         8        // strapping: high-Z load, CS-gated. Safe.
 // TFT RST -> EN (chip reset), no GPIO.
-#define TFT_ROTATION       0        // 0 = portrait 240x320 (matches render). 1/3 = landscape.
-#define OLED_W             128
-#define OLED_H             64
+#define TFT_ROTATION       1        // landscape 320x240 (3 = landscape flipped 180°)
 
 // ── CAN (VP230 / SN65HVD230) ──────────────────────────────────────────────────
 #define PIN_CAN_TX         7        // add 10 kΩ pull-up to 3V3 (recessive at boot)
@@ -33,11 +31,16 @@
 // ── WS2812 revmeter / shift-light ─────────────────────────────────────────────
 #define PIN_WS2812_DIN     10
 #define WS2812_COUNT       8
+#define LED_MAX_PERCEIVED  0.40f    // cap: 40% perceived (L*) brightness — these get bright
+#define LED_FRAME_MS       10       // 100 Hz LED update (smooth fades, clean 8 Hz flash)
 
 // ── Buttons (INPUT_PULLUP, non-strapping — safe to pull low at boot) ──────────
 // On GPIO5/6 (swapped with I²C). Route both ground legs to the GND rail.
-#define PIN_BTN_LEFT       5        // nav: cycle slides / long-press = recovery
-#define PIN_BTN_RIGHT      6        // act: displays on-off / record start-stop
+#define PIN_BTN_LEFT       5        // A "nav":  short = next preset, long = smart-enlarge on/off
+#define PIN_BTN_RIGHT      6        // B "act":  short = context (ack / record), long = screen off
+#define BTN_DEBOUNCE_MS    25
+#define BTN_LONG_MS        600
+#define BTN_BOTH_MS        800      // both held → menu (future)
 
 // ── Backlight (LEDC PWM on GPIO21; configurable brightness) ───────────────────
 #define PIN_TFT_BACKLIGHT  21
@@ -54,6 +57,11 @@
 #define FEATURE_POWER_EST  1
 // Future drop-in: analog senders via ADS1115 on the reserved I²C header.
 #define FEATURE_ADS1115    0
+// Bench mode: synthesize a scripted drive instead of reading CAN (pio run -e demo).
+#ifndef FEATURE_DEMO
+#define FEATURE_DEMO       0
+#endif
+#define UI_FRAME_MS        33       // ~30 fps UI tick (dirty strips only when static)
 
 // ── FreeRTOS task priorities (single-core C3; higher = more urgent) ───────────
 #define PRIO_CAN           5

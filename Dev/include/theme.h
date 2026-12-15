@@ -1,0 +1,97 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  theme.h — the visual language.
+//
+//  Structure, spacing and motion come from the reference reel (Kind of Device
+//  "square device" UI test, inspiration-theme.mp4). Colour follows Honda
+//  interior lighting: black, dark greys, red and amber/orange only. No blue,
+//  no bright fills; the screen must never be the brightest thing in the cabin.
+//
+//    near-black canvas, charcoal bento tiles, hairline borders
+//    HERO tile = a lighter dark-grey card with bold red visuals
+//    amber numerals on dark tiles, orange segment bars, red for the hero/level/power
+//    coral card with heavy extended type → splash card, recording
+//    tiny tracked caps labels "GRADE · CLIMB", status dot, live micro-bars
+//    "under the hood" motion: wireframes fly in (with a lagging echo), light up,
+//    content fades in; exits glitch (maroon + red/amber split); cards kept
+//    across a change blank, re-size as wireframes and rematerialise.
+//
+//  Colours are RGB565 with the hex beside them. Fonts are baked from
+//  assets/fonts by tools/make_vlw.py into include/fonts/brio_fonts.h.
+// ─────────────────────────────────────────────────────────────────────────────
+#pragma once
+#include <stdint.h>
+
+namespace theme {
+
+// ── Canvas & tiles ────────────────────────────────────────────────────────────
+constexpr uint16_t kBg        = 0x0861;  // #0D0C0C  warm black canvas
+constexpr uint16_t kSurface   = 0x18C3;  // #1A1818  tile
+constexpr uint16_t kSurfaceHi = 0x2104;  // #242121  hero tile (dark grey card)
+constexpr uint16_t kSurfaceLo = 0x1082;  // #141212  ground under the level line
+constexpr uint16_t kWire      = 0x3165;  // #332D2C  hairline borders, grids
+constexpr uint16_t kWireHi    = 0x5269;  // #574C4A  wireframe while flying
+constexpr uint16_t kDotOff    = 0x2945;  // #2E2928  empty dot / segment
+
+// ── Ink ──────────────────────────────────────────────────────────────────────
+constexpr uint16_t kAmber     = 0xF467;  // #F28C3C  values / numerals on dark tiles
+constexpr uint16_t kAmberDim  = 0x7A45;  // #7A4A2A  secondary values, micro-bars
+constexpr uint16_t kLabel     = 0x83CE;  // #847874  tiny tracked labels (warm grey)
+constexpr uint16_t kRed       = 0xE985;  // #E8302A  hero visuals, level line, power
+constexpr uint16_t kRedHot    = 0xFA46;  // #FF4A36  leading edges, the g dot
+constexpr uint16_t kRedDim    = 0x8924;  // #8A2420  hero secondary
+constexpr uint16_t kRedDeep   = 0x48A2;  // #4A1412  gradient foot (level, power)
+
+// ── Coral card (splash, recording) ────────────────────────────────────────────
+constexpr uint16_t kCoral      = 0xE40B; // #E5805F
+constexpr uint16_t kCoralDeep  = 0xB2A7; // #B4553F  hatch lines, gradient foot
+constexpr uint16_t kCoralLabel = 0x79C5; // #7A3A28  labels on coral
+constexpr uint16_t kInk        = 0x18A2; // #1A1414  heavy text on coral
+
+// ── Accents ───────────────────────────────────────────────────────────────────
+constexpr uint16_t kOrange    = 0xEC08;  // #EE8344  segment bars, icon ticks
+constexpr uint16_t kCold      = 0x6B0B;  // #6A605C  cold engine: ash grey (no blue)
+constexpr uint16_t kGhost     = 0x4904;  // #4A2026  maroon exit-glitch tint
+constexpr uint16_t kSplitR    = 0xEA8B;  // #E8505A  chromatic split, red channel
+constexpr uint16_t kSplitA    = 0xF507;  // #F2A03C  chromatic split, amber channel
+
+// ── Severity (info dock tick, notes card, tile status dot) ───────────────────
+constexpr uint16_t kSevInfo   = 0x83CE;  // #847874  warm grey
+constexpr uint16_t kSevTip    = 0xDD4F;  // #D9A878  pale amber
+constexpr uint16_t kSevAdv    = 0xED89;  // #E8B04A  amber
+constexpr uint16_t kSevWarn   = 0xF3C7;  // #F07A3A  orange
+constexpr uint16_t kSevCrit   = 0xF247;  // #F2483E  red
+
+// ── Geometry (320 × 240 landscape) ───────────────────────────────────────────
+constexpr int kScreenW   = 320;
+constexpr int kScreenH   = 240;
+constexpr int kMargin    = 5;
+constexpr int kGap       = 5;
+constexpr int kRadius    = 7;
+constexpr int kInfoBarH  = 20;
+constexpr int kPadX      = 8;     // tile inner padding
+constexpr int kPadY      = 7;
+constexpr int kBandH     = 40;    // render strip (sprite 320×40×16bpp = 25.6 KB)
+
+// ── Motion (everything but the splash is snappy: half the reel's timings) ────
+constexpr int kExitMs        = 75;    // outgoing tiles glitch out; kept tiles blank
+constexpr int kMoveMs        = 190;   // wireframe flight / re-size
+constexpr int kStaggerMs     = 20;    // per tile, diagonal order (x + y)
+constexpr int kEchoLagMs     = 35;    // lagging echo outline while flying
+constexpr int kLightMs       = 90;    // tile fill "lights up" after landing
+constexpr int kContentFadeMs = 80;    // then content fades in
+constexpr int kLitBlendMs    = 130;   // style crossfade (e.g. READY → REC)
+constexpr int kGearSwapMs    = 120;
+constexpr int kInfoSlideMs   = 100;
+constexpr int kPresetToastMs = 900;   // how long a toast stays (not an animation)
+constexpr int kSplashMs      = 4200;  // the startup card, deliberately long
+constexpr int kSparkSampleMs = 400;   // micro sparkline sampling
+
+// ── Layout arbiter: urgent changes are instant, everything else settles ──────
+constexpr int kLayoutSettleMs = 600;   // a non-urgent layout wish must hold this long …
+constexpr int kLayoutDwellMs  = 2500;  // … and the last layout must have stood this long
+
+// ── Notes card scroll: down, hold, back up, hold, gently ─────────────────────
+constexpr int kScrollHoldMs  = 2500;
+constexpr int kScrollPxPerS  = 14;
+
+}  // namespace theme

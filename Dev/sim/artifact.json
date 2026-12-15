@@ -1,0 +1,8 @@
+{
+  "slug": "dae3b4a3-4df1-4550-a7e7-aa11f63a9a6d",
+  "version": "1797284766-809b",
+  "url": "https://claude.ai/artifact/U2hvNsP4pJ3LEjEaMMSCZz",
+  "title": "Brio Gauge — firmware sim",
+  "read": "owner",
+  "note": "After `python sim/build_sim.py`, republish with mcp__claude-artifacts__publish_files(slug, base_version=version, files=[{as:index.html, path:<abs>/Dev/sim/dist/index.html}]) and write the returned version here. If read != owner, also pass shared_live=<read>."
+}

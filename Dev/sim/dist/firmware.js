@@ -1,0 +1,2860 @@
+// ---- build info ----
+const SIM_BUILD = {"spiHz": 27000000, "builtAt": "2026-12-15 03:13", "srcHash": "22490945", "warnings": ["Ui.cpp: preprocessor conditional ignored (both branches kept): #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3", "Ui.cpp: preprocessor conditional ignored (both branches kept): #else", "ui: unknown namespace/object \"text\" stubbed (returns 0)"], "telemetryFields": [{"name": "rpm", "type": "float"}, {"name": "speedKmh", "type": "float"}, {"name": "coolantC", "type": "float"}, {"name": "iatC", "type": "float"}, {"name": "mapKpa", "type": "float"}, {"name": "timingAdv", "type": "float"}, {"name": "stftPct", "type": "float"}, {"name": "ltftPct", "type": "float"}, {"name": "throttlePct", "type": "float"}, {"name": "loadPct", "type": "float"}, {"name": "batteryV", "type": "float"}, {"name": "o2UpV", "type": "float"}, {"name": "o2DownV", "type": "float"}, {"name": "fuelSys", "type": "uint8_t"}, {"name": "dtcCount", "type": "uint8_t"}, {"name": "mil", "type": "bool"}, {"name": "latG", "type": "float"}, {"name": "longG", "type": "float"}, {"name": "yawDps", "type": "float"}, {"name": "cabinC", "type": "float"}, {"name": "baroKpa", "type": "float"}, {"name": "humidityPct", "type": "float"}, {"name": "canOk", "type": "bool"}, {"name": "lastCanMs", "type": "uint32_t"}, {"name": "recording", "type": "bool"}, {"name": "runNumber", "type": "uint16_t"}, {"name": "sampleCount", "type": "uint32_t"}], "modules": ["Telemetry", "insights", "revled", "inputs", "ui", "demo"]};
+// ─────────────────────────────────────────────────────────────────────────────
+//  shim.js — crude TFT_eSPI / Arduino stand-ins for the browser sim.
+//  Inlined into dist/index.html by build_sim.py. Works in node too (no canvas
+//  => pass any object with a 2D-context-like API to makeTft()).
+// ─────────────────────────────────────────────────────────────────────────────
+/* eslint-disable */
+const SIM = (typeof SIM_BUILD !== 'undefined') ? SIM_BUILD : { spiHz: 27000000 };
+const __simWarnings = [];
+function __simWarn(msg) {
+  if (!__simWarnings.includes(msg)) { __simWarnings.push(msg); if (typeof onSimWarn === 'function') onSimWarn(msg); }
+}
+
+// ── TFT colours (RGB565) ────────────────────────────────────────────────────
+const TFT_BLACK = 0x0000, TFT_NAVY = 0x000F, TFT_DARKGREEN = 0x03E0, TFT_DARKCYAN = 0x03EF,
+  TFT_MAROON = 0x7800, TFT_PURPLE = 0x780F, TFT_OLIVE = 0x7BE0, TFT_LIGHTGREY = 0xD69A,
+  TFT_DARKGREY = 0x7BEF, TFT_BLUE = 0x001F, TFT_GREEN = 0x07E0, TFT_CYAN = 0x07FF,
+  TFT_RED = 0xF800, TFT_MAGENTA = 0xF81F, TFT_YELLOW = 0xFFE0, TFT_WHITE = 0xFFFF,
+  TFT_ORANGE = 0xFDA0, TFT_GREENYELLOW = 0xB7E0, TFT_PINK = 0xFE19, TFT_BROWN = 0x9A60,
+  TFT_GOLD = 0xFEA0, TFT_SILVER = 0xC618, TFT_SKYBLUE = 0x867D, TFT_VIOLET = 0x915C,
+  TFT_TRANSPARENT = 0x0120;
+function c565(c) {
+  c = (c >>> 0) & 0xFFFF;
+  const r = ((c >> 11) & 31) * 255 / 31, g = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+
+// ── Datums ───────────────────────────────────────────────────────────────────
+const TL_DATUM = 0, TC_DATUM = 1, TR_DATUM = 2, ML_DATUM = 3, CL_DATUM = 3, MC_DATUM = 4,
+  CC_DATUM = 4, MR_DATUM = 5, CR_DATUM = 5, BL_DATUM = 6, BC_DATUM = 7, BR_DATUM = 8,
+  L_BASELINE = 9, C_BASELINE = 10, R_BASELINE = 11;
+
+// ── Fonts: box height, canvas px, baseline offset, glyph set (null = all) ───
+const FONTS = {
+  1: { h: 8, px: 8, base: 7, face: 'monospace', set: null, mono: 6 },
+  2: { h: 16, px: 15, base: 12, sx: 0.85, face: 'Arial, Helvetica, sans-serif', set: null },
+  4: { h: 26, px: 25, base: 20, face: 'Arial, Helvetica, sans-serif', set: null },
+  6: { h: 48, px: 50, base: 42, face: 'Arial, Helvetica, sans-serif', set: '0123456789.:-apm ' },
+  7: { h: 48, seg: true, set: '0123456789.:- ' },
+  8: { h: 75, px: 78, base: 66, sx: 1.25, face: 'Arial, Helvetica, sans-serif', set: '0123456789.:- ' },
+};
+
+// ── Arduino-ish helpers ──────────────────────────────────────────────────────
+const sqrtf = Math.sqrt, sqrt = Math.sqrt, sinf = Math.sin, cosf = Math.cos, tanf = Math.tan,
+  atan2f = Math.atan2, atan2 = Math.atan2, powf = Math.pow, pow = Math.pow, fabsf = Math.abs,
+  fabs = Math.abs, floorf = Math.floor, ceilf = Math.ceil, roundf = Math.round, round = Math.round,
+  floor = Math.floor, ceil = Math.ceil, expf = Math.exp, logf = Math.log, log10f = Math.log10,
+  fminf = Math.min, fmaxf = Math.max, fmodf = (a, b) => a % b, fmod = (a, b) => a % b, isnan = isNaN, isfinite = Number.isFinite;
+const sin = Math.sin, cos = Math.cos;
+const min = Math.min, max = Math.max, abs = Math.abs;
+const PI = Math.PI, M_PI = Math.PI, TWO_PI = 2 * Math.PI, HALF_PI = Math.PI / 2,
+  DEG_TO_RAD = Math.PI / 180, RAD_TO_DEG = 180 / Math.PI, NAN = NaN, INFINITY = Infinity;
+const lroundf = (x) => Math.sign(x) * Math.round(Math.abs(x)), lround = lroundf, atanf = Math.atan, atan = Math.atan,
+  asinf = Math.asin, asin = Math.asin, acosf = Math.acos, acos = Math.acos, sqrtf_ = Math.sqrt, hypotf = Math.hypot;
+// Arduino GPIO / LEDC stubs
+const LOW = 0, HIGH = 1, INPUT = 0, OUTPUT = 1, INPUT_PULLUP = 2;
+function pinMode() { } function digitalWrite() { } function digitalRead() { return HIGH; }   // buttons idle high (pull-up)
+let __simBacklight = 255;
+function ledcWrite(pinOrCh, duty) { __simBacklight = duty; }
+function ledcAttach() { } function ledcSetup() { } function ledcAttachPin() { }
+// struct / array helpers used by the transpiler
+const __clone = (o) => (typeof structuredClone === 'function') ? structuredClone(o) : JSON.parse(JSON.stringify(o));
+function __arr(n, v) { return new Array(Math.max(0, n | 0)).fill(v); }
+function __arrOf(n, factory) { return Array.from({ length: Math.max(0, n | 0) }, () => factory()); }
+function __arrN(dims, v) { return dims.length === 1 ? __arr(dims[0], v) : Array.from({ length: dims[0] }, () => __arrN(dims.slice(1), v)); }
+function __snprintf(n, fmt, ...a) { return sprintf(fmt, ...a).slice(0, Math.max(0, n - 1)); }
+function __strlen(s) { return String(s).length; }
+const constrain = (x, a, b) => Math.min(Math.max(x, a), b);
+const map = (x, a, b, c, d) => ~~((x - a) * (d - c) / (b - a) + c);
+const radians = (d) => d * DEG_TO_RAD, degrees = (r) => r * RAD_TO_DEG;
+const __t0 = (typeof performance !== 'undefined' ? performance : Date).now();
+let __simNow = 0;   // THE sim clock (ms since power-on). The sim loop advances it; millis() reads it.
+function millis() { return Math.floor(__simNow); }
+function micros() { return millis() * 1000; }
+function delay() { }
+function yield_() { }
+function F(s) { return s; }
+// Swallow-everything stand-in (oled, Serial, unknown namespaces).
+function __stub(name) {
+  const fn = function () { return 0; };
+  return new Proxy(fn, {
+    get(t, k) { if (k === Symbol.toPrimitive || k === 'valueOf') return () => 0; if (k === 'toString') return () => '0'; return __stub(name + '.' + String(k)); },
+    apply() { return 0; },
+  });
+}
+const Serial = __stub('Serial');
+const oled = __stub('oled');
+
+// ── printf ───────────────────────────────────────────────────────────────────
+function sprintf(fmt, ...args) {
+  let i = 0;
+  return String(fmt).replace(/%([-+ 0#]*)(\*|\d+)?(?:\.(\*|\d+))?(hh|h|ll|l|z|j|t|L)?([diouxXfFeEgGcsp%])/g,
+    (m, flags, width, prec, len, conv) => {
+      if (conv === '%') return '%';
+      if (width === '*') width = args[i++];
+      if (prec === '*') prec = args[i++];
+      let v = args[i++], s;
+      const p = prec === undefined ? undefined : +prec;
+      switch (conv) {
+        case 'd': case 'i': case 'u': {
+          v = Number(v); v = isFinite(v) ? Math.trunc(v) : 0;
+          if (conv === 'u' && v < 0) v = v >>> 0;
+          s = Math.abs(v).toString();
+          if (p !== undefined) s = s.padStart(p, '0');
+          s = (v < 0 ? '-' : flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : '') + s; break;
+        }
+        case 'x': case 'X': case 'o': { v = Math.trunc(Number(v)) >>> 0; s = v.toString(conv === 'o' ? 8 : 16); if (conv === 'X') s = s.toUpperCase(); if (flags.includes('#') && v) s = (conv === 'o' ? '0' : '0' + conv) + s; break; }
+        case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': {
+          v = Number(v);
+          if (isNaN(v)) s = 'nan'; else if (!isFinite(v)) s = v < 0 ? '-inf' : 'inf';
+          else {
+            const pp = p === undefined ? 6 : p;
+            if (conv === 'f' || conv === 'F') s = Math.abs(v).toFixed(pp);
+            else if (conv === 'e' || conv === 'E') s = Math.abs(v).toExponential(pp).replace(/e([+-])(\d)$/, 'e$10$2');
+            else s = String(Number(Math.abs(v).toPrecision(pp || 1)));
+            if (conv === 'E' || conv === 'G') s = s.toUpperCase();
+            s = (v < 0 || Object.is(v, -0) && false ? '-' : flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : '') + s;
+          }
+          break;
+        }
+        case 'c': s = typeof v === 'number' ? String.fromCharCode(v) : String(v ?? '').charAt(0); break;
+        case 's': s = String(v ?? '(null)'); if (p !== undefined) s = s.slice(0, p); break;
+        case 'p': s = '0x0'; break;
+      }
+      const w = width === undefined ? 0 : +width;
+      if (s.length < w) {
+        if (flags.includes('-')) s = s.padEnd(w, ' ');
+        else if (flags.includes('0') && !'sc'.includes(conv) && p === undefined || flags.includes('0') && 'fFeEgG'.includes(conv)) {
+          const sign = /^[+\- ]/.test(s) ? s[0] : ''; s = sign + s.slice(sign.length).padStart(w - sign.length, '0');
+        } else s = s.padStart(w, ' ');
+      }
+      return s;
+    });
+}
+const snprintf_ = sprintf;
+
+// ── 7-segment glyphs for font 7 ─────────────────────────────────────────────
+const SEG = { '0': 'abcdef', '1': 'bc', '2': 'abdeg', '3': 'abcdg', '4': 'bcfg', '5': 'acdfg', '6': 'acdefg', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', '-': 'g', ' ': '' };
+function segWidth(ch) { return (ch === '.' || ch === ':') ? 12 : 32; }
+function drawSeg(ctx, ch, x, y, col) {
+  ctx.fillStyle = col;
+  if (ch === '.') { ctx.fillRect(x + 3, y + 41, 6, 6); return; }
+  if (ch === ':') { ctx.fillRect(x + 3, y + 13, 6, 6); ctx.fillRect(x + 3, y + 30, 6, 6); return; }
+  const segs = SEG[ch] || '', t = 5, W = 26, H = 47, x0 = x + 3, y0 = y;
+  const hs = (yy) => { ctx.beginPath(); ctx.moveTo(x0 + 1, yy); ctx.lineTo(x0 + t, yy - t / 2); ctx.lineTo(x0 + W - t, yy - t / 2); ctx.lineTo(x0 + W - 1, yy); ctx.lineTo(x0 + W - t, yy + t / 2); ctx.lineTo(x0 + t, yy + t / 2); ctx.fill(); };
+  const vs = (xx, ya, yb) => { ctx.beginPath(); ctx.moveTo(xx, ya + 1); ctx.lineTo(xx + t / 2, ya + t); ctx.lineTo(xx + t / 2, yb - t); ctx.lineTo(xx, yb - 1); ctx.lineTo(xx - t / 2, yb - t); ctx.lineTo(xx - t / 2, ya + t); ctx.fill(); };
+  const top = y0 + t / 2, mid = y0 + H / 2, bot = y0 + H - t / 2;
+  if (segs.includes('a')) hs(top);
+  if (segs.includes('g')) hs(mid);
+  if (segs.includes('d')) hs(bot);
+  if (segs.includes('f')) vs(x0 + t / 2, top, mid);
+  if (segs.includes('b')) vs(x0 + W - t / 2, top, mid);
+  if (segs.includes('e')) vs(x0 + t / 2, mid, bot);
+  if (segs.includes('c')) vs(x0 + W - t / 2, mid, bot);
+}
+
+// ── Smooth (.vlw) fonts: same bytes the firmware loads (include/fonts/brio_fonts.h) ──
+// Metrics follow TFT_eSPI Smooth_font.cpp: maxAscent/maxDescent over printable ASCII,
+// spaceWidth = (ascent+descent)*2/7, drawGlyph top = cursorY + maxAscent - dY.
+function __vlw(b64) {
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', R = new Uint8Array(128);
+  for (let i = 0; i < 64; i++) R[A.charCodeAt(i)] = i;
+  const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
+  const B = new Uint8Array(b64.length / 4 * 3 - pad);
+  for (let i = 0, o = 0; i < b64.length; i += 4) {
+    const v = (R[b64.charCodeAt(i)] << 18) | (R[b64.charCodeAt(i + 1)] << 12) | (R[b64.charCodeAt(i + 2)] << 6) | R[b64.charCodeAt(i + 3)];
+    if (o < B.length) B[o++] = v >> 16; if (o < B.length) B[o++] = (v >> 8) & 255; if (o < B.length) B[o++] = v & 255;
+  }
+  const I32 = (o) => ((B[o] << 24) | (B[o + 1] << 16) | (B[o + 2] << 8) | B[o + 3]);
+  const n = I32(0), F = { vlw: true, size: I32(8), ascent: I32(16), descent: I32(20), g: new Map(), B };
+  F.maxAscent = F.ascent; F.maxDescent = F.descent;
+  let off = 24 + n * 28;
+  for (let i = 0; i < n; i++) {
+    const o = 24 + i * 28, u = I32(o), h = I32(o + 4), w = I32(o + 8), xa = I32(o + 12), dy = I32(o + 16), dx = I32(o + 20);
+    F.g.set(u, { h, w, xa, dy, dx, off, mask: null });
+    if (u > 0x20 && u < 0x7F) { if (dy > F.maxAscent) F.maxAscent = dy; if (h - dy > F.maxDescent) F.maxDescent = h - dy; }
+    off += w * h;
+  }
+  F.yAdv = F.maxAscent + F.maxDescent;
+  F.spaceW = Math.trunc((F.ascent + F.descent) * 2 / 7);
+  return F;
+}
+function __vlwMask(F, G) {          // white glyph with coverage alpha, built once per glyph
+  if (G.mask !== null) return G.mask;
+  G.mask = false;
+  if (typeof OffscreenCanvas === 'undefined' || typeof ImageData === 'undefined' || !G.w || !G.h) return G.mask;
+  const cv = new OffscreenCanvas(G.w, G.h), id = new ImageData(G.w, G.h);
+  for (let i = 0; i < G.w * G.h; i++) { id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = 255; id.data[i * 4 + 3] = F.B[G.off + i]; }
+  cv.getContext('2d').putImageData(id, 0, 0);
+  return (G.mask = cv);
+}
+let __vlwScratch = null;
+
+// ── TFT_eSPI stand-in ────────────────────────────────────────────────────────
+function makeTft(ctx, W0 = 240, H0 = 320) {
+  const st = { rot: 0, datum: TL_DATUM, fg: TFT_WHITE, bg: TFT_WHITE, font: 1, size: 1, pad: 0, cx: 0, cy: 0, wrap: true };
+  let pixels = 0; // pixels pushed over SPI since last frameStats()
+  const px = (n) => { pixels += Math.max(0, n); };
+  const P = (v) => Math.floor(Number(v) || 0);
+  const W = () => (st.rot & 1) ? H0 : W0, H = () => (st.rot & 1) ? W0 : H0;
+  const col = c565;
+  const strict = () => (typeof SIM_STRICT_GLYPHS === 'undefined' || SIM_STRICT_GLYPHS);
+
+  function fontOf(f) { const F = FONTS[f]; if (!F) { __simWarn(`font ${f} not loaded/unknown — using font 2`); return FONTS[2]; } return F; }
+  function glyphs(s, f) {
+    const F = fontOf(f); s = String(s);
+    if (!F.set || !strict()) return s;
+    let out = '', miss = '';
+    for (const ch of s) { if (F.set.includes(ch)) out += ch; else { out += '\u0000'; miss += ch; } }
+    if (miss) __simWarn(`font ${f} has no glyphs for "${miss}" in "${s}"; the real panel draws those blank (font ${f} has only "${F.set.trim()}")`);
+    return out;
+  }
+  function textWidth(s, f = st.font) {
+    const F = fontOf(f); s = glyphs(s, f); const k = st.size;
+    if (F.seg) { let w = 0; for (const ch of s) w += ch === '\u0000' ? 12 : segWidth(ch); return w * k; }
+    if (F.mono) return s.length * F.mono * k;
+    ctx.font = `${F.px * k}px ${F.face}`;
+    let w = 0; for (const ch of s) w += ch === '\u0000' ? F.h * 0.4 : ctx.measureText(ch).width * (F.sx || 1);
+    return Math.round(w);
+  }
+  // smooth font path (loadFont active)
+  function vlwWidth(s) {
+    const F = st.vlw; let w = 0; const cs = Array.from(String(s));
+    cs.forEach((ch, i) => {
+      const G = F.g.get(ch.codePointAt(0));
+      if (!G) { w += F.spaceW + 1; return; }
+      if (w === 0 && G.dx < 0) w -= G.dx;
+      w += (i < cs.length - 1) ? G.xa : (G.dx + G.w);
+    });
+    return w;
+  }
+  function vlwDraw(s, x, y) {
+    const F = st.vlw, w = vlwWidth(s), h = F.yAdv, d = st.datum;
+    x = P(x); y = P(y);
+    const hcol = d % 3 === 1 || d === C_BASELINE ? 1 : (d % 3 === 2 || d === R_BASELINE ? 2 : 0);
+    if (hcol === 1) x -= Math.trunc(w / 2); else if (hcol === 2) x -= w;
+    if (d >= 3 && d <= 5) y -= Math.trunc(h / 2); else if (d >= 6 && d <= 8) y -= h; else if (d > 8) y -= F.maxAscent;
+    const rgb = col(st.fg);
+    let cx = x;
+    for (const ch of String(s)) {
+      const G = F.g.get(ch.codePointAt(0));
+      if (!G) { cx += F.spaceW + 1; continue; }
+      const m = __vlwMask(F, G);
+      if (m && ctx.drawImage) {
+        if (!__vlwScratch) __vlwScratch = new OffscreenCanvas(128, 128);
+        const sc = __vlwScratch.getContext('2d');
+        sc.globalCompositeOperation = 'copy'; sc.drawImage(m, 0, 0);
+        sc.globalCompositeOperation = 'source-in'; sc.fillStyle = rgb; sc.fillRect(0, 0, G.w, G.h);
+        ctx.drawImage(__vlwScratch, 0, 0, G.w, G.h, cx + G.dx, y + F.maxAscent - G.dy, G.w, G.h);
+      }
+      px(G.w * G.h);
+      cx += G.xa;
+    }
+    return w;
+  }
+  function drawText(s, x, y, f, align) {
+    if (st.vlw) return vlwDraw(s, x, y);
+    s = String(s); x = P(x); y = P(y);
+    const F = fontOf(f), k = st.size, h = F.h * k, w = textWidth(s, f), d = st.datum;
+    let tx = x, ty = y;
+    const hcol = d % 3 === 1 || d === C_BASELINE ? 1 : (d % 3 === 2 || d === R_BASELINE ? 2 : 0);
+    if (d <= 8) {
+      if (hcol === 1) tx = x - w / 2; else if (hcol === 2) tx = x - w;
+      if (d >= 3 && d <= 5) ty = y - h / 2; else if (d >= 6) ty = y - h;
+    } else { if (hcol === 1) tx = x - w / 2; else if (hcol === 2) tx = x - w; ty = y - (F.base || h * 0.8) * k; }
+    tx = Math.round(tx); ty = Math.round(ty);
+    let bw = w;
+    if (st.bg !== st.fg) { // TFT_eSPI fills the glyph background when bg != fg
+      let bx = tx;
+      if (st.pad > w) { bw = st.pad; if (hcol === 1) bx = tx - (st.pad - w) / 2; else if (hcol === 2) bx = tx - (st.pad - w); }
+      ctx.fillStyle = col(st.bg); ctx.fillRect(Math.round(bx), ty, Math.round(bw), h);
+    }
+    px(bw * h);
+    const gs = glyphs(s, f);
+    if (F.seg) {
+      ctx.save(); ctx.translate(tx, ty); ctx.scale(k, k);
+      let cx = 0; for (const ch of gs) { if (ch !== '\u0000') drawSeg(ctx, ch, cx, 0, col(st.fg)); cx += ch === '\u0000' ? 12 : segWidth(ch); }
+      ctx.restore();
+    } else {
+      ctx.fillStyle = col(st.fg); ctx.font = `${F.px * k}px ${F.face}`; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+      if (F.mono) { let cx = tx; for (const ch of gs) { if (ch !== '\u0000') ctx.fillText(ch, cx, ty + F.base * k); cx += F.mono * k; } }
+      else {   // sx = horizontal squeeze so glyph widths match TFT_eSPI's fonts
+        const sx = F.sx || 1; ctx.save(); ctx.translate(tx, ty + F.base * k); ctx.scale(sx, 1);
+        let cx = 0; for (const ch of gs) { if (ch === '\u0000') cx += F.h * 0.4 / sx; else { ctx.fillText(ch, cx, 0); cx += ctx.measureText(ch).width; } }
+        ctx.restore();
+      }
+    }
+    return w;
+  }
+  const rect = (x, y, w, h, c) => { ctx.fillStyle = col(c); ctx.fillRect(P(x), P(y), P(w), P(h)); px(w * h); };
+  const strokeRect = (x, y, w, h, c) => { rect(x, y, w, 1, c); rect(x, y + h - 1, w, 1, c); rect(x, y, 1, h, c); rect(x + w - 1, y, 1, h, c); };
+  function rrPath(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
+  // TFT_eSPI arc angles: 0 = 6 o'clock, clockwise, degrees.
+  const arcRad = (a) => (a + 90) * Math.PI / 180;
+
+  const tft = {
+    init() { st.rot = 0; }, begin() { st.rot = 0; },
+    setRotation(r) { st.rot = r & 3; if (typeof onSimRotation === 'function') onSimRotation(W(), H()); },
+    getRotation: () => st.rot,
+    width: W, height: H,
+    fillScreen(c) { rect(0, 0, W(), H(), c); },
+    fillRect: rect, drawRect: strokeRect,
+    drawPixel(x, y, c) { rect(x, y, 1, 1, c); },
+    drawFastHLine(x, y, w, c) { rect(x, y, w, 1, c); },
+    drawFastVLine(x, y, h, c) { rect(x, y, 1, h, c); },
+    drawLine(x0, y0, x1, y1, c) { ctx.strokeStyle = col(c); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(P(x0) + .5, P(y0) + .5); ctx.lineTo(P(x1) + .5, P(y1) + .5); ctx.stroke(); px(Math.hypot(x1 - x0, y1 - y0) * 4); },
+    drawWideLine(x0, y0, x1, y1, w, c) { ctx.strokeStyle = col(c); ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.lineCap = 'butt'; px(Math.hypot(x1 - x0, y1 - y0) * w * 2); },
+    drawWedgeLine(x0, y0, x1, y1, r0, r1, c) { tft.drawWideLine(x0, y0, x1, y1, r0 + r1, c); },
+    drawCircle(x, y, r, c) { ctx.strokeStyle = col(c); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(P(x) + .5, P(y) + .5, r, 0, 2 * Math.PI); ctx.stroke(); px(2 * Math.PI * r * 4); },
+    fillCircle(x, y, r, c) { ctx.fillStyle = col(c); ctx.beginPath(); ctx.arc(P(x) + .5, P(y) + .5, r + .5, 0, 2 * Math.PI); ctx.fill(); px(Math.PI * r * r); },
+    drawSmoothCircle(x, y, r, fg, bg) { tft.drawCircle(x, y, r, fg); },
+    fillSmoothCircle(x, y, r, c) { tft.fillCircle(x, y, r, c); },
+    drawSpot(x, y, r, c) { tft.fillCircle(x, y, r, c); },
+    drawEllipse(x, y, rx, ry, c) { ctx.strokeStyle = col(c); ctx.beginPath(); ctx.ellipse(x + .5, y + .5, rx, ry, 0, 0, 2 * Math.PI); ctx.stroke(); px((rx + ry) * 8); },
+    fillEllipse(x, y, rx, ry, c) { ctx.fillStyle = col(c); ctx.beginPath(); ctx.ellipse(x + .5, y + .5, rx, ry, 0, 0, 2 * Math.PI); ctx.fill(); px(Math.PI * rx * ry); },
+    drawRoundRect(x, y, w, h, r, c) { ctx.strokeStyle = col(c); ctx.lineWidth = 1; rrPath(P(x) + .5, P(y) + .5, w - 1, h - 1, r); ctx.stroke(); px((w + h) * 8); },
+    fillRoundRect(x, y, w, h, r, c) { ctx.fillStyle = col(c); rrPath(P(x), P(y), w, h, r); ctx.fill(); px(w * h); },
+    fillSmoothRoundRect(x, y, w, h, r, c) { tft.fillRoundRect(x, y, w, h, r, c); },
+    drawTriangle(x0, y0, x1, y1, x2, y2, c) { ctx.strokeStyle = col(c); ctx.beginPath(); ctx.moveTo(x0 + .5, y0 + .5); ctx.lineTo(x1 + .5, y1 + .5); ctx.lineTo(x2 + .5, y2 + .5); ctx.closePath(); ctx.stroke(); px(200); },
+    fillTriangle(x0, y0, x1, y1, x2, y2, c) { ctx.fillStyle = col(c); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.closePath(); ctx.fill(); px(Math.abs((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)) / 2); },
+    // drawArc(x, y, r, ir, startDeg, endDeg, fg, bg, smooth) — ring segment, 0° = bottom, clockwise
+    drawArc(x, y, r, ir, a0, a1, fg, bg, smooth) {
+      ctx.fillStyle = col(fg); ctx.beginPath();
+      const s = arcRad(a0), e = arcRad(a1 <= a0 ? a1 + 360 : a1);
+      ctx.arc(x, y, r, s, e); ctx.arc(x, y, ir, e, s, true); ctx.closePath(); ctx.fill();
+      px(Math.PI * (r * r - ir * ir) * (((a1 - a0 + 360) % 360) || 360) / 360);
+    },
+    drawSmoothArc(x, y, r, ir, a0, a1, fg, bg, roundEnds) { tft.drawArc(x, y, r, ir, a0, a1, fg, bg, true); },
+    fillArc(x, y, a0, segs, rx, ry, w, c) { // old TFT_eSPI example helper: start angle (0=top), 6° segments
+      ctx.fillStyle = col(c); ctx.beginPath(); const s = (a0 - 90) * Math.PI / 180, e = s + segs * 6 * Math.PI / 180;
+      ctx.ellipse(x, y, rx, ry, 0, s, e); ctx.ellipse(x, y, Math.max(0, rx - w), Math.max(0, ry - w), 0, e, s, true); ctx.closePath(); ctx.fill(); px(rx * w * segs / 3);
+    },
+    // ── text ──
+    setTextDatum(d) { st.datum = d; }, getTextDatum: () => st.datum,
+    setTextColor(fg, bg, fill) { st.fg = fg; st.bg = (bg === undefined) ? fg : bg; },
+    setTextFont(f) { st.font = f; }, setFreeFont() { __simWarn('setFreeFont: GFX free fonts not simulated — using font 2'); st.font = 2; },
+    setTextSize(s) { st.size = Math.max(1, s | 0); }, setTextPadding(p) { st.pad = p; }, setTextWrap(w) { st.wrap = !!w; },
+    textWidth(s, f) { return st.vlw ? vlwWidth(s) : textWidth(s, f === undefined ? st.font : f); },
+    fontHeight(f) { return st.vlw ? st.vlw.yAdv : fontOf(f === undefined ? st.font : f).h * st.size; },
+    loadFont(F) { if (!F || !F.vlw) { __simWarn('loadFont: not a baked vlw array'); return; } st.vlw = F; },
+    unloadFont() { st.vlw = null; },
+    // glyph edges blend against the real pixels: canvas compositing already does this
+    setCallback() { }, readPixel() { return 0; },
+    drawString(s, x, y, f) { return drawText(s, x, y, f === undefined ? st.font : f); },
+    drawCentreString(s, x, y, f) { const d = st.datum; st.datum = TC_DATUM; const r = drawText(s, x, y, f ?? st.font); st.datum = d; return r; },
+    drawCenterString(s, x, y, f) { return tft.drawCentreString(s, x, y, f); },
+    drawRightString(s, x, y, f) { const d = st.datum; st.datum = TR_DATUM; const r = drawText(s, x, y, f ?? st.font); st.datum = d; return r; },
+    drawNumber(n, x, y, f) { return drawText(String(Math.trunc(n)), x, y, f ?? st.font); },
+    drawFloat(n, dp, x, y, f) { return drawText(Number(n).toFixed(dp), x, y, f ?? st.font); },
+    drawChar(c, x, y, f) { const d = st.datum; st.datum = TL_DATUM; const r = drawText(typeof c === 'number' ? String.fromCharCode(c) : c, x, y, f ?? st.font); st.datum = d; return r; },
+    setCursor(x, y, f) { st.cx = x; st.cy = y; if (f !== undefined) st.font = f; },
+    getCursorX: () => st.cx, getCursorY: () => st.cy,
+    print(s) { s = String(s); const d = st.datum; st.datum = TL_DATUM; st.cx += drawText(s, st.cx, st.cy, st.font); st.datum = d; },
+    println(s = '') { tft.print(s); st.cx = 0; st.cy += fontOf(st.font).h * st.size; },
+    printf(fmt, ...a) { tft.print(sprintf(fmt, ...a)); },
+    color565: (r, g, b) => ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3),
+    // exact TFT_eSPI alphaBlend (uint32 arithmetic)
+    alphaBlend(a, fgc, bgc) {
+      a &= 255; fgc &= 0xFFFF; bgc &= 0xFFFF;
+      let rxb = bgc & 0xF81F; rxb = (rxb + (Math.imul(((fgc & 0xF81F) - rxb) >>> 0, a >> 2) >>> 6)) >>> 0;
+      let xgx = bgc & 0x07E0; xgx = (xgx + (Math.imul(((fgc & 0x07E0) - xgx) >>> 0, a) >>> 8)) >>> 0;
+      return (rxb & 0xF81F) | (xgx & 0x07E0);
+    },
+    // viewport: vpDatum=false => coordinates stay absolute, drawing is just clipped
+    setViewport(x, y, w, h, vpDatum = true) {
+      if (st.vp) ctx.restore();
+      if (vpDatum) __simWarn('setViewport(..., vpDatum=true): coordinate offset not simulated, clip only');
+      ctx.save(); ctx.beginPath(); ctx.rect(P(x), P(y), P(w), P(h)); ctx.clip(); st.vp = true;
+    },
+    resetViewport() { if (st.vp) { ctx.restore(); st.vp = false; } },
+    __addPx(n) { px(n); },
+    invertDisplay() { }, writecommand() { }, startWrite() { }, endWrite() { }, setSwapBytes() { },
+    // sim-only
+    __frameStats() { const p = pixels; pixels = 0; return { pixels: p, ms: p * 16 / SIM.spiHz * 1000 }; },
+    __ctx: ctx,
+  };
+  return tft;
+}
+
+// Minimal TFT_eSprite: offscreen canvas, pushSprite blits onto the tft canvas.
+class TFT_eSprite {
+  constructor(parent) { this.parent = parent; this.c = null; }
+  createSprite(w, h) {
+    const cv = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(w, h) : (typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: w, height: h }) : null);
+    if (!cv) { __simWarn('TFT_eSprite: no canvas available'); return 0; }
+    this.c = cv; Object.assign(this, makeTft(cv.getContext('2d'), w, h)); this.width = () => w; this.height = () => h;
+    this.sw = w; this.sh = h; return 1;
+  }
+  deleteSprite() { this.c = null; }
+  created() { return !!this.c; }
+  setColorDepth() { }
+  fillSprite(c) { this.fillScreen(c); }
+  // blit to the panel; counts as w*h pixels of SPI traffic on the parent
+  pushSprite(x, y, sx, sy, sw, sh) {
+    if (!this.c) return;
+    const win = sh !== undefined;   // pushSprite(tx, ty, sx, sy, sw, sh) = push a window
+    if (this.parent.__ctx && this.parent.__ctx.drawImage) {
+      if (win) this.parent.__ctx.drawImage(this.c, sx, sy, sw, sh, x, y, sw, sh);
+      else this.parent.__ctx.drawImage(this.c, x, y);
+    }
+    if (this.parent.__addPx) this.parent.__addPx(win ? sw * sh : this.sw * this.sh);
+    this.parent.__pushes = (this.parent.__pushes || 0) + 1;
+  }
+}
+
+// Adafruit_NeoPixel stand-in (for a future transpiled RevLed.cpp).
+class Adafruit_NeoPixel {
+  constructor(n = 8) { this.n = n; this.px = new Array(n).fill(0); this.bright = 255; globalThis.__simStrip = this; }
+  begin() { } show() { } clear() { this.px.fill(0); } numPixels() { return this.n; }
+  setBrightness(b) { this.bright = b; }
+  setPixelColor(i, r, g, b) { if (i < 0 || i >= this.n) return; this.px[i] = (g === undefined) ? r : Adafruit_NeoPixel.Color(r, g, b); }
+  fill(c, first = 0, count = 0) { for (let i = first; i < (count ? first + count : this.n); i++) this.setPixelColor(i, c); }
+  static Color(r, g, b) { return ((r & 255) << 16) | ((g & 255) << 8) | (b & 255); }
+  Color(r, g, b) { return Adafruit_NeoPixel.Color(r, g, b); }
+}
+const NEO_GRB = 0, NEO_RGB = 0, NEO_KHZ800 = 0;
+
+// The global the transpiled firmware draws on (firmware's `static TFT_eSPI tft;` is skipped).
+const __tftCanvas = (typeof document !== 'undefined') ? document.getElementById('tft') : null;
+var tft = makeTft(__tftCanvas ? __tftCanvas.getContext('2d') : globalThis.__nodeCtx);
+
+if (typeof module !== 'undefined') module.exports = { makeTft, sprintf, c565 };
+
+// ---- config.h #defines ----
+var FEATURE_DEMO = 1;   // the sim is the demo build (pio run -e demo)
+var PIN_I2C_SDA; try { PIN_I2C_SDA = (0); } catch (e) { PIN_I2C_SDA = undefined; }
+var PIN_I2C_SCL; try { PIN_I2C_SCL = (1); } catch (e) { PIN_I2C_SCL = undefined; }
+var I2C_CLOCK_HZ; try { I2C_CLOCK_HZ = (400000); } catch (e) { I2C_CLOCK_HZ = undefined; }
+var MPU6500_I2C_ADDR; try { MPU6500_I2C_ADDR = (0x68); } catch (e) { MPU6500_I2C_ADDR = undefined; }
+var BME280_I2C_ADDR; try { BME280_I2C_ADDR = (0x76); } catch (e) { BME280_I2C_ADDR = undefined; }
+var PIN_TFT_MOSI; try { PIN_TFT_MOSI = (3); } catch (e) { PIN_TFT_MOSI = undefined; }
+var PIN_TFT_SCK; try { PIN_TFT_SCK = (4); } catch (e) { PIN_TFT_SCK = undefined; }
+var PIN_TFT_CS; try { PIN_TFT_CS = (2); } catch (e) { PIN_TFT_CS = undefined; }
+var PIN_TFT_DC; try { PIN_TFT_DC = (8); } catch (e) { PIN_TFT_DC = undefined; }
+var TFT_ROTATION; try { TFT_ROTATION = (1); } catch (e) { TFT_ROTATION = undefined; }
+var PIN_CAN_TX; try { PIN_CAN_TX = (7); } catch (e) { PIN_CAN_TX = undefined; }
+var PIN_CAN_RX; try { PIN_CAN_RX = (20); } catch (e) { PIN_CAN_RX = undefined; }
+var PIN_WS2812_DIN; try { PIN_WS2812_DIN = (10); } catch (e) { PIN_WS2812_DIN = undefined; }
+var WS2812_COUNT; try { WS2812_COUNT = (8); } catch (e) { WS2812_COUNT = undefined; }
+var LED_MAX_PERCEIVED; try { LED_MAX_PERCEIVED = (0.40); } catch (e) { LED_MAX_PERCEIVED = undefined; }
+var LED_FRAME_MS; try { LED_FRAME_MS = (10); } catch (e) { LED_FRAME_MS = undefined; }
+var PIN_BTN_LEFT; try { PIN_BTN_LEFT = (5); } catch (e) { PIN_BTN_LEFT = undefined; }
+var PIN_BTN_RIGHT; try { PIN_BTN_RIGHT = (6); } catch (e) { PIN_BTN_RIGHT = undefined; }
+var BTN_DEBOUNCE_MS; try { BTN_DEBOUNCE_MS = (25); } catch (e) { BTN_DEBOUNCE_MS = undefined; }
+var BTN_LONG_MS; try { BTN_LONG_MS = (600); } catch (e) { BTN_LONG_MS = undefined; }
+var BTN_BOTH_MS; try { BTN_BOTH_MS = (800); } catch (e) { BTN_BOTH_MS = undefined; }
+var PIN_TFT_BACKLIGHT; try { PIN_TFT_BACKLIGHT = (21); } catch (e) { PIN_TFT_BACKLIGHT = undefined; }
+var BL_LEDC_CHANNEL; try { BL_LEDC_CHANNEL = (0); } catch (e) { BL_LEDC_CHANNEL = undefined; }
+var BL_LEDC_FREQ_HZ; try { BL_LEDC_FREQ_HZ = (5000); } catch (e) { BL_LEDC_FREQ_HZ = undefined; }
+var BL_LEDC_RES_BITS; try { BL_LEDC_RES_BITS = (8); } catch (e) { BL_LEDC_RES_BITS = undefined; }
+var BL_DEFAULT_LEVEL; try { BL_DEFAULT_LEVEL = (200); } catch (e) { BL_DEFAULT_LEVEL = undefined; }
+var BL_MIN_LEVEL; try { BL_MIN_LEVEL = (10); } catch (e) { BL_MIN_LEVEL = undefined; }
+var BL_LEVEL_STEPS; try { BL_LEVEL_STEPS = (5); } catch (e) { BL_LEVEL_STEPS = undefined; }
+var FEATURE_RECORDER; try { FEATURE_RECORDER = (1); } catch (e) { FEATURE_RECORDER = undefined; }
+var FEATURE_IMU; try { FEATURE_IMU = (1); } catch (e) { FEATURE_IMU = undefined; }
+var FEATURE_POWER_EST; try { FEATURE_POWER_EST = (1); } catch (e) { FEATURE_POWER_EST = undefined; }
+var FEATURE_ADS1115; try { FEATURE_ADS1115 = (0); } catch (e) { FEATURE_ADS1115 = undefined; }
+var UI_FRAME_MS; try { UI_FRAME_MS = (33); } catch (e) { UI_FRAME_MS = undefined; }
+var PRIO_CAN; try { PRIO_CAN = (5); } catch (e) { PRIO_CAN = undefined; }
+var PRIO_IMU; try { PRIO_IMU = (4); } catch (e) { PRIO_IMU = undefined; }
+var PRIO_INPUT; try { PRIO_INPUT = (4); } catch (e) { PRIO_INPUT = undefined; }
+var PRIO_RENDER; try { PRIO_RENDER = (2); } catch (e) { PRIO_RENDER = undefined; }
+var PRIO_REVLED; try { PRIO_REVLED = (2); } catch (e) { PRIO_REVLED = undefined; }
+var FW_NAME; try { FW_NAME = ("Brio Gauge"); } catch (e) { FW_NAME = undefined; }
+var FW_VERSION; try { FW_VERSION = ("0.1.0-dev"); } catch (e) { FW_VERSION = undefined; }
+// ---- theme.h ----
+const theme = (function () {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+let kBg = ~~(0x0861);  
+let kSurface = ~~(0x18C3);  
+let kSurfaceHi = ~~(0x2104);  
+let kSurfaceLo = ~~(0x1082);  
+let kWire = ~~(0x3165);  
+let kWireHi = ~~(0x5269);  
+let kDotOff = ~~(0x2945);  
+
+
+let kAmber = ~~(0xF467);  
+let kAmberDim = ~~(0x7A45);  
+let kLabel = ~~(0x83CE);  
+let kRed = ~~(0xE985);  
+let kRedHot = ~~(0xFA46);  
+let kRedDim = ~~(0x8924);  
+let kRedDeep = ~~(0x48A2);  
+
+
+let kCoral = ~~(0xE40B); 
+let kCoralDeep = ~~(0xB2A7); 
+let kCoralLabel = ~~(0x79C5); 
+let kInk = ~~(0x18A2); 
+
+
+let kOrange = ~~(0xEC08);  
+let kCold = ~~(0x6B0B);  
+let kGhost = ~~(0x4904);  
+let kSplitR = ~~(0xEA8B);  
+let kSplitA = ~~(0xF507);  
+
+
+let kSevInfo = ~~(0x83CE);  
+let kSevTip = ~~(0xDD4F);  
+let kSevAdv = ~~(0xED89);  
+let kSevWarn = ~~(0xF3C7);  
+let kSevCrit = ~~(0xF247);  
+
+
+let kScreenW = ~~(320);
+let kScreenH = ~~(240);
+let kMargin = ~~(5);
+let kGap = ~~(5);
+let kRadius = ~~(7);
+let kInfoBarH = ~~(20);
+let kPadX = ~~(8);     
+let kPadY = ~~(7);
+let kBandH = ~~(40);    
+
+
+let kExitMs = ~~(75);    
+let kMoveMs = ~~(190);   
+let kStaggerMs = ~~(20);    
+let kEchoLagMs = ~~(35);    
+let kLightMs = ~~(90);    
+let kContentFadeMs = ~~(80);    
+let kLitBlendMs = ~~(130);   
+let kGearSwapMs = ~~(120);
+let kInfoSlideMs = ~~(100);
+let kPresetToastMs = ~~(900);   
+let kSplashMs = ~~(4200);  
+let kSparkSampleMs = ~~(400);   
+
+
+let kLayoutSettleMs = ~~(600);   
+let kLayoutDwellMs = ~~(2500);  
+
+
+let kScrollHoldMs = ~~(2500);
+let kScrollPxPerS = ~~(14);
+
+  
+
+return { kBg, kSurface, kSurfaceHi, kSurfaceLo, kWire, kWireHi, kDotOff, kAmber, kAmberDim, kLabel, kRed, kRedHot, kRedDim, kRedDeep, kCoral, kCoralDeep, kCoralLabel, kInk, kOrange, kCold, kGhost, kSplitR, kSplitA, kSevInfo, kSevTip, kSevAdv, kSevWarn, kSevCrit, kScreenW, kScreenH, kMargin, kGap, kRadius, kInfoBarH, kPadX, kPadY, kBandH, kExitMs, kMoveMs, kStaggerMs, kEchoLagMs, kLightMs, kContentFadeMs, kLitBlendMs, kGearSwapMs, kInfoSlideMs, kPresetToastMs, kSplashMs, kSparkSampleMs, kLayoutSettleMs, kLayoutDwellMs, kScrollHoldMs, kScrollPxPerS };
+})();
+// ---- vehicle_profile.h ----
+const vehicle = (function () {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+let kIdleRpm = ~~(750);
+let kRedline = ~~(6500);
+let kFuelCutRpm = ~~(6800);
+let kDisplacementL = 1.198;
+
+
+let kRpmPerLed = ~~(1000);   
+let kPowerBandRpm = ~~(4200);   
+let kBestShiftRpm = ~~(6400);   
+let kShiftFlashRpm = ~~(kBestShiftRpm - 500);  
+let kShiftFlashHz = 8.0;
+
+
+let kColdShiftRpm = ~~(4000);   
+let kWarmStartC = 40.0;  
+let kWarmFullC = 80.0;  
+let kColdBlueFullC = 60.0;  
+let kColdBlueOffC = 75.0;  
+let kNoPushSeconds = 30.0;  
+
+
+let kCalmSpiritedRpm = ~~(3000);   
+let kCalmAfterS = 300.0; 
+let kCalmWakeRpm = ~~(4000);   
+let kCalmWakeThrottle = 70.0;  
+
+
+
+let kNumGears = ~~(5);
+let kGearRpmPerKmh = [
+    148.0,  
+     82.0,  
+     56.0,  
+     43.0,  
+     35.0,  
+];
+let kGearMatchTolerance = 0.08;  
+let kGearStableMs = ~~(500);    
+let kGearDropMs = ~~(150);    
+let kTireCircumferenceM = 1.79;  
+
+
+let kTractionLimitG = 0.80;  
+let kWarnMarginPct = 0.10;
+let kDangerRingG = kTractionLimitG * (1.0 - kWarnMarginPct);
+
+
+let kMassKg = 1010.0; 
+let kCdA = 0.68;   
+let kRollingResist = 0.013;
+let kDrivetrainLoss = 0.15;
+let kAirDensity = 1.20;
+
+
+
+let kRatedHp = 87.0;  
+let kTorquePts = ~~(6);
+let kTorqueRpm = [1000.0, 2000.0, 3000.0, 4500.0, 6000.0, 6800.0];
+let kTorqueNm = [  78.0,   92.0,  100.0,  109.0,  103.0,   90.0];
+
+
+let kVolEff = 0.85;   
+let kStoichAfr = 13.6;   
+let kFuelDensityKgL = 0.750;  
+let kFuelCal = 1.00;   
+let kTpsClosedPct = 14.0;   
+
+
+let kMapBoostThresholdKpa = 105.0;  
+
+
+let kCoolantWarnC = 105.0;
+let kCoolantCritC = 110.0;
+let kIatWarnC = 60.0;
+let kVoltLowRunning = 13.0;
+let kVoltFailRunning = 12.2;   
+let kEctRiseMinC = 90.0;   
+let kEctRiseCPerS = 0.5;    
+let kVoltHigh = 15.0;
+let kFuelTrimWarnPct = 12.0;   
+let kKnockTimingDeg = 5.0;    
+let kIdleMapHighKpa = 35.0;   
+let kCruiseLoadHigh = 50.0;   
+let kThermostatLowC = 75.0;   
+let kIdleBurnHighLph = 1.2;
+
+  
+
+return { kIdleRpm, kRedline, kFuelCutRpm, kDisplacementL, kRpmPerLed, kPowerBandRpm, kBestShiftRpm, kShiftFlashRpm, kShiftFlashHz, kColdShiftRpm, kWarmStartC, kWarmFullC, kColdBlueFullC, kColdBlueOffC, kNoPushSeconds, kCalmSpiritedRpm, kCalmAfterS, kCalmWakeRpm, kCalmWakeThrottle, kNumGears, kGearRpmPerKmh, kGearMatchTolerance, kGearStableMs, kGearDropMs, kTireCircumferenceM, kTractionLimitG, kWarnMarginPct, kDangerRingG, kMassKg, kCdA, kRollingResist, kDrivetrainLoss, kAirDensity, kRatedHp, kTorquePts, kTorqueRpm, kTorqueNm, kVolEff, kStoichAfr, kFuelDensityKgL, kFuelCal, kTpsClosedPct, kMapBoostThresholdKpa, kCoolantWarnC, kCoolantCritC, kIatWarnC, kVoltLowRunning, kVoltFailRunning, kEctRiseMinC, kEctRiseCPerS, kVoltHigh, kFuelTrimWarnPct, kKnockTimingDeg, kIdleMapHighKpa, kCruiseLoadHigh, kThermostatLowC, kIdleBurnHighLph };
+})();
+// ---- include/fonts/brio_fonts.h (vlw) ----
+const FONT_GEAR = __vlw("AAAAEQAAAAsAAABAAAAAAAAAAEEAAAAQAAAAIAAAAAAAAAAAAAAAFQAAAAAAAAAAAAAAAAAAADAAAAAuAAAANQAAADUAAAAuAAAAAAAAAAAAAAAxAAAALgAAABoAAAAZAAAALv////8AAAAAAAAAMgAAAC4AAAA1AAAANQAAAC4AAAAAAAAAAAAAADMAAAAuAAAANAAAADQAAAAuAAAAAAAAAAAAAAA0AAAALgAAADAAAAAwAAAALgAAAAAAAAAAAAAANQAAAC4AAAA1AAAANQAAAC4AAAAAAAAAAAAAADYAAAAuAAAANQAAADUAAAAuAAAAAAAAAAAAAAA3AAAALgAAACsAAAArAAAALgAAAAAAAAAAAAAAOAAAAC4AAAA1AAAANQAAAC4AAAAAAAAAAAAAADkAAAAuAAAANAAAADQAAAAuAAAAAAAAAAAAAAAuAAAACgAAAA4AAAAOAAAACgAAAAAAAAAAAAAAOgAAACUAAAAPAAAADwAAACUAAAAAAAAAAAAAAC0AAAAYAAAAIgAAACIAAAAYAAAAAAAAAAAAAAArAAAAIAAAAB0AAAAdAAAAIAAAAAAAAAAAAAAAJQAAAC4AAAA+AAAAPgAAAC4AAAAAAAAAAAAAALAAAAAtAAAAHAAAABwAAAAtAAAAAAAAAAAAAAAAAAAAAAAlic3y////////////////////////////////////8s2JJQAAAAAAAAAAAAAAAAAAAAAEi/v////////////////////////////////////////////7iwQAAAAAAAAAAAAAAAAAE7//////////////////////////////////////////////////vhMAAAAAAAAAAAAAAAK9////////////////////////////////////////////////////uwIAAAAAAAAAAAAAgf//////////////////////////////////////////////////////fQAAAAAAAAAAABz5///////////////////////////////////////////////////////3GgAAAAAAAAAAfv////////////////////////////////////////////////////////97AAAAAAAAAADF/////////////////////////////////////////////////////////8MAAAAAAAAAAO7/////////////////////////////////////////////////////////7QAAAAAAAAAA/f//////////88TExMTExMTExMTExMTExMTExMTL///////////////////9AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAE8T///////////////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAACPa/////////////////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAA56///////////////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAU/f///////////////////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAHL+/////////////////////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAOU////////////////////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAALsv////////////////////////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAF8v//////////////////////////////wAAAAAAAAAA////////////zAAAAAAAAAAAACnf/////////////////+jm////////////AAAAAAAAAAD////////////MAAAAAAAAAABA7//////////////////WIMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAXPn/////////////////vxAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAHz//////////////////6MGAADM////////////AAAAAAAAAAD////////////MAAAAAASd//////////////////+DAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAOuv/////////////////6YQAAAAAAzP///////////wAAAAAAAAAA////////////zAAAHNL/////////////////8UUAAAAAAADM////////////AAAAAAAAAAD////////////MADDl/////////////////+ItAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8xI8v/////////////////PGgAAAAAAAAAAzP///////////wAAAAAAAAAA////////////8vv/////////////////tgwAAAAAAAAAAADM////////////AAAAAAAAAAD//////////////////////////////5gDAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP////////////////////////////53AAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA///////////////////////////4VwAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD/////////////////////////7DwAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////////////////9wmAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA///////////////////////GFQAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD/////////////////////rAkAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////////////40BAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA+f/////////////////////////////////////////////////////////4AAAAAAAAAADh/////////////////////////////////////////////////////////98AAAAAAAAAAKz/////////////////////////////////////////////////////////qgAAAAAAAAAAWv////////////////////////////////////////////////////////9XAAAAAAAAAAAF4f//////////////////////////////////////////////////////3wQAAAAAAAAAAABH/v////////////////////////////////////////////////////5EAAAAAAAAAAAAAACM////////////////////////////////////////////////////igAAAAAAAAAAAAAAAAKQ/////////////////////////////////////////////////5ACAAAAAAAAAAAAAAAAAABp8/////////////////////////////////////////////NpAAAAAAAAAAAAAAAAAAAAAAAYfsnx////////////////////////////////////8cl+GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACMf////////////MAAAAAAAAAAAAAAAAAACm/////////////8wAAAAAAAAAAAAAAAAAfv//////////////zAAAAAAAAAAAAAAAAFb+///////////////MAAAAAAAAAAAAAAA29v///////////////8wAAAAAAAAAAAAAHef/////////////////zAAAAAAAAAAAAAvP///////////////////MAAAAAAAAAAACsP///////////////////8wAAAAAAAAAAIr/////////////////////zAAAAAAAAABh///////////////////////MAAAAAAAAPvr//////////////////////8wAAAAAACPs////////////////////////zAAAAAAQ1//////////////////////////MAAAABLr//////////////////////////8wAAACW///////////////+////////////zAAAbv///////////////3/////////////MAEj8//////////////+wAf///////////8wBcYCAgICAgICAgICAfg0A////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAALY7P8/////////////////////////////////////PPjy0AAAAAAAAAAAAAAAAAAAAACZz+/////////////////////////////////////////////p0KAAAAAAAAAAAAAAAAACDS/////////////////////////////////////////////////9IgAAAAAAAAAAAAAAAK0v///////////////////////////////////////////////////9IKAAAAAAAAAAAAAKD//////////////////////////////////////////////////////58AAAAAAAAAAAAv/v///////////////////////////////////////////////////////i4AAAAAAAAAAJD/////////////////////////////////////////////////////////kAAAAAAAAAAA0f/////////////////////////////////////////////////////////QAAAAAAAAAADz//////////////////////////////////////////////////////////IAAAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAhISEhISEhISEaQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAvj9Dz///////////////////////////////////////////////9AAAAAAAAAAAAAAAKn/7//////////////////////////////////////////////////+wAAAAAAAAAAAAAItT/////////////////////////////////////////////////////wAAAAAAAAAAAAAvU//////////////////////////////////////////////////////92AAAAAAAAAAAAo///////////////////////////////////////////////////////8xQAAAAAAAAAADH///////////////////////////////////////////////////////9pAAAAAAAAAAAAk///////////////////////////////////////////////////////pAAAAAAAAAAAAADT/////////////////////////////////////////////////////5oGAAAAAAAAAAAAAPX//////////////////////////////////////////////////+dfAAAAAAAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTDt5VTCAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExAAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAAAAAAACiJy/D+/////////////////////////////////e3EfBsAAAAAAAAAAAAAAAAAAAAAB5X9///////////////////////////////////////////4fAIAAAAAAAAAAAAAAAAAHM3///////////////////////////////////////////////+4DgAAAAAAAAAAAAAACM3//////////////////////////////////////////////////7ABAAAAAAAAAAAAAJz/////////////////////////////////////////////////////cwAAAAAAAAAAAC3+//////////////////////////////////////////////////////AOAAAAAAAAAACP////////////////////////////////////////////////////////XwAAAAAAAAAA0f///////////////////////////////////////////////////////54AAAAAAAAAAPP///////////////////////////////////////////////////////+/AAAAAAAAAAD////////////zxMTExMTExMTExMTExMTExMTExMTExMTE////////////ywAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAYGBgYGBgYGBgTAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAdP//////////////////////////////////////////////yQAAAAAAAAAAAAAAAAAAAHT//////////////////////////////////////////////7sAAAAAAAAAAAAAAAAAAAB0//////////////////////////////////////////////+YAAAAAAAAAAAAAAAAAAAAdP//////////////////////////////////////////////iQAAAAAAAAAAAAAAAAAAAHT///////////////////////////////////////////////ESAAAAAAAAAAAAAAAAAAB0////////////////////////////////////////////////ZgAAAAAAAAAAAAAAAAAAdP///////////////////////////////////////////////60AAAAAAAAAAAAAAAAAAHT////////////////////////////////////////////////dAAAAAAAAAAAAAAAAAAB0////////////////////////////////////////////////9AAAAAAAAAAAAAAAAAAAWMTExMTExMTExMTExMTExMTExMTExMTExMTExPP///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAADU1NTU1NTU1NSoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAD////////////zxMTExMTExMTExMTExMTExMTExMTExMTExPP///////////8AAAAAAAAA8//////////////////////////////////////////////////////////zAAAAAAAAANH/////////////////////////////////////////////////////////zwAAAAAAAACO/////////////////////////////////////////////////////////44AAAAAAAAAK/7///////////////////////////////////////////////////////4tAAAAAAAAAACY//////////////////////////////////////////////////////+dAAAAAAAAAAAACM3////////////////////////////////////////////////////TCgAAAAAAAAAAAAAczf/////////////////////////////////////////////////TIQAAAAAAAAAAAAAAAAib/v////////////////////////////////////////////+jCwAAAAAAAAAAAAAAAAAAACyO0PP////////////////////////////////////105MxAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFX5//////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZv3///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5//////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYz///////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADn/////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiw//////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADr////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVzf////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB7Z//////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKeP///////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA17P////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAETz//////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU/n///////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABk/f////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHf///////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAiv//////////////////6Of///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAOd///////////////////PHcz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAB67//////////////////64LAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAANvv//////////////////hQEAAMz///////////8AAAAAAAAAAAAAAAAAAAAAABTM//////////////////dbAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAHdj/////////////////5zgAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAo4v/////////////////PHQAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAADTr/////////////////60LAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAQvL/////////////////hAEAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAABR+P////////////////daAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAGP8////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAMTExMTExMTExMTExMTExMTExMTExMTExMTExPP////////////ExMTExMTEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////////////////////////////////////////PRkTAAAAAAAAAAAAAAAAAA/////////////////////////////////////////////////////6MMAAAAAAAAAAAAAAD//////////////////////////////////////////////////////9cjAAAAAAAAAAAAAP///////////////////////////////////////////////////////9UMAAAAAAAAAAAA/////////////////////////////////////////////////////////6QAAAAAAAAAAAD//////////////////////////////////////////////////////////zIAAAAAAAAAAP//////////////////////////////////////////////////////////lAAAAAAAAAAA///////////////////////////////////////////////////////////TAAAAAAAAAAD///////////////////////////////////////////////////////////MAAAAAAAAAAMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAMjIyMjIyMjIyJ8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAAAA9P/////////////////////////////////////////////////////////zAAAAAAAAAADS/////////////////////////////////////////////////////////9EAAAAAAAAAAJH/////////////////////////////////////////////////////////kAAAAAAAAAAALv7///////////////////////////////////////////////////////4sAAAAAAAAAAAAnv//////////////////////////////////////////////////////mgAAAAAAAAAAAAAJz////////////////////////////////////////////////////84IAAAAAAAAAAAAAAAdzv/////////////////////////////////////////////////OHAAAAAAAAAAAAAAAAAAImf7////////////////////////////////////////////+mQgAAAAAAAAAAAAAAAAAAAAAK43Q8/////////////////////////////////////PQjisAAAAAAAAAAAAAAAAAAAAAAAAvj9Dz//////////////////////////////////////8EAAAAAAAAAAAAAAAAAAAAAAAKn/7//////////////////////////////////////////wQAAAAAAAAAAAAAAAAAAAAAItT/////////////////////////////////////////////BAAAAAAAAAAAAAAAAAAAAAvU//////////////////////////////////////////////8EAAAAAAAAAAAAAAAAAAAAo////////////////////////////////////////////////wQAAAAAAAAAAAAAAAAAADH/////////////////////////////////////////////////BAAAAAAAAAAAAAAAAAAAkv////////////////////////////////////////////////8EAAAAAAAAAAAAAAAAAADS/////////////////////////////////////////////////wQAAAAAAAAAAAAAAAAAAPP/////////////////////////////////////////////////BAAAAAAAAAAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTExMQDAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////////////////////////////////////////89GRMAAAAAAAAAAAAAAAAAD/////////////////////////////////////////////////////owwAAAAAAAAAAAAAAP//////////////////////////////////////////////////////1yMAAAAAAAAAAAAA////////////////////////////////////////////////////////1QwAAAAAAAAAAAD/////////////////////////////////////////////////////////pAAAAAAAAAAAAP//////////////////////////////////////////////////////////MgAAAAAAAAAA//////////////////////////////////////////////////////////+UAAAAAAAAAAD//////////////////////////////////////////////////////////9MAAAAAAAAAAP//////////////////////////////////////////////////////////8wAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTz////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTz////////////AAAAAAAAAADz//////////////////////////////////////////////////////////MAAAAAAAAAAND/////////////////////////////////////////////////////////0QAAAAAAAAAAjf////////////////////////////////////////////////////////+QAAAAAAAAAAAr/v///////////////////////////////////////////////////////iwAAAAAAAAAAACY//////////////////////////////////////////////////////+aAAAAAAAAAAAAAAjM////////////////////////////////////////////////////zggAAAAAAAAAAAAAABvM/////////////////////////////////////////////////84cAAAAAAAAAAAAAAAAAAiY/v////////////////////////////////////////////6ZCAAAAAAAAAAAAAAAAAAAAAArjdDz////////////////////////////////////89COKwAAAAAAAAAAAID//////////////////////////////////////u/HgB4AAAAAAAAAAACA///////////////////////////////////////////5gQIAAAAAAAAAgP////////////////////////////////////////////+7DwAAAAAAAID//////////////////////////////////////////////7EBAAAAAACA////////////////////////////////////////////////cwAAAAAAgP////////////////////////////////////////////////AOAAAAAID/////////////////////////////////////////////////XwAAAACA/////////////////////////////////////////////////54AAAAAgP////////////////////////////////////////////////+/AAAAAGLExMTExMTExMTExMTExMTExMTExMTExMTExMTE////////////ywAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAtjs/z///////////////////////////////////+6cyLLwAAAAAAAAAAAAAAAAAAAAAJnP7/////////////////////////////////////////////rRoAAAAAAAAAAAAAAAAAH9H/////////////////////////////////////////////////7jMAAAAAAAAAAAAAAArR////////////////////////////////////////////////////7SoAAAAAAAAAAAAAnv//////////////////////////////////////////////////////xQEAAAAAAAAAAC3+////////////////////////////////////////////////////////WAAAAAAAAAAAj/////////////////////////////////////////////////////////+uAAAAAAAAAADQ//////////////////////////////////////////////////////////QAAAAAAAAAAPP//////////////////////////////////////////////////////////wAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTz////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA/P//////////88TExMTExMTExMTExMTExMTExMTExMTExMTz///////////8AAAAAAAAAADn/////////////////////////////////////////////////////////+gAAAAAAAAAALT/////////////////////////////////////////////////////////uQAAAAAAAAAAYP////////////////////////////////////////////////////////9uAAAAAAAAAAAM+v//////////////////////////////////////////////////////+xEAAAAAAAAAACv/////////////////////////////////////////////////////////PwAAAAAAAAAAif////////////////////////////////////////////////////////+eAAAAAAAAAADR/////////////////////////////////////////////////////////9kAAAAAAAAAAPX/////////////////////////////////////////////////////////9gAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTz////////////AAAAAAAAAAD0//////////////////////////////////////////////////////////MAAAAAAAAAANL/////////////////////////////////////////////////////////0AAAAAAAAAAAkP////////////////////////////////////////////////////////+OAAAAAAAAAAAt/v///////////////////////////////////////////////////////SoAAAAAAAAAAACb//////////////////////////////////////////////////////+XAAAAAAAAAAAAAAjN////////////////////////////////////////////////////ywcAAAAAAAAAAAAAABzN/////////////////////////////////////////////////8wbAAAAAAAAAAAAAAAAAAiY/v////////////////////////////////////////////6YCAAAAAAAAAAAAAAAAAAAAAArjdDz////////////////////////////////////89COKwAAAAAAAAAAAAAAAAAAAAAALo/Q8/////////////////////////////////////TTlDMAAAAAAAAAAAAAAAAAAAAKn/7/////////////////////////////////////////////pw4AAAAAAAAAAAAAAAAi1P/////////////////////////////////////////////////aJwAAAAAAAAAAAAAL1P///////////////////////////////////////////////////9oOAAAAAAAAAAAAo///////////////////////////////////////////////////////pwAAAAAAAAAAMf////////////////////////////////////////////////////////8zAAAAAAAAAJP/////////////////////////////////////////////////////////kwAAAAAAAADS/////////////////////////////////////////////////////////9IAAAAAAAAA9f/////////////////////////////////////////////////////////zAAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAADy//////////////////////////////////////////////////////////8AAAAAAAAAz///////////////////////////////////////////////////////////AAAAAAAAAI3//////////////////////////////////////////////////////////wAAAAAAAAAr/v////////////////////////////////////////////////////////8AAAAAAAAAAJj/////////////////////////////////////////////////////////AAAAAAAAAAAIzf///////////////////////////////////////////////////////wAAAAAAAAAAABzN//////////////////////////////////////////////////////8AAAAAAAAAAAAACJv+////////////////////////////////////////////////////AAAAAAAAAAAAAAAALY/R8////////////////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAEcPExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAADb//////////////////////////////////////////////////////////MAAAAAAAAAl//////////////////////////////////////////////////////////PAAAAAAAAAC/+////////////////////////////////////////////////////////jgAAAAAAAAAAr////////////////////////////////////////////////////////i0AAAAAAAAAACby/////////////////////////////////////////////////////50AAAAAAAAAAAAAUv///////////////////////////////////////////////////9MKAAAAAAAAAAAAAABp/P///////////////////////////////////////////////9MhAAAAAAAAAAAAAAAAAEbp/////////////////////////////////////////////6MLAAAAAAAAAAAAAAAAAAAADnPF8f////////////////////////////////////XTkzEAAAAAAAAAAAAAAADExMTExMTExMScAAAAAP///////////8wAAAAA////////////zAAAAAD////////////MAAAAAP///////////8wAAAAA////////////zAAAAAD////////////MAAAAAP///////////8wAAAAA////////////zAAAAAD////////////MAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAMTExMTExMTExJwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMTExMTExMTExJwAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAADExMTExMTExMTExMTExMTExMTExMTExMTExMQAAAAAAAAA////////////////////////////////////AAAAAAAAAP///////////////////////////////////wAAAAAAAAD///////////////////////////////////8AAAAAAAAA////////////////////////////////////AAAAAAAAAP///////////////////////////////////wAAAAAAAAD///////////////////////////////////8AAAAAAAAA////////////////////////////////////AAAAAAAAAP///////////////////////////////////wAAAAAAAAD///////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAD///////////////////////////////////8AAP///////////////////////////////////wAA////////////////////////////////////AAD///////////////////////////////////8AAP///////////////////////////////////wAA////////////////////////////////////AAD///////////////////////////////////8AAP///////////////////////////////////wAA////////////////////////////////////AADExMTExMTExPP////////////ExMTExMTExMQAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQu///6gAAAAAAAAAAAAAAAAAAAAWdr3o+v//////+ui9dhYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGP6////qAAAAAAAAAAAAAAAAAAAavX/////////////////9WoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGH//////+oAAAAAAAAAAAAAAAAAab//////////////////////6UBAAAAAAAAAAAAAAAAAAAAAAAAAAAJrP///////6gAAAAAAAAAAAAAAAB9/////////////////////////30AAAAAAAAAAAAAAAAAAAAAAAAAF8n/////////qAAAAAAAAAAAAAAAJ/z//////////////////////////CYAAAAAAAAAAAAAAAAAAAAAACzg//////////+oAAAAAAAAAAAAAACO////////////////////////////jQAAAAAAAAAAAAAAAAAAAABH8f///////////6gAAAAAAAAAAAAAANH////////////////////////////QAAAAAAAAAAAAAAAAAAAAaPv/////////////qAAAAAAAAAAAAAAA9P////////////////////////////MAAAAAAAAAAAAAAAAAAo3///////////////+oAAAAAAAAAAAAAAD//////////7EjAQABI7P//////////wAAAAAAAAAAAAAAAAux/////////////////6gAAAAAAAAAAAAAAP//////////EgAAAAAAE///////////AAAAAAAAAAAAAAAazf/////////////////8YQAAAAAAAAAAAAAA//////////8AAAAAAAAA//////////8AAAAAAAAAAAAAMOT/////////////////80sAAAAAAAAAAAAAAAD//////////xIAAAAAABP//////////wAAAAAAAAAAAEzz/////////////////+MvAAAAAAAAAAAAAAAAAP//////////sSIBAAEjs///////////AAAAAAAAAABu/f/////////////////NGgAAAAAAAAAAAAAAAAAA8/////////////////////////////IAAAAAAAADk///////////////////sAsAAAAAAAAAAAAAAAAAAADP////////////////////////////zgAAAAAADbb//////////////////40CAAAAAAAAAAAAAAAAAAAAAIr///////////////////////////+JAAAAAB3R//////////////////tnAAAAAAAAAAAAAAAAAAAAAAAAIvv/////////////////////////+yIAAAA05v/////////////////xRgAAAAAAAAAAAAAAAAAAAAAAAAAAdf////////////////////////9zAAAAUfX/////////////////4CsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAm///////////////////////mwAAAHT9/////////////////8gXAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZPT/////////////////9GQAAASZ//////////////////+qCQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFHS96Pv///////vovXQUAAAPu///////////////////hwEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAINX/////////////////+mEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADjp/////////////////+5BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABW9//////////////////cJwAAJInM8f7//////fDLiSUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAev7/////////////////xBQAA4L8/////////////////YQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZ///////////////////6UHAAS5/////////////////////7sEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABG///////////////////+BAAAAjf///////////////////////40AAAAAAAAAAAAAAAAAAAAAAAAAAAAk2f/////////////////4WwAAAC7+/////////////////////////i0AAAAAAAAAAAAAAAAAAAAAAAAAPez/////////////////7DwAAAAAk///////////////////////////kgAAAAAAAAAAAAAAAAAAAAAAAFz5/////////////////9gjAAAAAADU///////////////////////////SAAAAAAAAAAAAAAAAAAAAAACA//////////////////+/EQAAAAAAAPX///////////////////////////MAAAAAAAAAAAAAAAAAAAAHpP//////////////////nwUAAAAAAAAA//////////+kFQAAFaT//////////wAAAAAAAAAAAAAAAAAAFMT//////////////////noAAAAAAAAAAAD//////////xAAAAAAEP//////////AAAAAAAAAAAAAAAAACfc//////////////////dWAAAAAAAAAAAAAP//////////AAAAAAAA//////////8AAAAAAAAAAAAAAAA57v/////////////////pOAAAAAAAAAAAAAAA//////////8QAAAAABD//////////wAAAAAAAAAAAAAAAID/////////////////1CAAAAAAAAAAAAAAAAD//////////6QVAAAVpP//////////AAAAAAAAAAAAAAAAgP///////////////7oPAAAAAAAAAAAAAAAAAPT///////////////////////////MAAAAAAAAAAAAAAACA//////////////+YBAAAAAAAAAAAAAAAAAAA0f//////////////////////////0AAAAAAAAAAAAAAAAID////////////9dAAAAAAAAAAAAAAAAAAAAACP//////////////////////////+OAAAAAAAAAAAAAAAAgP//////////9VAAAAAAAAAAAAAAAAAAAAAAACn9/////////////////////////SkAAAAAAAAAAAAAAACA/////////+YzAAAAAAAAAAAAAAAAAAAAAAAAAIT///////////////////////+DAAAAAAAAAAAAAAAAAID////////QHAAAAAAAAAAAAAAAAAAAAAAAAAAAAq//////////////////////sQIAAAAAAAAAAAAAAAAAgP//////tAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAnz8/////////////////H8CAAAAAAAAAAAAAAAAAACA/////5MDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACOIzPH+//////7wy4gjAAAAAAAAAAAAAAAAAAAAAID///xtAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKYrL8P7//////vHNiykAAAAAAAAAAAAAAAAJmf3////////////////9mQgAAAAAAAAAAAAg0f/////////////////////RHwAAAAAAAAAL0v///////////////////////9EKAAAAAAAApP//////////////////////////oAAAAAAAM/////////////////////////////4wAAAAAJX/////////////////////////////kwAAAADU/////////////////////////////9MAAAAA9f/////////////////////////////zAAAAAP///////////wAAAAAAAP///////////wAAAAD///////////8AAAAAAAD///////////8AAAAA////////////AAAAAAAA////////////AAAAAP///////////wAAAAAAAP///////////wAAAAD///////////8AAAAAAAD///////////8AAAAA8//////////////////////////////yAAAAANL/////////////////////////////0AAAAACQ/////////////////////////////40AAAAALf7///////////////////////////0qAAAAAACZ//////////////////////////+VAAAAAAAAB8r////////////////////////IBwAAAAAAAAAayf/////////////////////IGQAAAAAAAAAAAAaR/P////////////////yRBgAAAAAAAAAAAAAAACaIy/H+///////yzIkmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==");
+const FONT_HERO = __vlw("AAAAEQAAAAsAAAAmAAAAAAAAACcAAAAKAAAAIAAAAAAAAAAAAAAADQAAAAAAAAAAAAAAAAAAADAAAAAbAAAAHwAAACAAAAAbAAAAAAAAAAAAAAAxAAAAGwAAAA8AAAAQAAAAGwAAAAAAAAAAAAAAMgAAABsAAAAfAAAAIAAAABsAAAAAAAAAAAAAADMAAAAbAAAAHwAAACAAAAAbAAAAAAAAAAAAAAA0AAAAGwAAAB0AAAAeAAAAGwAAAAAAAAAAAAAANQAAABsAAAAfAAAAIAAAABsAAAAAAAAAAAAAADYAAAAbAAAAHwAAACAAAAAbAAAAAAAAAAAAAAA3AAAAGwAAABoAAAAbAAAAGwAAAAAAAAAAAAAAOAAAABsAAAAfAAAAIAAAABsAAAAAAAAAAAAAADkAAAAbAAAAHwAAACAAAAAbAAAAAAAAAAAAAAAuAAAABgAAAAkAAAAKAAAABgAAAAAAAAAAAAAAOgAAABYAAAAJAAAACgAAABYAAAAAAAAAAAAAAC0AAAAOAAAAFAAAABUAAAAOAAAAAAAAAAAAAAArAAAAEwAAABIAAAATAAAAEwAAAAAAAAAAAAAAJQAAABsAAAAlAAAAJgAAABsAAAAAAAAAAAAAALAAAAAbAAAAEQAAABIAAAAbAAAAAAAAAAAAAAAAGo3c+/////////////////////bTdwoAAAAAAAAAOOn////////////////////////////SHAAAAAAAGOj//////////////////////////////8gEAAAAAIv/////////////////////////////////VwAAAADb/////////////////////////////////6oAAAAA+v/////2zMzMzMzMzMzMzMzX///////////KAAAAAP//////0AAAAAAAAAAAAAAd0f//////////0AAAAAD//////9AAAAAAAAAAAAAz5v///////////9AAAAAA///////QAAAAAAAAAABP9f/////////////QAAAAAP//////0AAAAAAAAABy/f//////////////0AAAAAD//////9AAAAAAAASX//////////3//////9AAAAAA///////QAAAAAA64//////////VP///////QAAAAAP//////0AAAAB/T/////////+YzAP//////0AAAAAD//////9AAADXo/////////9EcAAD//////9AAAAAA///////QAFP2/////////7UNAAAA///////QAAAAAP//////0Hb+/////////5MDAAAAAP//////0AAAAAD///////3//////////W8AAAAAAAD//////9AAAAAA////////////////80wAAAAAAAAA///////QAAAAAP//////////////5DAAAAAAAAAAAP//////0AAAAAD/////////////zhsAAAAAAAAAAAD//////9AAAAAA////////////sgsAAAAAAAAAAAAA///////QAAAAAPX//////////87MzMzMzMzMzMzMzP//////xAAAAADO/////////////////////////////////50AAAAAc/////////////////////////////////8/AAAAAArV//////////////////////////////+rAAAAAAAAI9v///////////////////////////+9DgAAAAAAAAAQgtn6////////////////////9s9qBAAAAAAAAAAAAAAAAKT//////9AAAAAAAAAAf////////9AAAAAAAABZ/////////9AAAAAAADr4/////////9AAAAAAIer//////////9AAAAAP1v///////////9AAAAS7/////////////9AAAJr//////////////9AAdP////////n//////9BP/f///////2P//////9A9SEhISEhIPgD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAAAAAAAD//////9AAAAAAHpLd+/////////////////////fUfA4AAAAAAAAARe/////////////////////////////cJgAAAAAAI/H//////////////////////////////9cJAAAAAJn/////////////////////////////////aAAAAADh/////////////////////////////////7AAAAAA/P/////2zMzMzMzMzMzMzMzMzMzM///////MAAAAAP//////0AAAAAAAAAAAAAAAAAAAAP//////0AAAAADo6Ojo6LwAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAdkd37///////////////////////////IAAAAAABA7f//////////////////////////////pgAAAAAf7v///////////////////////////////0wAAAAAlf///////////////////////////////7UBAAAAAN///////////////////////////////7QPAAAAAAD8//////bMzMzMzMzMzMzMzMzMzMzDoUsBAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////9szMzMzMzMzMzMzMzMzMzMzMzMzMpQAAAAD//////////////////////////////////9AAAAAA///////////////////////////////////QAAAAAP//////////////////////////////////0AAAAAD//////////////////////////////////9AAAAAA///////////////////////////////////QAAAAAAAAIZTe+///////////////////99Z/EAAAAAAAAAAASfH//////////////////////////98pAAAAAAAAJvP/////////////////////////////2goAAAAAAJ////////////////////////////////9pAAAAAADj////////////////////////////////sAAAAAAA/f/////2zMzMzMzMzMzMzMzMzMz//////8wAAAAAAP//////0AAAAAAAAAAAAAAAAAAA///////QAAAAAAC4uLi4uJUAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAaczMzMzMzMzMzMzMzMzMzP//////zwAAAAAAAAAAAIT//////////////////////////8IAAAAAAAAAAACE//////////////////////////+qAAAAAAAAAAAAhP//////////////////////////+SYAAAAAAAAAAIT///////////////////////////+WAAAAAAAAAACE////////////////////////////xQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAACwsLCwsI8AAAAAAAAAAAAAAAAAAAD//////9AAAAAA///////QAAAAAAAAAAAAAAAAAAAA///////QAAAAAPv/////9szMzMzMzMzMzMzMzMzMzP//////zAAAAADc/////////////////////////////////68AAAAAjv////////////////////////////////9kAAAAABrq///////////////////////////////VCAAAAAAAOer////////////////////////////cJQAAAAAAAAAajtz7////////////////////+NeADwAAAAAAAAAAAAAAAAAAAAAAAAAADLj//////wAAAAAAAAAAAAAAAAAAAAAAAAAAABjN////////AAAAAAAAAAAAAAAAAAAAAAAAAAAo3/////////8AAAAAAAAAAAAAAAAAAAAAAAAAPO3//////////wAAAAAAAAAAAAAAAAAAAAAAAFP3////////////AAAAAAAAAAAAAAAAAAAAAABv/f////////////8AAAAAAAAAAAAAAAAAAAABjf///////////////wAAAAAAAAAAAAAAAAAAB6j/////////////////AAAAAAAAAAAAAAAAABDB//////////74//////8AAAAAAAAAAAAAAAAe1f/////////yUdD//////wAAAAAAAAAAAAAAL+X/////////2CkA0P//////AAAAAAAAAAAAAEXy/////////7IOAADQ//////8AAAAAAAAAAABe+v////////6AAQAAAND//////wAAAAAAAAAAe//////////wTQAAAAAA0P//////AAAAAAAAAJn//////////+XMzMzMzMz2///////MzMzMAAAA//////////////////////////////////8AAAD//////////////////////////////////wAAAP//////////////////////////////////AAAA//////////////////////////////////8AAAD//////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAADQ//////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAND//////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA0P//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAADQ//////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAND//////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA0P//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAADQ//////8AAAAAAAAAAP//////////////////////////////////0AAAAAD//////////////////////////////////9AAAAAA///////////////////////////////////QAAAAAP//////////////////////////////////0AAAAAD//////////////////////////////////9AAAAAA///////2zMzMzMzMzMzMzMzMzMzMzMzMzMylAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///////bMzMzMzMzMzMzMzMzMzMzDoEcBAAAAAAAA////////////////////////////////sQ4AAAAAAP////////////////////////////////+yAQAAAAD//////////////////////////////////0oAAAAA//////////////////////////////////+kAAAAAP//////////////////////////////////xwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAACoqKioqIgAAAAAAAAAAAAAAAAAAAD//////9AAAAAA///////QAAAAAAAAAAAAAAAAAAAA///////QAAAAAPv/////9szMzMzMzMzMzMzMzMzMzP//////ywAAAADd/////////////////////////////////6wAAAAAkP////////////////////////////////9eAAAAABzs///////////////////////////////OBgAAAAAAPOz////////////////////////////WHwAAAAAAAAAckd37////////////////////99R7DAAAAAAAAAAAIJPe+/////////////////////+sAAAAAAAAAAAARvD/////////////////////////rAAAAAAAAAAAI/H//////////////////////////6wAAAAAAAAAAJn///////////////////////////+sAAAAAAAAAADh////////////////////////////rAAAAAAAAAAA/P/////2zMzMzMzMzMzMzMzMzMzMzIkAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///////bMzMzMzMzMzMzMzMzMzMzDoEcBAAAAAAAA////////////////////////////////sQ4AAAAAAP////////////////////////////////+yAQAAAAD//////////////////////////////////0oAAAAA//////////////////////////////////+kAAAAAP//////////////////////////////////xwAAAAD//////9AAAAAAAAAAAAAAAAAAAAD//////9AAAAAA///////QAAAAAAAAAAAAAAAAAAAA///////QAAAAAP//////0AAAAAAAAAAAAAAAAAAAAP//////0AAAAAD//////9AAAAAAAAAAAAAAAAAAAAD//////9AAAAAA///////QAAAAAAAAAAAAAAAAAAAA///////QAAAAAPz/////9szMzMzMzMzMzMzMzMzMzP//////ywAAAADg/////////////////////////////////6wAAAAAlf////////////////////////////////9eAAAAAB/u///////////////////////////////OBgAAAAAAP+z////////////////////////////WHwAAAAAAAAAckd37////////////////////99R7DAAAAAAA///////////////////////31X8QAAAAAAD//////////////////////////94oAAAAAP///////////////////////////9gKAAAA/////////////////////////////2cAAAD/////////////////////////////sAAAAMzMzMzMzMzMzMzMzMzMzMzM///////MAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAJJff+/////////////////////jXgxAAAAAAAAAAT/P////////////////////////////mLgAAAAAAK/b//////////////////////////////+YPAAAAAKT/////////////////////////////////fwAAAADm/////////////////////////////////8YAAAAA/v/////2zMzMzMzMzMzMzMzMzMzM///////QAAAAAP//////0AAAAAAAAAAAAAAAAAAAAP//////0AAAAAD//////9AAAAAAAAAAAAAAAAAAAAD//////9AAAAAA///////QAAAAAAAAAAAAAAAAAAAA///////QAAAAAP//////0AAAAAAAAAAAAAAAAAAAAP//////0AAAAAD5//////bMzMzMzMzMzMzMzMzMzMz//////8oAAAAA1P////////////////////////////////+pAAAAAIP/////////////////////////////////VQAAAACR/////////////////////////////////2YAAAAA2f////////////////////////////////+wAAAAAPr/////////////////////////////////ywAAAAD//////9AAAAAAAAAAAAAAAAAAAAD//////9AAAAAA///////QAAAAAAAAAAAAAAAAAAAA///////QAAAAAP//////0AAAAAAAAAAAAAAAAAAAAP//////0AAAAAD//////9AAAAAAAAAAAAAAAAAAAAD//////9AAAAAA///////QAAAAAAAAAAAAAAAAAAAA///////QAAAAAPr/////9szMzMzMzMzMzMzMzMzMzP//////yQAAAADb/////////////////////////////////6kAAAAAi/////////////////////////////////9XAAAAABjo///////////////////////////////IBAAAAAAAN+n////////////////////////////SHAAAAAAAAAAajt37////////////////////99N4CgAAAAAAAAAAI5ff+/////////////////////jXgREAAAAAAAAATPP////////////////////////////gKgAAAAAAKPX//////////////////////////////9oKAAAAAKL/////////////////////////////////aQAAAADl/////////////////////////////////7AAAAAA/v/////2zMzMzMzMzMzMzMzMzMzM///////MAAAAAP//////0AAAAAAAAAAAAAAAAAAAAP//////0AAAAAD//////9AAAAAAAAAAAAAAAAAAAAD//////9AAAAAA///////QAAAAAAAAAAAAAAAAAAAA///////QAAAAAP//////0AAAAAAAAAAAAAAAAAAAAP//////0AAAAAD+//////bMzMzMzMzMzMzMzMzMzMz//////9AAAAAA4//////////////////////////////////QAAAAAJ3/////////////////////////////////0AAAAAAk8v///////////////////////////////9AAAAAAAEbw///////////////////////////////QAAAAAAAAIZXf+///////////////////////////0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAABcfMzMzMzMzMzMzMzMzMzMzMzMzMzP//////zAAAAADD/////////////////////////////////68AAAAAVf////////////////////////////////9kAAAAAAG4///////////////////////////////VCAAAAAAAEcb////////////////////////////cJQAAAAAAAAAHdtb6////////////////////+NZ/DwAAAAAAAMzMzMzMpQAAAP//////0AAAAP//////0AAAAP//////0AAAAP//////0AAAAP//////0AAAAP//////0AAAAP//////0AAAAP//////0AAAAP//////0AAAAP//////0AAAAMzMzMzMpQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMzMzMzMpQAAAP//////0AAAAP//////0AAAAP//////0AAAAP//////0AAAAP//////0AAAAMzMzMzMzMzMzMzMzMzMzMwAAAAA/////////////////////wAAAAD/////////////////////AAAAAP////////////////////8AAAAA/////////////////////wAAAAD/////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAA///////QAAAAAAAAAMzMzMzM///////2zMzMzMwAAP////////////////////8AAP////////////////////8AAP////////////////////8AAP////////////////////8AAP////////////////////8AAAAAAAAA///////QAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAA///////QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAECv5v3///3mr0AAAAAAAAAAAAAAAAAAAABf+v9EAAAAAAAAAH7+///////////+fQAAAAAAAAAAAAAAAAGD////RAAAAAAAAEv///////////////9HAAAAAAAAAAAAAAem/////0QAAAAAAAC7////////////////uQAAAAAAAAAAABTE//////9EAAAAAAAA7f///////////////+wAAAAAAAAAACbc////////RAAAAAAAAP//////TQEBT///////AAAAAAAAAD/u/////////zwAAAAAAAD//////wAAAAD//////wAAAAAAAF75/////////XAAAAAAAAAA//////9LAQFN//////8AAAAAAIL/////////9E0AAAAAAAAAAOz////////////////rAAAAB6b/////////5TEAAAAAAAAAAAC6////////////////uAAAE8P/////////zxsAAAAAAAAAAAAASf///////////////0UAJtz/////////swwAAAAAAAAAAAAAAAB8/v///////////noAP+3/////////kgMAAAAAAAAAAAAAAAAAAECv5/7///3nr0AAXfn////////8bQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgf/////////zSwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHpf/////////jL0Sx5/7///3mr0IAAAAAAAAAAAAAAAAAAAATw//////////NGoL////////////+fwAAAAAAAAAAAAAAAAAm2/////////+xC03///////////////9JAAAAAAAAAAAAAAA+7f////////+QAgC8////////////////ugAAAAAAAAAAAABd+f////////xqAAAA7f///////////////+wAAAAAAAAAAACA//////////JJAAAAAP//////TQECUf//////AAAAAAAAAAak/////////+IuAAAAAAD//////wAAAAD//////wAAAAAAAACF/////////8wZAAAAAAAA//////9LAQFP//////8AAAAAAAAAkP///////68KAAAAAAAAAOz////////////////rAAAAAAAAAJD//////40CAAAAAAAAAAC5////////////////tgAAAAAAAACQ////+2gAAAAAAAAAAAAAR////////////////kMAAAAAAAAAkP//8UcAAAAAAAAAAAAAAAB5/v///////////ncAAAAAAAAAAJD/4SwAAAAAAAAAAAAAAAAAAECv6P7///3nrT4AAAAAAAAAAB2S3vv///zfkx0AAAAAAAA+7f//////////7T8AAAAAHOz/////////////7BwAAACP////////////////jgAAANz////////////////bAAAA+v////8AAAAA//////oAAAD//////wAAAAD//////wAAAP//////AAAAAP//////AAAA+f////8AAAAA//////kAAADa////////////////2QAAAIr///////////////+JAAAAGOj/////////////6BgAAAAAOOr//////////+o5AAAAAAAAG5He/P///N+SGwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+const FONT_TITLE = __vlw("AAAAYQAAAAsAAAAVAAAAAAAAABYAAAAGAAAAIAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAACEAAAAPAAAABQAAAAYAAAAPAAAAAAAAAAAAAAAiAAAADwAAAAkAAAAKAAAADwAAAAAAAAAAAAAAIwAAAA8AAAARAAAAEgAAAA8AAAAAAAAAAAAAACQAAAATAAAAEQAAABIAAAARAAAAAAAAAAAAAAAlAAAADwAAABQAAAAVAAAADwAAAAAAAAAAAAAAJgAAABAAAAAUAAAAFQAAAA8AAAAAAAAAAAAAACcAAAAPAAAABQAAAAYAAAAPAAAAAAAAAAAAAAAoAAAADwAAAAYAAAAHAAAADwAAAAAAAAAAAAAAKQAAAA8AAAAGAAAABwAAAA8AAAAAAAAAAAAAACoAAAAPAAAACwAAAAwAAAAPAAAAAAAAAAAAAAArAAAACwAAAAsAAAAMAAAACwAAAAAAAAAAAAAALAAAAAYAAAAFAAAABgAAAAMAAAAAAAAAAAAAAC0AAAAJAAAACwAAAAwAAAAJAAAAAAAAAAAAAAAuAAAABAAAAAUAAAAGAAAABAAAAAAAAAAAAAAALwAAAA8AAAAMAAAADQAAAA8AAAAAAAAAAAAAADAAAAAPAAAAEQAAABIAAAAPAAAAAAAAAAAAAAAxAAAADwAAAAkAAAAKAAAADwAAAAAAAAAAAAAAMgAAAA8AAAARAAAAEgAAAA8AAAAAAAAAAAAAADMAAAAPAAAAEQAAABIAAAAPAAAAAAAAAAAAAAA0AAAADwAAABAAAAARAAAADwAAAAAAAAAAAAAANQAAAA8AAAARAAAAEgAAAA8AAAAAAAAAAAAAADYAAAAPAAAAEQAAABIAAAAPAAAAAAAAAAAAAAA3AAAADwAAAA4AAAAPAAAADwAAAAAAAAAAAAAAOAAAAA8AAAARAAAAEgAAAA8AAAAAAAAAAAAAADkAAAAPAAAAEQAAABIAAAAPAAAAAAAAAAAAAAA6AAAADAAAAAUAAAAGAAAADAAAAAAAAAAAAAAAOwAAAA8AAAAGAAAABwAAAAwAAAAAAAAAAAAAADwAAAAOAAAACwAAAAwAAAANAAAAAAAAAAAAAAA9AAAACwAAAA0AAAAOAAAACwAAAAAAAAAAAAAAPgAAAA4AAAAKAAAACwAAAA0AAAAAAAAAAAAAAD8AAAAPAAAADwAAABAAAAAPAAAAAAAAAAAAAABAAAAADwAAABEAAAASAAAADwAAAAAAAAAAAAAAQQAAAA8AAAARAAAAEgAAAA8AAAAAAAAAAAAAAEIAAAAPAAAAEQAAABIAAAAPAAAAAAAAAAAAAABDAAAADwAAABEAAAASAAAADwAAAAAAAAAAAAAARAAAAA8AAAARAAAAEgAAAA8AAAAAAAAAAAAAAEUAAAAPAAAAEAAAABEAAAAPAAAAAAAAAAAAAABGAAAADwAAAA8AAAAQAAAADwAAAAAAAAAAAAAARwAAAA8AAAARAAAAEgAAAA8AAAAAAAAAAAAAAEgAAAAPAAAAEQAAABIAAAAPAAAAAAAAAAAAAABJAAAADwAAAAUAAAAGAAAADwAAAAAAAAAAAAAASgAAAA8AAAARAAAAEgAAAA8AAAAAAAAAAAAAAEsAAAAPAAAAEAAAABEAAAAPAAAAAAAAAAAAAABMAAAADwAAABEAAAASAAAADwAAAAAAAAAAAAAATQAAAA8AAAATAAAAFAAAAA8AAAAAAAAAAAAAAE4AAAAPAAAAEQAAABIAAAAPAAAAAAAAAAAAAABPAAAADwAAABEAAAASAAAADwAAAAAAAAAAAAAAUAAAAA8AAAARAAAAEgAAAA8AAAAAAAAAAAAAAFEAAAAPAAAAEwAAABQAAAAPAAAAAAAAAAAAAABSAAAADwAAABEAAAASAAAADwAAAAAAAAAAAAAAUwAAAA8AAAARAAAAEgAAAA8AAAAAAAAAAAAAAFQAAAAPAAAAEQAAABIAAAAPAAAAAAAAAAAAAABVAAAADwAAABEAAAASAAAADwAAAAAAAAAAAAAAVgAAAA8AAAAVAAAAFgAAAA8AAAAAAAAAAAAAAFcAAAAPAAAAGQAAABoAAAAPAAAAAAAAAAAAAABYAAAADwAAABEAAAASAAAADwAAAAAAAAAAAAAAWQAAAA8AAAASAAAAEgAAAA8AAAAAAAAAAAAAAFoAAAAPAAAAEQAAABIAAAAPAAAAAAAAAAAAAABbAAAADwAAAAYAAAAHAAAADwAAAAAAAAAAAAAAXAAAAA8AAAAMAAAADQAAAA8AAAAAAAAAAAAAAF0AAAAPAAAABgAAAAcAAAAPAAAAAAAAAAAAAABeAAAADwAAAAsAAAAMAAAADwAAAAAAAAAAAAAAXwAAAAQAAAARAAAAEgAAAAEAAAAAAAAAAAAAAGAAAAARAAAABgAAAAcAAAARAAAAAAAAAAAAAABhAAAADAAAAA4AAAAPAAAADAAAAAAAAAAAAAAAYgAAABAAAAAOAAAADwAAABAAAAAAAAAAAAAAAGMAAAAMAAAADwAAABAAAAAMAAAAAAAAAAAAAABkAAAAEAAAAA4AAAAPAAAAEAAAAAAAAAAAAAAAZQAAAAwAAAAOAAAADwAAAAwAAAAAAAAAAAAAAGYAAAAQAAAACQAAAAoAAAAQAAAAAAAAAAAAAABnAAAAEQAAAA4AAAAPAAAADAAAAAAAAAAAAAAAaAAAABAAAAAOAAAADwAAABAAAAAAAAAAAAAAAGkAAAARAAAABQAAAAYAAAARAAAAAAAAAAAAAABqAAAAFgAAAAkAAAAGAAAAEf////wAAAAAAAAAawAAABAAAAAOAAAADwAAABAAAAAAAAAAAAAAAGwAAAAQAAAABwAAAAgAAAAQAAAAAAAAAAAAAABtAAAADAAAABQAAAAVAAAADAAAAAAAAAAAAAAAbgAAAAwAAAAOAAAADwAAAAwAAAAAAAAAAAAAAG8AAAAMAAAADgAAAA8AAAAMAAAAAAAAAAAAAABwAAAAEQAAAA4AAAAPAAAADAAAAAAAAAAAAAAAcQAAABEAAAAOAAAADwAAAAwAAAAAAAAAAAAAAHIAAAAMAAAADAAAAA0AAAAMAAAAAAAAAAAAAABzAAAADAAAAA4AAAAPAAAADAAAAAAAAAAAAAAAdAAAABAAAAAJAAAACgAAABAAAAAAAAAAAAAAAHUAAAAMAAAADgAAAA8AAAAMAAAAAAAAAAAAAAB2AAAADAAAABEAAAASAAAADAAAAAAAAAAAAAAAdwAAAAwAAAAWAAAAFwAAAAwAAAAAAAAAAAAAAHgAAAAMAAAADwAAABAAAAAMAAAAAAAAAAAAAAB5AAAAEQAAAA4AAAAPAAAADAAAAAAAAAAAAAAAegAAAAwAAAAOAAAADwAAAAwAAAAAAAAAAAAAAHsAAAAPAAAABgAAAAcAAAAPAAAAAAAAAAAAAAB8AAAAEwAAAAUAAAAGAAAAEQAAAAAAAAAAAAAAfQAAAA8AAAAHAAAABwAAAA8AAAAAAAAAAAAAAH4AAAAIAAAACgAAAAsAAAAIAAAAAAAAAAAAAACwAAAADwAAAAoAAAALAAAADwAAAAAAAAAAAAAAtwAAAA8AAAALAAAADAAAAA8AAAAAAAAAAAD///84AP///zgA////OAD///84AP///zgA////OAD///84AP///zgA////OAD///84AP///zgAKCgoCAD///84AP///zgA////OAD///9w////AAD///9w////AAD///9w////AAD///9w////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMH//1QACvb//zgAAAAAAAAV/P/1CgBS///TAAAAAAAAAGP//6oAAKP//24AAAAA//////////////////8AAAD//////////////////wAAAP//////////////////AAAAKCir//+KKCjk//9QKCgAAAAAANf//zkAGv//8QMAAAAAKCg3///5LShw///FKCgAAAD//////////////////wAAAP//////////////////AAAA//////////////////8AAAAAPP//wgAAgf//fgAAAAAAAACK//95AADR//8zAAAAAAAAANn//zAAIP//5wEAAAAAAAAAAAAAADj///8AAAAAAAAAAAAAAAAAOP///wAAAAAAAAAABo7r///////////+3WYAAACO/////////////////1QAAOz/////////////////tAAA////VyhX////KCiG///HAAD///84ADj///8AACpgYEsAAP///zgAOP///wAAAAAAAAAA8f/////////////+3GIAAACi/////////////////1IAABG2////////////////tgAAAAAUJyhX////KCiG///IAABcXFwUADj///8AAHD//8gAAP///1coV////ygohv//xwAA7P////////////////+xAACM/////////////////0wAAAaO7P///////////t1iAAAAAAAAAAA4////AAAAAAAAAAAAAAAAADj///8AAAAAAAAAAAaK6f//8qYVAAAAAAAAZf10AAAAiv///////8EAAAAAAHf//3QAAADq/////////yEAAACL////dAAAAP///3JE////NwADnv////9gAAAA////Uxz///83B6/////+eQAAAADp/////////y6+////+FkAAAAAAIj////////UzP///+4+AAAAAAAABYnp///yxOz////eKAAAAAAAAAAAAAAAACji////6sby///xriAAAAAAAAA06////7Tj////////2AMAAAAAQvL///+SMP//////////LQAAAFH4///9cgA4////Ozz///84AAAAzP//91MAAC3////T1P///y0AAADM/+s5AAAAA9f////////XAwAAAMzaIwAAAAAAH7Dy///yrx4AAAAYrfX/////////9acQAAAAAAAAAMj//////////////84CAAAAAAAm/////////////////zAAAAAAADj///8oKCgoKCgo////OAAAAAAAOP///wAAAAAAAABAQEAOAAAAAAAz////VAEAAAAAAAAAAAAAAAAAAEf/////01UBAAAAAAAAAAAAAAAA2f///////9NWAQAntLS0AAAAAAD///+y9v/////UVzr///8AAAAAAP///zgYj/b/////6f///wAAAAAA////OAAAGJD2////////FQAAAAD///9XKCgoKEC4///////xdQYAAOz/////////////////////fQAAiP/////////////////g//+AAAAEh+v////////////hXwJZ2YAAAAAAAAAAAAAAAAAAAAAAAAADHwAA////OAD///84AP///zgA////OAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABozs/2wAjf///2wA7f///2wA////VxAA////OAAA////OAAA////OAAA////OAAA////OAAA////OAAA////OAAA////VxAA7f///2wAiv///2wABYzs/2w4//SnEwA4////wAA4/////yQIKP///zcAAP///zgAAP///zgAAP///zgAAP///zgAAP///zgAAP///zgAAP///zgIKP///zc4/////yM4////vgA4//SoEwAAAAAA////OAAAAAAdHQD///84DywAAJD+xv///8v5zwAA4f//////////Ih7q//////////ZRAAJa//////+PCgAAA8P//////+oaAAAn5///ofz/+lYAAAAVsbcBd9ozAAAAAAAACgABCgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4////AAAAAAAAADj///8AAAAAAAAAOP///wAAAAAA////////////AAD///////////8AAP///////////wAAKChX////KCgoAAAAADj///8AAAAAAAAAOP///wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///zgA////OAD///81AP//9A4A//paAACOKAAAACgoKCgoKCgoKAAA////////////AAD///////////8AAP///////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACgoKAgA////OAD///84AP///zgAAAAAAAAAAAAAl/8AAAAAAAAAAABt//8AAAAAAAAAAEb8//8AAAAAAAAAKPD//7wAAAAAAAAS2///2hEAAAAAAAW////vJgAAAAAAAJr///tEAAAAAAAAcP///2sAAAAAAABI/P//lgAAAAAAACrx//+8BAAAAAAAE93//9oRAAAAAAAAwf//7ycAAAAAAAAA///7RQAAAAAAAAAA//9rAAAAAAAAAAAA/5YAAAAAAAAAAAAAA4Pp////////////6H4CAACA/////////////////3wAAOj/////////////////5wAA////VygoKCgojP//////AAD///84AAAAAYj///////8AAP///zgAAAms/////////wAA////OAAXyf////F+////AAD///84K+D////gKzj///8AAP///33x////yRcAOP///wAA/////////6wJAAA4////AAD///////+JAQAAADj///8AAP//////jCgoKCgoV////gAA4P/////////////////eAABv/////////////////2sAAAB25////////////+ZxAAAAAAAAkf///zgAAABo/////zgAAET7/////zgAKO///////zgT3P///f///zh6uLi4bP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgABIfq////////////6IQEAACJ/////////////////4kAAO3/////////////////7gAA////VygoKCgoKChX////AABYWFgTAAAAAAAAADj///8AAAAAAAAAAAAAAAAAOP///wAAA4Ho///////////////zAACE/////////////////54AAOr///////////////6sDQAA////VygoKCgoKCgnEgAAAAD///84AAAAAAAAAAAAAAAAAP///1coKCgoKCgoKCgoKAAA////////////////////AAD///////////////////8AAP///////////////////wAABYjr///////////1qxYAAACL////////////////xAAAAO3/////////////////JAAA////VygoKCgoKCj///83AABQUFARAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////OAAAAACE//////////////8sAAAAAIT//////////////3gAAAAAhP//////////////7wAAAAAUKCgoKCgoKChX////AAAoKCgIAAAAAAAAADj///8AAP///1coKCgoKCgoV////wAA7P/////////////////rAACI/////////////////4YAAAOD6f///////////+uIBAAAAAAAAAAAAABE8v//OAAAAAAAAAAAAABb+v///zgAAAAAAAAAAAB1/v////84AAAAAAAAAAKR////////OAAAAAAAAAeq/////////zgAAAAAABDA////9Vj///84AAAAABzT////3y8A////OAAAACvi////vhQAAP///zgAAADv/////////////////wAA//////////////////8AAP//////////////////AAAoKCgoKCgoKCj///9XKAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAD///84AAAA////////////////////AAD///////////////////8AAP///////////////////wAA////VygoKCgoKCgoKCgoAAD///84AAAAAAAAAAAAAAAAAP///1coKCgoKCgoJxIAAAAA/////////////////qsMAAD//////////////////50AAP//////////////////8wAAAAAAAAAAAAAAAAA4////AAAoKCgIAAAAAAAAADj///8AAP///1coKCgoKCgoV////wAA7P/////////////////rAACI/////////////////4QAAASH6v///////////+mDAwAABIXp////////////tAAAAACI//////////////+0AAAAAOz//////////////7QAAAAA////VygoKCgoKCgoHAAAAAD///84AAAAAAAAAAAAAAAAAP///1coKCgoKCgoJxIAAAAA/////////////////qsMAAD//////////////////50AAP//////////////////8wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP///1coKCgoKCgoV////wAA7P/////////////////rAACG/////////////////4QAAASH6v///////////+mDAwCA////////////86UTAID//////////////8AAgP///////////////yQUKCgoKCgoKCgo////NwAAAAAAAAAAAAD///84AAAAAAAAAAAAAP///zgAAAAAAAAAAAAA////OAAAAAAAAAAAAAD///84AAAAAAAAAAAAAP///zgAAAAAAAAAAAAA////OAAAAAAAAAAAAAD///84AAAAAAAAAAAAAP///zgAAAAAAAAAAAAA////OAAAAAAAAAAAAAD///84AAAAAAAAAAAAAP///zgABITp////////////64QDAACG/////////////////5kAAOv/////////////////+AAA////VygoKCgoKChX////AAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA7P/////////////////tAAC7/////////////////7wAAPD/////////////////8wAA////VygoKCgoKChX////AAD///84AAAAAAAAADj///8AAP///1coKCgoKCgoV////wAA7P/////////////////rAACI/////////////////4QAAASH6v///////////+mDAwAABIfq////////////6ocEAACI/////////////////4gAAOz/////////////////7AAA////VygoKCgoKChX////AAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA8v//////////////////AACe//////////////////8AAA2t/v///////////////wAAAAATJygoKCgoKChX////AAAAAAAAAAAAAAAAADj///8AASgoKCgoKCgoKCgoV////wAA4P/////////////////rAABg/////////////////4YAAABr5f///////////+uHBAAA////OAD///84AP///zgAKCgoCAAAAAAAAAAAAAAAAAAAAAAAAAAAACgoKAgA////OAD///84AP///zgA////OAAA////OAAA////OAAAKCgoCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA2NjYLwAA////OAAA////NgAA///7FQAA//99AAAAt00AAAAAAAAAAAAAAABCAAAAAAAAAAAlsf8AAAAAAAAQjfr//wAAAAADauv/////AAAARtT/////5WEAALT/////9YELAAAA/////6YbAAAAAAD/////2k4AAAAAAIH1/////7stAAAAAByl/v////yYAAAAAAA4x/////8AAAAAAAAAWuL//wAAAAAAAAAACX70AAAAAAAAAAAAABoAACgoKCgoKCgoKCgoAAD//////////////wAA//////////////8AAP//////////////AAAoKCgoKCgoKCgoKAAA//////////////8AAP//////////////AAD//////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOwAAAAAAAAAAAP+pIAAAAAAAAAD///eGDQAAAAAA/////+hkAgAAAHDu/////9BBAAAAEpH6/////7AAAAAAJrT/////AAAAAEbU/////wAAJ7T/////+Y0AkPr/////sSQAAP/////RQgAAAAD//+lmAgAAAAAA+IoOAAAAAAAAACIAAAAAAAAAAAD/////////////7IwGAAD///////////////+PAAD////////////////wAAAoKCgoKCgoKChX////AAAAAAAAAAAAAAA4////AAAAAAAAAAAAAAA4////AAAAAASI6//////////1AAAAAIT///////////+mAAAAAOj//////////7IQAAAAAP///1coKCgnFAAAAAAAANTU1C4AAAAAAAAAAAAAACgoKAgAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAEh+r////////////ohAQAAIn/////////////////jAAA7P/////////////////vAAD///9XKCgoKCgoKFf///8AAP///zgmwPj/978kOP///wAA////OMf//////8M4////AAD///84+/9JKEn/+Tj///8AAP///zj+/ygAKP//OP///wAA////ONr/////////////AAD///84Rez///////////8AAP///zgABCIoKCgoKCgoKAAA////VygoKCgoKCgoKCgoAADs//////////////////8AAIb//////////////////wAABIfq////////////////AAADgen////////////nfwMAAIT/////////////////gAAA6v/////////////////oAAD///9XKCgoKCgoKFf///8AAP///zgAAAAAAAAAOP///wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP///////////////////wAA////////////////////AAD///////////////////8AAP///1coKCgoKCgoV////wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA////OAAAAAAAAAA4////AAD///////////////SkEgAAAP////////////////+7AAAA//////////////////8hAAD///9XKCgoKCgoKP///zcAAP///zgAAAAAAAAA////OAAA////VygoKCgoKCj///83AAD//////////////////ygAAP//////////////////hAAA///////////////////xAAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA////VygoKCgoKChX////AAD//////////////////+gAAP//////////////////gAAA////////////////6YMDAAADg+n///////////////8AAIT//////////////////wAA6v//////////////////AAD///91KCgoKCgoKCgoKCgAAP///zgAAAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////dygoKCgoKCgoKCgoAADq//////////////////8AAIT//////////////////wAABIfq////////////////AAD////////////////nfwMAAP//////////////////gAAA///////////////////oAAD///9XKCgoKCgoKFf///8AAP///zgAAAAAAAAAOP///wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA////VygoKCgoKChX////AAD//////////////////+gAAP//////////////////gAAA////////////////6YMDAAD//////////////////wAA//////////////////8AAP//////////////////AAD///9XKCgoKCgoKCgoKAAA////OAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAD///////////////8AAAAA////////////////AAAAAP///////////////wAAAAD///9XKCgoKCgoKCgAAAAA////OAAAAAAAAAAAAAAAAP///1coKCgoKCgoKCgoAAD//////////////////wAA//////////////////8AAP//////////////////AAD//////////////////wD//////////////////wD//////////////////wD///9XKCgoKCgoKCgoKAD///84AAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAD///////////////8AAAD///////////////8AAAD///////////////8AAAD///9XKCgoKCgoKCgAAAD///84AAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAADgen////////////pgwMAAIT/////////////////hAAA6v/////////////////rAAD///9XKCgoKCgoKFf///8AAP///zgAAAAAAAAAFWRkZAAA////OAAAAAAAAAAAAAAAAAD///84AAAAAID///////8AAP///zgAAAAAgP///////wAA////OAAAAACA////////AAD///84AAAAABQoKFf///8AAP///zgAAAAAAAAAOP///wAA////VygoKCgoKChX////AADp/////////////////+QAAIT/////////////////eQAABIXq////////////6H4CAAD///84AAAAAAAAAAD///84AP///zgAAAAAAAAAAP///zgA////OAAAAAAAAAAA////OAD///84AAAAAAAAAAD///84AP///zgAAAAAAAAAAP///zgA////OAAAAAAAAAAA////OAD///////////////////84AP///////////////////zgA////////////////////OAD///9XKCgoKCgoKCj///84AP///zgAAAAAAAAAAP///zgA////OAAAAAAAAAAA////OAD///84AAAAAAAAAAD///84AP///zgAAAAAAAAAAP///zgA////OAAAAAAAAAAA////OAD///84AP///zgA////OAD///84AP///zgA////OAD///84AP///zgA////OAD///84AP///zgA////OAD///84AP///zgA////OAAAAAAAAAAAAAAAADj///8AAAAAAAAAAAAAAAAAOP///wAAAAAAAAAAAAAAAAA4////AAAAAAAAAAAAAAAAADj///8AAAAAAAAAAAAAAAAAOP///wAAAAAAAAAAAAAAAAA4////AAAAAAAAAAAAAAAAADj///8AAAAAAAAAAAAAAAAAOP///wAAAAAAAAAAAAAAAAA4////AAAAAAAAAAAAAAAAADj///8AAPT09DUAAAAAAAAAOP///wAA////VygoKCgoKChX////AADr/////////////////+gAAIb/////////////////gAAABIXq////////////6oMDAAD///84AAAAAAAATv7//4AA////OAAAAAAALPP///k6AP///zgAAAAAFN7///9gAAD///84AAAABcD///+JAAAA////OAAAAJf///+xAgAAAP///zgAAGv////RDAAAAAD////////////oHgAAAAAA////////////VgAAAAAAAP///////////9gQAAAAAAD///9XKCiO////vQUAAAAA////OAAAAq////+dAAAAAP///zgAAAALzv///3gAAAD///84AAAAABvl///+VAAA////OAAAAAAAM/X///Y1AP///zgAAAAAAABS/v//gAD///84AAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////VygoKCgoKCgoKCgoAAD///////////////////8AAP///////////////////wAA////////////////////AAD///+7BAAAAAAAAAAEvP///wAA/////5sAAAAAAAAAmv////8AAP//////dwAAAAAAdf//////AAD///////5UAAAAT/3//////wAA////////9jYAMvT///////8AAP///4r9///oO+X///2H////AAD///84dP////////9yOP///wAA////OACX//////+YADj///8AAP///zgAA7f///+5BAA4////AAD///84AAAN0f/UDgAAOP///wAA////OAAAABzOIAAAADj///8AAP///zgAAAAAAgAAAAA4////AAD///84AAAAAAAAAAAAOP///wAA////OAAAAAAAAAAAADj///8AAP///zgAAAAAAAAAAAA4////AAD///+7BAAAAAAAADj///8AAP////+YAAAAAAAAOP///wAA//////9wAAAAAAA4////AAD///////1LAAAAADj///8AAP////////ItAAAAOP///wAA////i/7//+EYAAA4////AAD///84ef///8kIADj///8AAP///zgAoP///6kBOP///wAA////OAAGwf///4M4////AAD///84AAAT3P///5T///8AAP///zgAAAAn7////////wAA////OAAAAABD+///////AAD///84AAAAAABl//////8AAP///zgAAAAAAACN/////wAA////OAAAAAAAAAKy////AAAEhOn////////////ofwMAAIf/////////////////gAAA6v/////////////////oAAD///9XKCgoKCgoKFf///8AAP///zgAAAAAAAAAOP///wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA////VygoKCgoKChX////AADq/////////////////+gAAIf/////////////////gAAABIfq////////////6YMDAAD////////////////ofwIAAP//////////////////fQAA///////////////////nAAD///9XKCgoKCgoKFf///8AAP///zgAAAAAAAAAOP///wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP//////////////////7wAA//////////////////+TAAD////////////////+pwoAAP///1coKCgoKCgoJxIAAAAA////OAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAAAAAEhOn////////////ofwMAAAAAh/////////////////+AAAAAAOr/////////////////6AAAAAD///9XKCgoKCgoKFf///8AAAAA////OAAAAAAAAAA4////AAAAAP///zgAAAAAAAAAOP///wAAAAD///84AAAAAAAAADj///8AAAAA////OAAAAAAAAAA4////AAAAAP///zgAAAAAAAAAOP///wAAAAD///84AAAAAAAAADj///8AAAAA////OAAAAAAAAAA4////AAAAAP///1coKCgoKCgoV////ygoAADq/////////////////////wAAh/////////////////////8AAASH6v//////////////////AAD////////////////ofwIAAP//////////////////fQAA///////////////////nAAD///9XKCgoKCgoKFf///8AAP///zgAAAAAAAAAOP///wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP//////////////////7wAA//////////////////+TAAD////////////////+pwoAAP///1coKChc/////zsAAAAA////OAAAAABQ/f//3RUAAAD///84AAAAAABy////xQcAAP///zgAAAAAAACW////pQAA////OAAAAAAAAAO2////AAAEg+n////////////pgwMAAIX/////////////////hAAA6v/////////////////rAAD///9XKCgoKCgoKFf///8AAP///zgAAAAAAAAAFWBgYAAA////OAAAAAAAAAAAAAAAAADx///////////////ofwMAAJ7/////////////////gQAADar+///////////////qAAAAABInKCgoKCgoKFf///8AAGRkZBUAAAAAAAAAOP///wAA////VygoKCgoKChX////AADt/////////////////+oAAIz/////////////////ggAABYjq////////////6YMDAAD///////////////////8AAP///////////////////wAA////////////////////AAAoKCgoKCj///9XKCgoKCgAAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAP///zgAAAAAAAAAAAAAAAAA////OAAAAAAAAAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA////OAAAAAAAAAA4////AAD///84AAAAAAAAADj///8AAP///zgAAAAAAAAAOP///wAA////VygoKCgoKChX////AADq/////////////////+gAAIf/////////////////gAAABIfq////////////6YMDAA/q///LAgAAAAAAAAAAAAAf9///qABk////YwAAAAAAAAAAAACs///2HQACzf//6Q8AAAAAAAAAAEH///9+AAAAOv///40AAAAAAAAAA9L//+AIAAAAAKT///ooAAAAAAAAa////1MAAAAAABv0//+3AAAAAAAS7f//vgAAAAAAAAB6////TAAAAACV///8LAAAAAAAAAAH3f//2wYAAC38//+TAAAAAAAAAAAAT////3cAAL///+wRAAAAAAAAAAAAALn///MZVf///2gAAAAAAAAAAAAAACn7//+p4P//0AMAAAAAAAAAAAAAAACP////////PwAAAAAAAAAAAAAAAAAP6v////+oAAAAAAAAAAAAAAAAAAAAZP////YdAAAAAAAAAAAAAAAAAAAAAsz//34AAAAAAAAAABn8//9iAAAAAABk///xCQAAAAAAyP//rAAAuP//wQAAAAAAwv///1kAAAAAJv///08AAFr///4hAAAAIf7///+4AAAAAIT//+sFAAAJ8v//fgAAAH///////RoAAAHh//+TAAAAAJ7//9sAAADc//////92AABB////NQAAAABA////OwA8////2f//1QAAoP//1wAAAAAAAeD//5kAmv//203///80CvP//3kAAAAAAACE///vEPD//34E6P//k13///4dAAAAAAAAJ////63///4hAI7//+zA//++AAAAAAAAAADJ///////BAAAv////////YAAAAAAAAAAAa///////YwAAAND/////9QwAAAAAAAAAABP5////9g4AAABx/////6QAAAAAAAAAAAAAr////6cAAAAAFvv///9GAAAAAAAAAAAAAFH///9JAAAAAACz///lAgAAAAAAAAAAAAAG7P/nAwAAAAAAVP//igAAAAAAAAD////BBgAAAAAABcH///8AAKr///+eAAAAAACc////qgAACcz///92AAAAc////8oJAAAAGuT///1PAEv9///jGQAAAAAAMvX///Rc8v//9DEAAAAAAAAAU/7///////5QAAAAAAAAAAAAe///////dgAAAAAAAAAAAAAB2P///9UAAAAAAAAAAAAAAHv//////3cAAAAAAAAAAABT/v///////lEAAAAAAAAAMvX///Ng9f//9DEAAAAAABrk///9TQBS/v//5BoAAAAJy////3QAAAB5////zAoAAKr///+dAAAAAACg////rAAA////wQUAAAAAAAbB////AJ3///5OAAAAAAAAACXw///TCQrU///xJwAAAAAADNT///QpAAAr9f//1g0AAAAAq////18AAAAAYv///60BAAB4////oAAAAAAAAKP///96AEX9///WCwAAAAAAAAzY///9aO3///YsAAAAAAAAAAAv9////////2QAAAAAAAAAAAAAaP//////pgAAAAAAAAAAAAAAAKn////aDQAAAAAAAAAAAAAAAA7///9IAAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAAAAAD///84AAAAAAAAAAD///////////////////8AAP///////////////////wAA////////////////////AAAoKCgoKCgoKCiI/////6UAAAAAAAAAAAABg/////+CAAAAAAAAAAAAB6f////5XgAAAAAAAAAAABTE////7j8AAAAAAAAAAAAm3P///9wmAAAAAAAAAAAAP+7////EFAAAAAAAAAAAAF35////pwcAAAAAAAAAAACB/////4QBAAAAAAAAAAAApf////+IKCgoKCgoKCgoAAD///////////////////8AAP///////////////////wAA////////////////////AAD/////cAD/////cAD/////cAD///9XEQD///84AAD///84AAD///84AAD///84AAD///84AAD///84AAD///84AAD///9XEQD/////cAD/////cAD/////cAD/lQAAAAAAAAAAAAD//2sAAAAAAAAAAAD///tEAAAAAAAAAAC8///vJgAAAAAAAAAR2v//2hEAAAAAAAAAJ+///7wEAAAAAAAAAEX7//+VAAAAAAAAAABs////awAAAAAAAAAAlv//+0QAAAAAAAAABLz//+8mAAAAAAAAABHa///ZEQAAAAAAAAAn7///uwAAAAAAAAAARfz//wAAAAAAAAAAAGz//wAAAAAAAAAAAACW/zD/////ODD/////ODD/////OAco////OAAA////OAAA////OAAA////OAAA////OAAA////OAAA////OAAA////OAco////ODD/////ODD/////ODD/////ONjY2NjY2NjY2NgA2AAAAAAAAAAA2ADYAAAAAAAAAADYANgAAAAAAAAAANgA2AAAAAAAAAAA2ADYAAAAAAAAAADYANgAAAAAAAAAANgA2AAAAAAAAAAA2ADYAAAAAAAAAADYANgAAAAAAAAAANgA2AAAAAAAAAAA2ADYAAAAAAAAAADYANgAAAAAAAAAANgA2AAAAAAAAAAA2ADV1dXW1tfX19jYAAAoKCgoKCgoKCgoKCgoKCgAAP///////////////////wAA////////////////////AAD///////////////////8AEfz//z0AAMn//4IAAIT//8cAAD////wQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////WpFQAA///////////////CAAD///////////////8lACgoKCgoKCgoKP///zgA////////////////OAD///////////////84AP///////////////zgA////VygoKCgo////OAD///9XKCgoKCj///84AOj//////////////zgAhf//////////////OAAEhuz///////////84AP///zgAAAAAAAAAAAAA////OAAAAAAAAAAAAAD///84AAAAAAAAAAAAAP///zgAAAAAAAAAAAAA////////////9akUAAD//////////////8IAAP///////////////yUA////VygoKCgo////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///1coKCgoKP///zgA////////////////JQD//////////////8QAAP////////////WsFQAAA4Lp////////////gAAAhv//////////////gAAA7P//////////////gAAA////VygoKCgoKCgoFAAA////OAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAAA////VygoKCgoKCgoFAAA7P//////////////gAAAiP//////////////gAAABIXq////////////gAAAAAAAAAAAAAAA////OAAAAAAAAAAAAAD///84AAAAAAAAAAAAAP///zgAAAAAAAAAAAAA////OAAGi+z///////////84AI7//////////////zgA7f//////////////OAD///9XKCgoKCj///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////VygoKCgo////OADu//////////////84AJD//////////////zgABo7t////////////OAAFiez////////0pRAAAIr/////////////tQAA7f//////////////HgD///9XKCgoKCj///83AP///1coKCgoKP///zgA////////////////OAD///////////////84AP///////////////zgA////VygoKCgoKCgoCADt//////////////84AIz//////////////zgABYzt////////////OAAFi+3/////gACK////////gADt////////gAD///9XKCgoFAD/////////gAD/////////gAD/////////gAD///9XKCgoFAD///84AAAAAAD///84AAAAAAD///84AAAAAAD///84AAAAAAD///84AAAAAAD///84AAAAAAD///84AAAAAAD///84AAAAAAAEhuv////////1qRMAAIr/////////////vgAA7f//////////////IgD///9XKCgoKCj///83AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////VygoKCgo////OADt//////////////84AIz//////////////zgABYrt////////////OAAAAAAAAAAAAAD///84AAACKCgoKCgoKP///zcAABD/////////////IwAAEP///////////8IAAAAQ//////////asFQAA////OAAAAAAAAAAAAAD///84AAAAAAAAAAAAAP///zgAAAAAAAAAAAAA////OAAAAAAAAAAAAAD////////////1pxMAAP//////////////vgAA////////////////JAD///9XKCgoKCj///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAAoKCgIAP///zgA////OAD///84AAAAAAAA////OAD///84AP///zgA////OAD///84AP///zgA////OAD///84AP///zgA////OAD///84AP///zgAAAAAACgoKAgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAAAAAAAAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgAAAAAAP///zgoKCgoKP///zf//////////x//////////ugD///////WpEwAA////OAAAAAAAAAAAAAD///84AAAAAAAAAAAAAP///zgAAAAAAAAAAAAA////OAAAAAAAAAAAAAD///84AAAAA6X///8AAP///zgAAAOn////fQAA////OAAEqf///4cAAAD///84BKr///+RAAAAAP//////////mwEAAAAA/////////84CAAAAAAD//////////1sAAAAAAP///1ct1///+DoAAAAA////OAAk7f//6iEAAAD///84AABB+///1Q4AAP///zgAAABo////uAAA////OAAAAACT////AAD///84AAAA////OAAAAP///zgAAAD///84AAAA////OAAAAP///zgAAAD///84AAAA////OAAAAP///zgAAAD///84AAAA////OAAAAP///zgAAAD///9XKBQA7f////+AAIv/////gAAGkO///4AA///////////////////1qxUAAAD/////////////////////wgAAAP//////////////////////JQAA////VygoKP///1coKCj///84AAD///84AAAA////OAAAAP///zgAAP///zgAAAD///84AAAA////OAAA////OAAAAP///zgAAAD///84AAD///84AAAA////OAAAAP///zgAAP///zgAAAD///84AAAA////OAAA////OAAAAP///zgAAAD///84AAD///84AAAA////OAAAAP///zgAAP///zgAAAD///84AAAA////OAAA////////////9agUAAD//////////////8IAAP///////////////yUA////VygoKCgo////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgABYns////////9agUAACK/////////////8IAAO3//////////////yUA////VygoKCgo////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///1coKCgoKP///zgA7f//////////////JQCM/////////////8QAAAWM7f////////WsFQAA////////////9agUAAD//////////////8IAAP///////////////yUA////VygoKCgo////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///1coKCgoKP///zgA////////////////JQD//////////////8QAAP////////////asFQAA////OAAAAAAAAAAAAAD///84AAAAAAAAAAAAAP///zgAAAAAAAAAAAAA////OAAAAAAAAAAAAAD///84AAAAAAAAAAAAAAaL7P///////////zgAjv//////////////OADt//////////////84AP///1coKCgoKP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///9XKCgoKCj///84AO7//////////////zgAkP//////////////OAAGju7///////////84AAAAAAAAAAAAAP///zgAAAAAAAAAAAAA////OAAAAAAAAAAAAAD///84AAAAAAAAAAAAAP///zgAAAAAAAAAAAAA////OAADf+f/////////AACF////////////AADs////////////AAD///9XKCgoKCgoAAD///84AAAAAAAAAAD///84AAAAAAAAAAD///84AAAAAAAAAAD///84AAAAAAAAAAD///84AAAAAAAAAAD///84AAAAAAAAAAD///84AAAAAAAAAAD///84AAAAAAAAAAAIke3////////0pxMAAJb/////////////vwAA8///////////////JAD///9XKCgoKCiYmJghAPj///////////SjDwAAr/////////////+xAAAVuv////////////8dAAAAFigoKCgoKP///zcAmJiYQCgoKCgo////NwDt//////////////8eAIz/////////////tQAABYzt////////9KMPAAD///84AAAAAAD///84AAAAAAD///84AAAAAAD///84AAAAAAD/////////gAD/////////gAD/////////gAD///9XKCgoFAD///84AAAAAAD///84AAAAAAD///84AAAAAAD///84AAAAAAD///9XKCgoFADp////////gACG////////gAAEiu7/////gAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////VygoKCgo////OADt//////////////8lAI3/////////////xAAABo7t////////9awVAEn///9qAAAAAAAAAFv///9TALr//+kNAAAAAAAH4P//xAAALv3//4QAAAAAAHX///42AAAAnP//9hsAAAAS7///pQAAAAAZ9P//ngAAAI////cfAAAAAAB+///9LgAi+f//hwAAAAAAAArk//+4AKn//+kOAAAAAAAAAGD///98////aAAAAAAAAAAAAs7//////9UDAAAAAAAAAAAAQv//////SQAAAAAAAAAAAAAAs////7oAAAAAAAAAAAAAAAAo+//9LgAAAAAAABf6//9ZAAAAALX//9gCAAAAMf///zYArP//xQAAACb+////UgAAAJT//9UAAEb///8xAACW/////8kAAAju//9zAAAB3f//nQAS9f//////QABa///7FgAAAHr///YSeP////3//7cAvf//sAAAAAAY+///eeT//82b////Uf7//04AAAAAAK7///n///9cJ/3///X//+gEAAAAAABI///////lBQCv//////+LAAAAAAAAAt//////egAAOf//////KQAAAAAAAAB8////9hMAAADD////xwAAAAAAAAAAGfv//5gAAAAATf///2YAAAAAAAAAAACv//4pAAAAAAHV//YOAAAAAAD////MDAAAAA7S////AACU////uAUABr3///+UAAACrf///6EBpP///60CAAAACMP////O////wggAAAAAABHV///////VEQAAAAAAAAAd5v///+YdAAAAAAAAAAA29v////Y2AAAAAAAAAB/o///////oHwAAAAAADtT///+y////1A4AAAAEuf///44Aj////7kEAACZ////sAIAArD///+YAAD////LCgAAAArL////AAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////OAAAAAAA////OAD///84AAAAAAD///84AP///zgAAAAAAP///zgA////VygoKCgo////OADt//////////////84AIr//////////////zgABYrs////////////OAAAAAAAAAAAAAD///84AAACKCgoKCgoKP///zcAABD/////////////IAAAEP///////////74AAAAQ//////////atFgAA////////////////AAD///////////////8AAP///////////////wAAKCgoKCgogv7///+hAAAAAAAABJD////6awAAAAAAABfC////5TkAAAAAAAA55f///8IXAAAAAAAAavr///+RBAAAAAAAAKH////+gigoKCgoKAAA////////////////AAD///////////////8AAP///////////////wAABYjq/3AAjP///3AA7f///3AA////VxEA////OAA8////OADY///zIgDY//+ZAADD////NgAH////OAAA////OAAA////VxEA7f///3AAiv///3AABIjq/3AA////OAD///84AP///zgA////OAD///84AP///zgA////OAD///84AP///zgA////OAD///84AP///zgA////OAD///84AP///zgA////OAD///84AP///zgA////ODT/9KcTAAA0////wAAANP////8kAAgo////NwAAAP///zgAAAD///9zAAAA3v///xAAAGH///8QAAD9///sCgAA////PgAAAP///zgACCj///83ADT/////IwA0////vgAANP/0pxMAAAAAGhgAAAAAAAAA6P//35BGOYcAAP//////////AABoExdetfHvugAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJ+5v//534CAAB8////////fAAA5f///////+QAAP///1dX////AAD///9XV////wAA5P///////+MAAHf///////93AAABeeb//+d6AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA2NjY2NjY2NjY2ADYAAAAAAAAAADYANgAAAAAAAAAANgA2AAAAAAAAAAA2ADYAAAAAAAAAADYANgAAAAAAAAAANgA2AAAAAAAAAAA2ADYAAAAAAAAAADYANgAAAAAAAAAANgA2AAAAAAAAAAA2ADYAAAAAAAAAADYANgAAAAAAAAAANgA2AAAAAAAAAAA2ADYAAAAAAAAAADYANXV1dbW19fX2NgA");
+const FONT_VALUE = __vlw("AAAAYQAAAAsAAAAPAAAAAAAAABAAAAAEAAAAIAAAAAAAAAAAAAAABgAAAAAAAAAAAAAAAAAAACEAAAALAAAAAwAAAAQAAAALAAAAAAAAAAAAAAAiAAAACwAAAAcAAAAIAAAACwAAAAAAAAAAAAAAIwAAAAsAAAANAAAADgAAAAsAAAAAAAAAAAAAACQAAAAOAAAADAAAAA0AAAANAAAAAAAAAAAAAAAlAAAADQAAAA8AAAAQAAAADAAAAAAAAAAAAAAAJgAAAAwAAAAOAAAADwAAAAsAAAAAAAAAAAAAACcAAAALAAAABAAAAAUAAAALAAAAAAAAAAAAAAAoAAAACwAAAAUAAAAGAAAACwAAAAAAAAAAAAAAKQAAAAsAAAAFAAAABgAAAAsAAAAAAAAAAAAAACoAAAALAAAACAAAAAkAAAALAAAAAAAAAAAAAAArAAAABwAAAAgAAAAJAAAABwAAAAAAAAAAAAAALAAAAAQAAAAEAAAABQAAAAIAAAAAAAAAAAAAAC0AAAAHAAAACAAAAAkAAAAHAAAAAAAAAAAAAAAuAAAAAwAAAAQAAAAFAAAAAwAAAAAAAAAAAAAALwAAAAwAAAAJAAAACgAAAAsAAAAAAAAAAAAAADAAAAALAAAADQAAAA4AAAALAAAAAAAAAAAAAAAxAAAACwAAAAYAAAAGAAAAC/////8AAAAAAAAAMgAAAAsAAAANAAAADgAAAAsAAAAAAAAAAAAAADMAAAALAAAADAAAAA0AAAALAAAAAAAAAAAAAAA0AAAACwAAAAwAAAANAAAACwAAAAAAAAAAAAAANQAAAAsAAAANAAAADgAAAAsAAAAAAAAAAAAAADYAAAALAAAADQAAAA4AAAALAAAAAAAAAAAAAAA3AAAACwAAAAsAAAAMAAAACwAAAAAAAAAAAAAAOAAAAAsAAAANAAAADgAAAAsAAAAAAAAAAAAAADkAAAALAAAADQAAAA4AAAALAAAAAAAAAAAAAAA6AAAACQAAAAQAAAAFAAAACQAAAAAAAAAAAAAAOwAAAAsAAAAEAAAABQAAAAkAAAAAAAAAAAAAADwAAAALAAAACAAAAAkAAAAKAAAAAAAAAAAAAAA9AAAACAAAAAoAAAALAAAACAAAAAAAAAAAAAAAPgAAAAsAAAAIAAAACQAAAAoAAAAAAAAAAAAAAD8AAAALAAAACgAAAAsAAAALAAAAAAAAAAAAAABAAAAACwAAAA0AAAAOAAAACwAAAAAAAAAAAAAAQQAAAAsAAAANAAAADgAAAAsAAAAAAAAAAAAAAEIAAAALAAAADQAAAA4AAAALAAAAAAAAAAAAAABDAAAACwAAAA0AAAAOAAAACwAAAAAAAAAAAAAARAAAAAsAAAANAAAADgAAAAsAAAAAAAAAAAAAAEUAAAALAAAADAAAAA0AAAALAAAAAAAAAAAAAABGAAAACwAAAAwAAAANAAAACwAAAAAAAAAAAAAARwAAAAsAAAANAAAADgAAAAsAAAAAAAAAAAAAAEgAAAALAAAADQAAAA4AAAALAAAAAAAAAAAAAABJAAAACwAAAAQAAAAFAAAACwAAAAAAAAAAAAAASgAAAAsAAAANAAAADgAAAAsAAAAAAAAAAAAAAEsAAAALAAAADAAAAA0AAAALAAAAAAAAAAAAAABMAAAACwAAAA0AAAAOAAAACwAAAAAAAAAAAAAATQAAAAsAAAAOAAAADwAAAAsAAAAAAAAAAAAAAE4AAAALAAAADQAAAA4AAAALAAAAAAAAAAAAAABPAAAACwAAAA0AAAAOAAAACwAAAAAAAAAAAAAAUAAAAAsAAAAMAAAADQAAAAsAAAAAAAAAAAAAAFEAAAALAAAADgAAAA8AAAALAAAAAAAAAAAAAABSAAAACwAAAA0AAAAOAAAACwAAAAAAAAAAAAAAUwAAAAsAAAANAAAADgAAAAsAAAAAAAAAAAAAAFQAAAALAAAADQAAAA4AAAALAAAAAAAAAAAAAABVAAAACwAAAA0AAAAOAAAACwAAAAAAAAAAAAAAVgAAAAsAAAAPAAAAEAAAAAsAAAAAAAAAAAAAAFcAAAALAAAAEgAAABMAAAALAAAAAAAAAAAAAABYAAAACwAAAA0AAAAOAAAACwAAAAAAAAAAAAAAWQAAAAsAAAAMAAAADQAAAAsAAAAAAAAAAAAAAFoAAAALAAAADQAAAA4AAAALAAAAAAAAAAAAAABbAAAACwAAAAQAAAAFAAAACwAAAAAAAAAAAAAAXAAAAAsAAAAJAAAACgAAAAsAAAAAAAAAAAAAAF0AAAALAAAABAAAAAUAAAALAAAAAAAAAAAAAABeAAAACwAAAAgAAAAJAAAACwAAAAAAAAAAAAAAXwAAAAMAAAANAAAADgAAAAEAAAAAAAAAAAAAAGAAAAANAAAABAAAAAUAAAANAAAAAAAAAAAAAABhAAAACQAAAAsAAAAMAAAACQAAAAAAAAAAAAAAYgAAAAwAAAAKAAAACwAAAAwAAAAAAAAAAAAAAGMAAAAJAAAACwAAAAwAAAAJAAAAAAAAAAAAAABkAAAADAAAAAsAAAAMAAAADAAAAAAAAAAAAAAAZQAAAAkAAAALAAAADAAAAAkAAAAAAAAAAAAAAGYAAAAMAAAABwAAAAgAAAAMAAAAAAAAAAAAAABnAAAADQAAAAsAAAAMAAAACQAAAAAAAAAAAAAAaAAAAAwAAAAKAAAACwAAAAwAAAAAAAAAAAAAAGkAAAANAAAABAAAAAUAAAANAAAAAAAAAAAAAABqAAAAEQAAAAcAAAAFAAAADf////0AAAAAAAAAawAAAAwAAAAKAAAACwAAAAwAAAAAAAAAAAAAAGwAAAAMAAAABgAAAAcAAAAMAAAAAAAAAAAAAABtAAAACQAAAA4AAAAPAAAACQAAAAAAAAAAAAAAbgAAAAkAAAALAAAADAAAAAkAAAAAAAAAAAAAAG8AAAAJAAAACwAAAAwAAAAJAAAAAAAAAAAAAABwAAAADQAAAAoAAAALAAAACQAAAAAAAAAAAAAAcQAAAA0AAAALAAAADAAAAAkAAAAAAAAAAAAAAHIAAAAJAAAACQAAAAoAAAAJAAAAAAAAAAAAAABzAAAACQAAAAsAAAAMAAAACQAAAAAAAAAAAAAAdAAAAAwAAAAHAAAACAAAAAwAAAAAAAAAAAAAAHUAAAAJAAAACwAAAAwAAAAJAAAAAAAAAAAAAAB2AAAACQAAAAwAAAANAAAACQAAAAAAAAAAAAAAdwAAAAkAAAAQAAAAEQAAAAkAAAAAAAAAAAAAAHgAAAAJAAAACwAAAAwAAAAJAAAAAAAAAAAAAAB5AAAADQAAAAsAAAAMAAAACQAAAAAAAAAAAAAAegAAAAkAAAALAAAADAAAAAkAAAAAAAAAAAAAAHsAAAALAAAABAAAAAUAAAALAAAAAAAAAAAAAAB8AAAADgAAAAMAAAAEAAAADAAAAAAAAAAAAAAAfQAAAAsAAAAFAAAABgAAAAsAAAAAAAAAAAAAAH4AAAAHAAAABwAAAAgAAAAHAAAAAAAAAAAAAACwAAAADQAAAAcAAAAIAAAADQAAAAAAAAAAAAAAtwAAAAsAAAAIAAAACQAAAAsAAAAAAAAAAAD/+AD/+AD/+AD/+AD/+AD/+AD/+AD/+AAIBwD/+AD/+AD/+AD/+AAA//gA//gAANjRANjRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABL6wQAB4vEMAAAAAABk/2UAPP+RAAAAAP////////////8AAAD/////////////AAAACEz/iQgm/6wICAAAAACU/zcAb/9bAAAAAP////////////8AAAD/////////////AAAACGX/ZQhC/4gICAAAAACa/yoAdv9OAAAAAAAA0/ECAK//FwAAAAAAAAAAAPj/AAAAAAAAAAAAAPj/AAAAAAAAUuz////////qSAAA5P//////////4AAA//kICPj/CAju+wcA//gAAPj/AAAAAAAA4//////////pQgAAVfL/////////2wAAAAEICPj/CAjy/wYAAAAAAPj/AADw/wgA9/EICPj/CAjy/wYA2///////////2QAARur////////pQAAAAAAAAPj/AAAAAAAAAAAAAAAAAAAAAAAJAAAAVeX/5lYAAAAAAGq1AAAA5P///+QAAAAAfv+4AAAA//oU+v8AAAGS//5rAAAA4////+IABaX//GAAAAAAU+X/5lUKtv/3TwAAAAAAAAAAABHG//E/AAAAAAAAAAAAGtP/6TFT5v/mUwAAAAAl3//fJQDj////4gAAACfp/9QaAAD/+hT6/wAAAFz/xxIAAADk////4wAAAFy4CwAAAABV5v/mVQAAAAYBAAAAAAAAAAAAAAAAADzk///////3pAgAAAAA4f//////////awAAAAD/+QkICAgIbvSFAAAAAP34AAAAAAAAAAAAAAAD3/+0LwAAAAAAAAAAAMf/6//+qCYAAHx4AAAA//kHbOT//Jwd//gAAAD/+AAAB2vj//j/+AAAAP/5CQgICA919///oA0A4f////////////z/fgA63//////////YLXB2AAAAAAAAAAAAAAAAAAIA//gAAP/4AADY0QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9498AAOL/4AAA//kIAAD/+AAAAP/4AAAA//gAAAD/+AAAAP/4AAAA//kIAADi/+AAAD7j3wAA5+A1AADo/9gAAAn/9wAAAP/4AAAA//gAAAD/+AAAAP/4AAAA//gAAAn/9wAA6P/YAADn4DUAAAAA//gAAAAAeS//+DV2ACz///////8kJqDx///wniQAGez//+oXAAB//7e7/3gAAABqGBhpAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPj/AAAAAAgI+P8ICAAA////////AAD///////8AAAAA+P8AAAAAAAD4/wAAAAAAAAAAAAAAAP/4AAD/9wAA/8oAAL4gAAAICAgICAgAAP///////wAA////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgHAAD/+AAA//gAAAAAAAAAAHeAAAAAAAAAP/yAAAAAAAAZ5/o5AAAAAATC/3AAAAAAAIz/qgAAAAAAUf/YDQAAAAAk8fUrAAAAAAnR/1wAAAAAAKD/lgAAAAAAAP/KBgAAAAAAAOweAAAAAAAAABQAAAAAAAAAADTd/////////9ouAADe////////////1AAA//kJCAgICYj///cAAP/4AAAACqv////4AAD/+AAAHM7/9lf/+AAA//gAOOf/5DMA//gAAP/4XPj/yRkAAP/4AAD/////pQgAAAD/+AAA////gwgICAgK//cAANn////////////PAAAw3P/////////ZKQAAAACd//gAAHD///gARfz+//gf4/SA//gAAAAA//gAAAAA//gAAAAA//gAAAAA//gAAAAA//gAAAAA//gAAAAA//gANd3/////////2i4AAN/////////////TAAD79QkICAgICAr/9wAAAAAAAAAAAAAA//gAAAAABwgICAgIC//3AABC5///////////0gAA6P//////////2i0AAP/4AQAAAAAAAAAAAAD/+QkICAgICAgIBwAA//////////////gAAP/////////////4AAOY+f///////94zAF/////////////YAHn0hAgICAgIC//3AAAAAAAAAAAAAf/4AAAAmP/////////yAAAAmP/////////uAAAABAgICAgICfn/AAAAAAAAAAAAAPj/AGfQcQgICAgICPj/AGH////////////gAASh+////////+Q8AAAAAAAAAAB1/vgAAAAAAAAABJn///gAAAAAAAAOuP////gAAAAAAB3S//RW//gAAAAAMub/3C0A//gAAABN9P+3EQAA//gAAAD9////////////AAD/////////////AAAICAgICAgI//gIAAAAAAAAAAAA//gAAAAAAAAAAAAA//gAAAD/////////////+AAA//////////////gAAP/5CQgICAgICAgHAAD/+AEAAAAAAAAAAAAA////////////2CsAAP/////////////SAAAICAgICAgICAr/9wAAAAAAAAAAAAAA//gAAN/aCQgICAgIC//3AADf////////////0AAANt7/////////2SsAADjf/////////0QAAADh//////////9EAAAA//kJCAgICAgIAgAAAP/4AQAAAAAAAAAAAAD////////////aLQAA/////////////9IAAP/4CAgICAgICv/3AAD/+AAAAAAAAAD/+AAA//kJCAgICAgL//cAAOH////////////QAAA43//////////bKwAA/////////981AAD//////////9gAAAgICAgICAr/9wAAAAAAAAAAAP/4AAAAAAAAAAAA//gAAAAAAAAAAAD/+AAAAAAAAAAAAP/4AAAAAAAAAAAA//gAAAAAAAAAAAD/+AAAAAAAAAAAAP/4AAAAAAAAAAAA//gAAELh/////////9M0AADq////////////1wAA//kJCAgICAgJ//gAAP/4AQAAAAAAAv/3AADc////////////1QAA4v///////////9sAAP/5CQgICAgICv/3AAD/+AAAAAAAAAD/+AAA/vkJCAgICAgL//YAANf////////////MAAAv3P/////////ZKAAAMtz/////////3TEAANr////////////XAAD/+QkICAgICAv/9wAA//gAAAAAAAAA//gAAP/5CQgICAgICP/4AADY////////////+AAAMNv///////////gAAAAAAAAAAAAAAv/4AAAHCAgICAgICAr/9wAAyP///////////9cAACnX/////////90xAAD/+AAA//gAAAgHAAAAAAAAAAAAAAAAAAAIBwAA//gAAP/4AAD/+AAA//gAAAgHAAAAAAAAAAAAAAAAAAAAAAAA+PAAAP/3AAD/zQAAxiUAAAAAAAAAAA8AAAAAACKvfwAAAAyG+P+AAAFe5v//pRoAyf//zDoAAAD//9UTAAAAAKL+/+xpAwAAADjJ///RMgAAAAFf5v+AAAAAAAAMiHgAAAAAAAAAAgAICAgICAgICAAA//////////8AAP//////////AAAICAgICAgICAAA//////////8AAP//////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAAAAAAA5V0BAAAAAAD//8c2AAAAAGbq//6gGQAAAA+O+v/zTgAAAABo//+AAAAgq///50IAgvf/+YkNAAD//7IjAAAAANVFAAAAAAAABAAAAAAAAID/////////2y6A///////////UBAgICAgICAv/9wAAAAAAAAAA//gAAAAABwgICv/3AAA85v//////1QAA4f//////2S4AAP/5AQAAAAAAAAAoJgAAAAAAAAAA//gAAAAAAAAAAP/4AAAAAAAAADjf/////////9ouAADh////////////1QAA//kJCAgICAgK//cAAP/4AFbj/+dlAP/4AAD/+ADk////7QD/+AAA//gA//kI+P8A//gAAP/4AOX////////4AAD/+ABg7f//////+AAA//kICAkQEBAQEA8AAOH////////////4AAA43///////////+AAANd3/////////2S4AAN/////////////VAAD/+QkICAgICAr/9wAA//gAAAAAAAAA//gAAP/4AAAAAAAAAP/4AAD/////////////+AAA//////////////gAAP/4CAgICAgICP/4AAD/+AAAAAAAAAD/+AAA//gAAAAAAAAA//gAAP/4AAAAAAAAAP/4AAD//////////+RCAAAA////////////5wAAAP/5CQgICAgI+f8AAAD/+AEAAAAAAPj/AAAA////////////+AkAAP////////////+uAAD/+QkICAgICAv/9gAA//gAAAAAAAAA//gAAP/5CQgICAgID//2AAD/////////////zgAA////////////1ygAADXd////////////AADf/////////////wAA//wYCAgICAgICAgAAP/4AAAAAAAAAAAAAAD/+AAAAAAAAAAAAAAA//gAAAAAAAAAAAAAAP/4AAAAAAAAAAAAAAD/+AAAAAAAAAAAAAAA//wYCAgICAgICAgAAOD/////////////AAA43////////////wAA////////////2S4AAP/////////////VAAD/+QkICAgICAv/9wAA//gAAAAAAAAA//gAAP/4AAAAAAAAAP/4AAD/+AAAAAAAAAD/+AAA//gAAAAAAAAA//gAAP/4AAAAAAAAAP/4AAD/+QkICAgICAr/9wAA/////////////9YAAP///////////9swAAD/////////////AAD/////////////AAD/+AgICAgICAgIAAD/+AAAAAAAAAAAAAD//////////4AAAAD//////////4AAAAD/+AgICAgICAQAAAD/+AAAAAAAAAAAAAD/+AgICAgICAgIAAD/////////////AAD/////////////AAD/////////////AAD/////////////AAD/+AgICAgICAgIAAD/+AAAAAAAAAAAAAD//////////4AAAAD//////////4AAAAD/+AgICAgICAQAAAD/+AAAAAAAAAAAAAD/+AAAAAAAAAAAAAD/+AAAAAAAAAAAAAD/+AAAAAAAAAAAAAA13f/////////ZLAAA3////////////9QAAP/5CQgICAgIC//3AAD/+AAAAAAAAAAAAAAA//gAAAAABAgICAcAAP/4AAAAAIT////4AAD/+AAAAACE////+AAA//gAAAAAAAAA//gAAP/5CQgICAgICv/3AADg////////////2QAAON//////////2zMAAP/4AAAAAAAAAPj/AAD/+AAAAAAAAAD4/wAA//gAAAAAAAAA+P8AAP/4AAAAAAAAAPj/AAD//////////////wAA//////////////8AAP/4CAgICAgICPj/AAD/+AAAAAAAAAD4/wAA//gAAAAAAAAA+P8AAP/4AAAAAAAAAPj/AAD/+AAAAAAAAAD4/wAA//gAAP/4AAD/+AAA//gAAP/4AAD/+AAA//gAAP/4AAD/+AAA//gAAP/4AAAAAAAAAAAAAAD/+AAAAAAAAAAAAAAA//gAAAAAAAAAAAAAAP/4AAAAAAAAAAAAAAD/+AAAAAAAAAAAAAAA//gAAAAAAAAAAAAAAP/4AAAAAAAAAAAAAAD/+AAAZGAAAAAAAAAA//gAAP/5ERAQEBAQEv/3AADf////////////1gAANt7/////////3TEAAP/4AAAAAAA48/9kAP/4AAAAAC3u/5gAAP/4AAAAJOf/qwIAAP/4AAAb4P+8BgAAAP///////8sNAAAAAP///////7wCAAAAAP/4CAgq8v+FAAAAAP/4AAAAWP/+TAAAAP/4AAAAAJf/7iEAAP/4AAAAAAfO/80HAP/4AAAAAAAj8f9zAP/4AAAAAAAAAAAAAAD/+AAAAAAAAAAAAAAA//gAAAAAAAAAAAAAAP/4AAAAAAAAAAAAAAD/+AAAAAAAAAAAAAAA//gAAAAAAAAAAAAAAP/4AAAAAAAAAAAAAAD/+AAAAAAAAAAAAAAA//gQEBAQEBAQEBAAAP//////////////AAD//////////////wAA//+PAAAAAAAAkP//AAD///9eAAAAAF////8AAP////c1AAA19////wAA//iW/+QYGOT/k/j/AAD/+AXB/8XF/74E+P8AAP/4ABXg///fFAD4/wAA//gAADD19C4AAPj/AAD/+AAAAFZVAAAA+P8AAP/4AAAAAAAAAAD4/wAA//gAAAAAAAAAAPj/AAD/+AAAAAAAAAAA+P8AAP//lwAAAAAAAP/4AAD///9yAAAAAAD/+AAA/////U0AAAAA//gAAP/4kf/0MQAAAP/4AAD/+AO0/+QaAAD/+AAA//gADNH/zQsA//gAAP/4AAAd5v+wAv/4AAD/+AAAADT1/4z/+AAA//gAAAAAUv7///gAAP/4AAAAAAB3///4AAD/+AAAAAAAAJz/+AAANd3/////////2i4AAN/////////////VAAD/+QkICAgICAv/9wAA//gAAAAAAAAA//gAAP/4AAAAAAAAAP/4AAD/+AAAAAAAAAD/+AAA//gAAAAAAAAA//gAAP/4AAAAAAAAAP/4AAD/+QkICAgICAr/9wAA4P///////////9YAADjf/////////90xAAD////////////bMQD/////////////2AD/+QkICAgICAr/9wD/+AAAAAAAAAD/+AD/+AAAAAAAAAL/9wD/////////////2wD////////////jNwD/+AgICAgICAcAAAD/+AAAAAAAAAAAAAD/+AAAAAAAAAAAAAD/+AAAAAAAAAAAAAA13f/////////aLgAAAN/////////////VAAAA//kJCAgICAgL//cAAAD/+AAAAAAAAAD/+AAAAP/4AAAAAAAAAP/4AAAA//gAAAAAAAAA//gAAAD/+AAAAAAAAAD/+AAAAP/4AAAAAAAAAP/4AAAA//kJCAgICAgI//8IAADg//////////////8AADjf/////////////wAA////////////2zEAAP/////////////YAAD/+QkICAgICAr/9wAA//gAAAAAAAAA//gAAP/4AAAAAAAAAv/3AAD/////////////2wAA////////////4zcAAP/4CAgIIu//rwAAAAD/+AAAAAA7+v9zAAAA//gAAAAAAGj//EMAAP/4AAAAAAAAmv/nAAA+3//////////aLgAA5////////////9QAAP/5CQgICAgICvzzAAD/+AAAAAAAAAAAAAAA6f//////////2CgAAEXo///////////MAAAAAAcICAgICAr/9gAABAMAAAAAAAAA//gAAP/5ERAQEBAQE//2AADe////////////zAAANd7/////////2SgAAP//////////////AAD//////////////wAACAgICPj/CAgICAgAAAAAAAD4/wAAAAAAAAAAAAAA+P8AAAAAAAAAAAAAAPj/AAAAAAAAAAAAAAD4/wAAAAAAAAAAAAAA+P8AAAAAAAAAAAAAAPj/AAAAAAAAAAAAAAD4/wAAAAAAAAAAAAAA+P8AAAAAAAAA//gAAAAAAAAA//gAAP/4AAAAAAAAAP/4AAD/+AAAAAAAAAD/+AAA//gAAAAAAAAA//gAAP/4AAAAAAAAAP/4AAD/+AAAAAAAAAD/+AAA//gAAAAAAAAA//gAAP/4AAAAAAAAAP/4AAD/+REQEBAQEBL/9wAA4P///////////9YAADjf/////////90xADL9+SIAAAAAAAAAAMT/hgCe/6wAAAAAAAAAVf/oDQAZ8/8+AAAAAAAH3v9jAAAAe//MAQAAAAB3/88CAAAACOH/XwAAABbx/0AAAAAAAFj/5QoAAJn/rQAAAAAAAADF/4AALPz5IwAAAAAAAAA2/vUcuv+KAAAAAAAAAAAApP/S/+kOAAAAAAAAAAAAHPX//2YAAAAAAAAAAAAAAIH/0gMAAAAAAEv/zQAAAABX/+4HAAAAMv/nAwTq/yoAAACz//9SAAAAjv+OAACU/4YAABP6//+uAAAC5v8zAAA5/+ABAGv/yPz5EQBF/9gAAAAA3P8+AMf/WLn/ZgCg/3wAAAAAgv+aI//yCV3/wgny/yIAAAAAJ//vhv+hAAz1/nf/xgAAAAAAAMz/+v9FAACm//r/awAAAAAAAHD//+YCAABK///7FAAAAAAAABj8/40AAAAE6f+0AAAAAAAAAAC6/zEAAAAAkv9ZAAAAAADr/5sAAAAAAKD/6wAAPfn/dQAAAHn/+TwAAABf//1QAFH+/10AAAAAAIf/9GP1/4QAAAAAAAABrv///6oBAAAAAAAAABX4//cTAAAAAAAAAAGt////qwEAAAAAAACH//Vn9v+FAAAAAABf//5SAFT+/18AAAA8+f92AAAAef/5PgAA6/+cAAAAAACg/+wAoP+8AwAAAAAGyP+aDNn/hgAAAACV/9YKADL5/k4AAFr/+C8AAABz//AkKvT/bQAAAAABuP/S2P+zAAAAAAAAF+j//+UUAAAAAAAAAEf//kIAAAAAAAAAAAD/+AAAAAAAAAAAAAD/+AAAAAAAAAAAAAD/+AAAAAAAAAAAAAD/+AAAAAAAAP//////////////AAD//////////////wAACAgICAgICYn//58AAAAAAAAACan//XcAAAAAAAAAGcr/9E8AAAAAAAAAMOP/4zAAAAAAAAAAT/T/yhkAAAAAAAAAdv3/qQkAAAAAAAAAn///igkICAgICAgAAP//////////////AAD//////////////wAA///gAP//4AD/+AcA//gAAP/4AAD/+AAA//gAAP/4AAD/+AcA///gAP//4ADiFAAAAAAAAAD/vAMAAAAAAACu/4YAAAAAAAAO2f5PAAAAAAAAK/TwJQAAAAAAAFn/0goAAAAAAACS/6QAAAAAAAAFxf9tAAAAAAAAGuj6OQAAAAAAAD/7gAAAAAAAAAB0gADo//gA6P/4AAf/+AAA//gAAP/4AAD/+AAA//gAAP/4AAf/+ADo//gA6P/4rKysrKys0QCsAAAAAACsAKwAAAAAAKwArAAAAAAArACsAAAAAACsAKwAAAAAAKwArAAAAAAArACsAAAAAACsAKwAAAAAAKwArAAAAAAArAC8qaqqq6vkAAAICAgICAgICAgICAAA//////////////8AAP//////////////AAjUzwMAzf8zAI//cQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/////////9wwAAD//////////9YAAAgICAgICAr/9wAA///////////4AAD///////////gAAP/4CAgICAj/+AAA/vkJCAgICP/4AADU//////////gAAC/d////////+AAA//gAAAAAAAAAAP/4AAAAAAAAAAD/+AAAAAAAAAAA/////////9wwAP//////////1gD/+QkICAgL//cA//gAAAAAAP/4AP/4AAAAAAD/+AD/+AAAAAAA//gA//kJCAgICv/3AP//////////1wD/////////3DEANd7/////////AADe//////////8AAP/5CQgICAgICAAA//gAAAAAAAAAAAD/+AAAAAAAAAAAAP/4AAAAAAAAAAAA//kJCAgICAgIAADf//////////8AADff/////////wAAAAAAAAAAAP/4AAAAAAAAAAAA//gAAAAAAAAAAAD/+AAANd/////////4AADe//////////gAAP/5CQgICAv/+AAA//gAAAAAAP/4AAD/+AAAAAAA//gAAP/4AAAAAAD/+AAA//kJCAgICv/4AADf//////////gAADjg////////+AAANd///////9goAADe/////////8wAAP/5CQgICAv/9gAA//gICAgICP/4AAD///////////gAAP//////////+AAA//gICAgICAgHAADf//////////gAADff////////+AAANN3///+AAN7/////gAD/+QkICAQA//////+AAP//////gAD/+AgICAQA//gAAAAAAP/4AAAAAAD/+AAAAAAA//gAAAAAAP/4AAAAAAD/+AAAAAAAM97//////9srAADc/////////9AAAP/5CQgICAr/9wAA//gAAAAAAP/4AAD/+AAAAAAA//gAAP/4AAAAAAD/+AAA//kJCAgICv/4AADd//////////gAADXe////////+AAAAAAAAAAAAP/4AAAABAgICAgL//cAAACM////////1AAAAIz//////94xAAD/+AAAAAAAAAAA//gAAAAAAAAAAP/4AAAAAAAAAAD/////////2y4A///////////UAP/5CQgICAv/9wD/+AAAAAAA//gA//gAAAAAAP/4AP/4AAAAAAD/+AD/+AAAAAAA//gA//gAAAAAAP/4AP/4AAAAAAD/+AAIBwAA//gAAP/4AAAAAAAA//gAAP/4AAD/+AAA//gAAP/4AAD/+AAA//gAAP/4AAD/+AAAAAAACAcAAAAAAP/4AAAAAAD/+AAAAAAAAAAAAAAAAP/4AAAAAAD/+AAAAAAA//gAAAAAAP/4AAAAAAD/+AAAAAAA//gAAAAAAP/4AAAAAAD/+AAAAAAA//gAAAAAAP/4AAwMDA7/9wD//////88A/////9srAAD/+AAAAAAAAAAA//gAAAAAAAAAAP/4AAAAAAAAAAD/+AAAAA7b/3MA//gAAACp/80IAP/4AABs/+4hAAD/+Ag3+f5LAAAA//////+DAAAAAP//////nwEAAAD/+AAk5P+UAAAA//gAACTk/4cAAP/4AAAAJOT/XwD/+AAAAAD/+AAAAAD/+AAAAAD/+AAAAAD/+AAAAAD/+AAAAAD/+AAAAAD/+AAAAAD/+AAAAAD/+QkIAADd////AAAz3P//AAD/////////////6UQAAP//////////////5wAA//kJCAn5/woICPL/BwD/+AAAAPj/AAAA8P8IAP/4AAAA+P8AAADw/wgA//gAAAD4/wAAAPD/CAD/+AAAAPj/AAAA8P8IAP/4AAAA+P8AAADw/wgA//gAAAD4/wAAAPD/CAD/////////3DAAAP//////////1gAA//kJCAgIC//3AAD/+AAAAAAA//gAAP/4AAAAAAD/+AAA//gAAAAAAP/4AAD/+AAAAAAA//gAAP/4AAAAAAD/+AAA//gAAAAAAP/4AAA13///////3DAAAN7/////////1gAA//kJCAgIC//3AAD/+AAAAAAA//gAAP/4AAAAAAD/+AAA//gAAAAAAP/4AAD/+QkICAgK//cAAN//////////1wAAN9///////9wxAAD/////////3DAA///////////WAP/5CQgICAv/9wD/+AAAAAAA//gA//gAAAAAAP/4AP/4AAAAAAD/+AD/+QkICAgK//cA///////////XAP/////////cMQD/+AAAAAAAAAAA//gAAAAAAAAAAP/4AAAAAAAAAAD/+AAAAAAAAAAAN+D////////4AADe//////////gAAP/5CQgICAv/+AAA//gAAAAAAP/4AAD/+AAAAAAA//gAAP/4AAAAAAD/+AAA//kJCAgICv/4AADf//////////gAADff////////+AAAAAAAAAAAAP/4AAAAAAAAAAAA//gAAAAAAAAAAAD/+AAAAAAAAAAAAP/4AAA13///////AADe////////AAD/+QkICAgIAAD/+AAAAAAAAAD/+AAAAAAAAAD/+AAAAAAAAAD/+AAAAAAAAAD/+AAAAAAAAAD/+AAAAAAAAAAs2///////3C8AANL/////////1AAA/vkKCAgIC3x3AAD++QkICAgHAAAAANL////////mPwAALNz////////hAAB7eQkICAgL//gAAN3/////////3wAANt///////+A7AAD/+AAAAAAA//gAAAAAAP/4AAAAAAD//////4AA//////+AAP/4CAgIBAD/+AAAAAAA//gAAAAAAP/4AAAAAAD/+QkICAQA3P////+AADPe////gAD/+AAAAAAA//gAAP/4AAAAAAD/+AAA//gAAAAAAP/4AAD/+AAAAAAA//gAAP/4AAAAAAD/+AAA//gAAAAAAP/4AAD/+QkICAgK//cAAN//////////1wAAN9///////9wxAG3/1AIAAAAAAdH/bwbe/10AAAAAWv/gBgBd/94FAAAE2/9eAAAC0v9rAABm/9MCAAAATf/nCgjj/00AAAAAAMT/eHL/xQAAAAAAADz/7uv/PQAAAAAAAAC1//+0AAAAAAAAAAAu/f0uAAAAAEj/zgAAAEb//zQAAAHe/zkC5P80AACw//+mAAA9/9sAAIb/mQAe/P//+xwAmv9/AAAl//IMhv/FzP+KB+//IwAAAMT/bOr/Wl3/72H/xQAAAABj//X/6AYF5v/z/2gAAAAADfX//4MAAH3///kSAAAAAACh//wcAAAV9/+uAAAAAAAAQP+tAAAAAJz/UgAAAADq/40AAACO/+oAADz5/2AAYf/5OwAAAGH/+XH5/2AAAAAAAIz///+LAAAAAAAADPD/8AsAAAAAAACk////owAAAAAAcf/zVPP/cAAAAEH7/1QAU//7QAAA6/+JAAAAhv/qAAD/+AAAAAAA//gAAP/4AAAAAAD/+AAA//gAAAAAAP/4AAD/+AAAAAAA//gAAP/4AAAAAAD/+AAA//gAAAAAAP/4AAD/+QkICAgK//gAAN3/////////+AAANd7////////4AAAAAAAAAAAA//gAAAAECAgICAz/9gAAAIz////////RAAAAjP//////3C4AAP///////////wAA////////////AAAICAgIC5H//5wAAAAAABW9//hmAAAAAAA14v/iNgAAAAAAZfj/vRUAAAAAAJz//5ILCAgICAAA////////////AAD///////////8AADff4wDg/+QA//kIAP/4AGv/6gCg/2sAUf/1AAD/+AAA//kIAOD/5AA64eMA//gA//gA//gA//gA//gA//gA//gA//gA//gA//gA//gA//gA//gA//gA69wxAADs/9cAAAr/9wAAAP/4AAAA8/5nAABz/5wAAPz9TAAA//gAAAn/9wAA7P/YAADr3jQAAAABAAAAAADm8pUmPQAA//////8AADEYhezYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGAAAAJ9f//9QiANH/////yQD++QEC//YA/vkJCv/1AMz/////xAAiz/7+zB4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACsrKysrKzRAKwAAAAAAKwArAAAAAAArACsAAAAAACsAKwAAAAAAKwArAAAAAAArACsAAAAAACsAKwAAAAAAKwArAAAAAAArACsAAAAAACsALypqqqrq+QA");
+const FONT_LABEL = __vlw("AAAAYQAAAAsAAAAKAAAAAAAAAAoAAAADAAAAIAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAACEAAAAHAAAAAgAAAAMAAAAHAAAAAAAAAAAAAAAiAAAABwAAAAUAAAAGAAAABwAAAAAAAAAAAAAAIwAAAAcAAAAHAAAACAAAAAcAAAAAAAAAAAAAACQAAAAKAAAABgAAAAcAAAAJAAAAAAAAAAAAAAAlAAAACQAAAAgAAAAJAAAACAAAAAAAAAAAAAAAJgAAAAcAAAAGAAAABwAAAAcAAAAAAAAAAAAAACcAAAAHAAAAAwAAAAQAAAAHAAAAAAAAAAAAAAAoAAAACgAAAAUAAAAFAAAACAAAAAAAAAAAAAAAKQAAAAoAAAAEAAAABAAAAAj/////AAAAAAAAACoAAAAHAAAABQAAAAYAAAAHAAAAAAAAAAAAAAArAAAABQAAAAcAAAAIAAAABQAAAAAAAAAAAAAALAAAAAMAAAADAAAABAAAAAEAAAAAAAAAAAAAAC0AAAADAAAABAAAAAUAAAADAAAAAAAAAAAAAAAuAAAAAgAAAAIAAAADAAAAAgAAAAAAAAAAAAAALwAAAAkAAAAFAAAABQAAAAf/////AAAAAAAAADAAAAAHAAAABgAAAAcAAAAHAAAAAAAAAAAAAAAxAAAABwAAAAUAAAAGAAAABwAAAAAAAAAAAAAAMgAAAAcAAAAGAAAABwAAAAcAAAAAAAAAAAAAADMAAAAHAAAABwAAAAgAAAAHAAAAAAAAAAAAAAA0AAAABwAAAAgAAAAIAAAABwAAAAAAAAAAAAAANQAAAAcAAAAGAAAABwAAAAcAAAAAAAAAAAAAADYAAAAHAAAABgAAAAcAAAAHAAAAAAAAAAAAAAA3AAAABwAAAAYAAAAGAAAAB/////8AAAAAAAAAOAAAAAcAAAAGAAAABwAAAAcAAAAAAAAAAAAAADkAAAAHAAAABgAAAAcAAAAHAAAAAAAAAAAAAAA6AAAABQAAAAIAAAADAAAABQAAAAAAAAAAAAAAOwAAAAcAAAACAAAAAwAAAAUAAAAAAAAAAAAAADwAAAAGAAAABgAAAAcAAAAGAAAAAAAAAAAAAAA9AAAABQAAAAYAAAAHAAAABQAAAAAAAAAAAAAAPgAAAAYAAAAGAAAABwAAAAYAAAAAAAAAAAAAAD8AAAAHAAAABQAAAAYAAAAHAAAAAAAAAAAAAABAAAAACQAAAAsAAAAMAAAABwAAAAAAAAAAAAAAQQAAAAcAAAAHAAAABwAAAAcAAAAAAAAAAAAAAEIAAAAHAAAABwAAAAgAAAAHAAAAAAAAAAAAAABDAAAABwAAAAYAAAAHAAAABwAAAAAAAAAAAAAARAAAAAcAAAAHAAAACAAAAAcAAAAAAAAAAAAAAEUAAAAHAAAABgAAAAcAAAAHAAAAAAAAAAAAAABGAAAABwAAAAYAAAAGAAAABwAAAAAAAAAAAAAARwAAAAcAAAAHAAAACAAAAAcAAAAAAAAAAAAAAEgAAAAHAAAABwAAAAgAAAAHAAAAAAAAAAAAAABJAAAABwAAAAMAAAAEAAAABwAAAAAAAAAAAAAASgAAAAcAAAAGAAAABwAAAAcAAAAAAAAAAAAAAEsAAAAHAAAABwAAAAcAAAAHAAAAAAAAAAAAAABMAAAABwAAAAYAAAAHAAAABwAAAAAAAAAAAAAATQAAAAcAAAAJAAAACgAAAAcAAAAAAAAAAAAAAE4AAAAHAAAABwAAAAgAAAAHAAAAAAAAAAAAAABPAAAABwAAAAcAAAAIAAAABwAAAAAAAAAAAAAAUAAAAAcAAAAGAAAABwAAAAcAAAAAAAAAAAAAAFEAAAAJAAAABwAAAAgAAAAHAAAAAAAAAAAAAABSAAAABwAAAAYAAAAHAAAABwAAAAAAAAAAAAAAUwAAAAcAAAAGAAAABwAAAAcAAAAAAAAAAAAAAFQAAAAHAAAABwAAAAcAAAAHAAAAAAAAAAAAAABVAAAABwAAAAcAAAAIAAAABwAAAAAAAAAAAAAAVgAAAAcAAAAGAAAABwAAAAcAAAAAAAAAAAAAAFcAAAAHAAAACQAAAAoAAAAHAAAAAAAAAAAAAABYAAAABwAAAAcAAAAHAAAABwAAAAAAAAAAAAAAWQAAAAcAAAAHAAAABwAAAAcAAAAAAAAAAAAAAFoAAAAHAAAABgAAAAcAAAAHAAAAAAAAAAAAAABbAAAACgAAAAQAAAAFAAAACAAAAAAAAAAAAAAAXAAAAAkAAAAFAAAABQAAAAf/////AAAAAAAAAF0AAAAKAAAABAAAAAUAAAAIAAAAAAAAAAAAAABeAAAABwAAAAYAAAAHAAAABwAAAAAAAAAAAAAAXwAAAAEAAAAGAAAABwAAAAAAAAAAAAAAAAAAAGAAAAAHAAAAAwAAAAQAAAAHAAAAAAAAAAAAAABhAAAABQAAAAYAAAAHAAAABQAAAAAAAAAAAAAAYgAAAAcAAAAGAAAABwAAAAcAAAAAAAAAAAAAAGMAAAAFAAAABgAAAAcAAAAFAAAAAAAAAAAAAABkAAAABwAAAAcAAAAIAAAABwAAAAAAAAAAAAAAZQAAAAUAAAAGAAAABwAAAAUAAAAAAAAAAAAAAGYAAAAHAAAABQAAAAYAAAAHAAAAAAAAAAAAAABnAAAABwAAAAcAAAAIAAAABQAAAAAAAAAAAAAAaAAAAAcAAAAHAAAACAAAAAcAAAAAAAAAAAAAAGkAAAAHAAAAAwAAAAQAAAAHAAAAAAAAAAAAAABqAAAACQAAAAQAAAAEAAAAB/////8AAAAAAAAAawAAAAcAAAAGAAAABwAAAAcAAAAAAAAAAAAAAGwAAAAHAAAAAwAAAAQAAAAHAAAAAAAAAAAAAABtAAAABQAAAAkAAAAKAAAABQAAAAAAAAAAAAAAbgAAAAUAAAAHAAAACAAAAAUAAAAAAAAAAAAAAG8AAAAFAAAABgAAAAcAAAAFAAAAAAAAAAAAAABwAAAABwAAAAYAAAAHAAAABQAAAAAAAAAAAAAAcQAAAAcAAAAHAAAACAAAAAUAAAAAAAAAAAAAAHIAAAAFAAAABAAAAAUAAAAFAAAAAAAAAAAAAABzAAAABQAAAAYAAAAHAAAABQAAAAAAAAAAAAAAdAAAAAcAAAAFAAAABgAAAAcAAAAAAAAAAAAAAHUAAAAFAAAABwAAAAgAAAAFAAAAAAAAAAAAAAB2AAAABQAAAAYAAAAGAAAABQAAAAAAAAAAAAAAdwAAAAUAAAAIAAAACQAAAAUAAAAAAAAAAAAAAHgAAAAFAAAABgAAAAcAAAAFAAAAAAAAAAAAAAB5AAAABwAAAAcAAAAIAAAABQAAAAAAAAAAAAAAegAAAAUAAAAGAAAABwAAAAUAAAAAAAAAAAAAAHsAAAAKAAAABQAAAAYAAAAIAAAAAAAAAAAAAAB8AAAACwAAAAMAAAAEAAAACQAAAAAAAAAAAAAAfQAAAAoAAAAFAAAABgAAAAgAAAAAAAAAAAAAAH4AAAAFAAAABgAAAAcAAAAFAAAAAAAAAAAAAACwAAAABwAAAAQAAAAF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");
+const FONT_TEXT = __vlw("AAAAYQAAAAsAAAAMAAAAAAAAAAwAAAAEAAAAIAAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAAAAAACEAAAAIAAAABAAAAAQAAAAIAAAAAAAAAAAAAAAiAAAACAAAAAYAAAAGAAAACAAAAAAAAAAAAAAAIwAAAAgAAAAJAAAACQAAAAgAAAAAAAAAAAAAACQAAAAMAAAACAAAAAgAAAAKAAAAAAAAAAAAAAAlAAAACgAAAAoAAAAKAAAACQAAAAAAAAAAAAAAJgAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAACcAAAAIAAAAAwAAAAMAAAAIAAAAAAAAAAAAAAAoAAAADQAAAAUAAAAFAAAACQAAAAAAAAAAAAAAKQAAAA0AAAAFAAAABQAAAAkAAAAAAAAAAAAAACoAAAAIAAAABwAAAAcAAAAIAAAAAAAAAAAAAAArAAAABwAAAAcAAAAHAAAABwAAAAAAAAAAAAAALAAAAAUAAAADAAAAAwAAAAIAAAAAAAAAAAAAAC0AAAAEAAAABgAAAAYAAAAEAAAAAAAAAAAAAAAuAAAAAgAAAAQAAAAEAAAAAgAAAAAAAAAAAAAALwAAAAoAAAAGAAAABQAAAAj/////AAAAAAAAADAAAAAIAAAACAAAAAgAAAAIAAAAAAAAAAAAAAAxAAAACAAAAAYAAAAFAAAACP////8AAAAAAAAAMgAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAADMAAAAIAAAACAAAAAgAAAAIAAAAAAAAAAAAAAA0AAAACAAAAAgAAAAIAAAACAAAAAAAAAAAAAAANQAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAADYAAAAIAAAACAAAAAgAAAAIAAAAAAAAAAAAAAA3AAAACAAAAAgAAAAHAAAACP////8AAAAAAAAAOAAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAADkAAAAIAAAACAAAAAgAAAAIAAAAAAAAAAAAAAA6AAAABgAAAAQAAAAEAAAABgAAAAAAAAAAAAAAOwAAAAkAAAAEAAAABAAAAAYAAAAAAAAAAAAAADwAAAAHAAAABwAAAAcAAAAHAAAAAAAAAAAAAAA9AAAABgAAAAcAAAAHAAAABgAAAAAAAAAAAAAAPgAAAAcAAAAHAAAABwAAAAcAAAAAAAAAAAAAAD8AAAAIAAAACAAAAAgAAAAIAAAAAAAAAAAAAABAAAAACgAAAAwAAAAMAAAACAAAAAAAAAAAAAAAQQAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAAEIAAAAIAAAACAAAAAgAAAAIAAAAAAAAAAAAAABDAAAACAAAAAgAAAAIAAAACAAAAAAAAAAAAAAARAAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAAEUAAAAIAAAABwAAAAcAAAAIAAAAAAAAAAAAAABGAAAACAAAAAYAAAAGAAAACAAAAAAAAAAAAAAARwAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAAEgAAAAIAAAACAAAAAgAAAAIAAAAAAAAAAAAAABJAAAACAAAAAMAAAADAAAACAAAAAAAAAAAAAAASgAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAAEsAAAAIAAAACAAAAAcAAAAIAAAAAAAAAAAAAABMAAAACAAAAAcAAAAGAAAACAAAAAAAAAAAAAAATQAAAAgAAAALAAAACwAAAAgAAAAAAAAAAAAAAE4AAAAIAAAACAAAAAgAAAAIAAAAAAAAAAAAAABPAAAACAAAAAkAAAAJAAAACAAAAAAAAAAAAAAAUAAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAAFEAAAALAAAACQAAAAkAAAAIAAAAAAAAAAAAAABSAAAACAAAAAgAAAAIAAAACAAAAAAAAAAAAAAAUwAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAAFQAAAAIAAAACAAAAAgAAAAIAAAAAAAAAAAAAABVAAAACAAAAAgAAAAIAAAACAAAAAAAAAAAAAAAVgAAAAgAAAAIAAAABwAAAAgAAAAAAAAAAAAAAFcAAAAIAAAACwAAAAsAAAAIAAAAAAAAAAAAAABYAAAACAAAAAgAAAAIAAAACAAAAAAAAAAAAAAAWQAAAAgAAAAIAAAABwAAAAj/////AAAAAAAAAFoAAAAIAAAABwAAAAcAAAAIAAAAAAAAAAAAAABbAAAADQAAAAQAAAAEAAAACQAAAAAAAAAAAAAAXAAAAAoAAAAGAAAABQAAAAj/////AAAAAAAAAF0AAAANAAAABQAAAAQAAAAJ/////wAAAAAAAABeAAAACAAAAAcAAAAHAAAACAAAAAAAAAAAAAAAXwAAAAMAAAAIAAAACAAAAAAAAAAAAAAAAAAAAGAAAAAIAAAAAwAAAAMAAAAIAAAAAAAAAAAAAABhAAAABgAAAAcAAAAHAAAABgAAAAAAAAAAAAAAYgAAAAgAAAAIAAAACAAAAAgAAAAAAAAAAAAAAGMAAAAGAAAABwAAAAcAAAAGAAAAAAAAAAAAAABkAAAACAAAAAgAAAAIAAAACAAAAAAAAAAAAAAAZQAAAAYAAAAHAAAABwAAAAYAAAAAAAAAAAAAAGYAAAAIAAAABwAAAAcAAAAIAAAAAAAAAAAAAABnAAAACAAAAAgAAAAIAAAABgAAAAAAAAAAAAAAaAAAAAgAAAAHAAAABwAAAAgAAAAAAAAAAAAAAGkAAAAJAAAAAwAAAAMAAAAJAAAAAAAAAAAAAABqAAAACwAAAAQAAAADAAAACf////8AAAAAAAAAawAAAAgAAAAHAAAABwAAAAgAAAAAAAAAAAAAAGwAAAAIAAAAAwAAAAMAAAAIAAAAAAAAAAAAAABtAAAABgAAAAsAAAALAAAABgAAAAAAAAAAAAAAbgAAAAYAAAAHAAAABwAAAAYAAAAAAAAAAAAAAG8AAAAGAAAACAAAAAgAAAAGAAAAAAAAAAAAAABwAAAACAAAAAgAAAAIAAAABgAAAAAAAAAAAAAAcQAAAAgAAAAIAAAACAAAAAYAAAAAAAAAAAAAAHIAAAAGAAAABQAAAAUAAAAGAAAAAAAAAAAAAABzAAAABgAAAAcAAAAHAAAABgAAAAAAAAAAAAAAdAAAAAgAAAAHAAAABwAAAAgAAAAAAAAAAAAAAHUAAAAGAAAABwAAAAcAAAAGAAAAAAAAAAAAAAB2AAAABgAAAAcAAAAHAAAABgAAAAAAAAAAAAAAdwAAAAYAAAAKAAAACgAAAAYAAAAAAAAAAAAAAHgAAAAGAAAABwAAAAcAAAAGAAAAAAAAAAAAAAB5AAAACAAAAAcAAAAHAAAABgAAAAAAAAAAAAAAegAAAAYAAAAHAAAABwAAAAYAAAAAAAAAAAAAAHsAAAANAAAABQAAAAUAAAAJAAAAAAAAAAAAAAB8AAAADQAAAAMAAAADAAAACgAAAAAAAAAAAAAAfQAAAA0AAAAGAAAABQAAAAn/////AAAAAAAAAH4AAAAFAAAABwAAAAcAAAAFAAAAAAAAAAAAAACwAAAACQAAAAYAAAAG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");
+// ---- lib\Telemetry\Telemetry.h ----
+function TelemetryData() {
+
+    
+    let rpm = 0.0;   
+    let speedKmh = 0.0;   
+    let coolantC = 0.0;   
+    let iatC = 0.0;   
+    let mapKpa = 0.0;   
+    let timingAdv = 0.0;   
+    let stftPct = 0.0;   
+    let ltftPct = 0.0;   
+    let throttlePct = 0.0;   
+    let loadPct = 0.0;   
+    let batteryV = 0.0;   
+    let o2UpV = 0.0;   
+    let o2DownV = 0.0;   
+    let fuelSys = ~~(0);      
+    let dtcCount = ~~(0);      
+    let mil = false;  
+
+    
+    
+    
+    let latG = 0.0;   
+    let longG = 0.0;   
+    let yawDps = 0.0;   
+
+    
+    let cabinC = 0.0;
+    let baroKpa = 101.3;
+    let humidityPct = 0.0;
+
+    
+    let canOk = false;
+    let lastCanMs = ~~(0);
+    let recording = false;
+    let runNumber = ~~(0);
+    let sampleCount = ~~(0);
+
+return { rpm, speedKmh, coolantC, iatC, mapKpa, timingAdv, stftPct, ltftPct, throttlePct, loadPct, batteryV, o2UpV, o2DownV, fuelSys, dtcCount, mil, latG, longG, yawDps, cabinC, baroKpa, humidityPct, canOk, lastCanMs, recording, runNumber, sampleCount };
+}
+
+/* skipped: extern TelemetryStore Telemetry; */
+// ---- lib\Insights\Insights.h ----
+const SEV_NONE = 0;
+const SEV_INFO = 1;
+const SEV_TIP = 2;
+const SEV_ADV = 3;
+const SEV_WARN = 4;
+const SEV_CRIT = 5;
+const __enum_Severity = {SEV_NONE: 0, SEV_INFO: 1, SEV_TIP: 2, SEV_ADV: 3, SEV_WARN: 4, SEV_CRIT: 5};
+
+const FOCUS_NONE = 0;
+const FOCUS_GFORCE = 1;
+const FOCUS_INCLINE = 2;
+const FOCUS_TEMPS = 3;
+const FOCUS_FUEL = 4;
+const __enum_Focus = {FOCUS_NONE: 0, FOCUS_GFORCE: 1, FOCUS_INCLINE: 2, FOCUS_TEMPS: 3, FOCUS_FUEL: 4};
+
+const LAM_UNKNOWN = 0;
+const LAM_CLOSED = 1;
+const LAM_OPEN_COLD = 2;
+const LAM_ENRICH = 3;
+const LAM_FUELCUT = 4;
+const LAM_FAULT = 5;
+const __enum_LambdaState = {LAM_UNKNOWN: 0, LAM_CLOSED: 1, LAM_OPEN_COLD: 2, LAM_ENRICH: 3, LAM_FUELCUT: 4, LAM_FAULT: 5};
+
+const MSG_ECT_CRIT = 0;
+const MSG_ECT_HIGH = 1;
+const MSG_VOLT_LOW = 2;
+const MSG_VOLT_HIGH = 3;
+const MSG_DTC = 4;
+const MSG_KNOCK = 5;
+const MSG_TRIM = 6;
+const MSG_IDLE_MAP = 7;
+const MSG_THERMO = 8;
+const MSG_DRAG = 9;
+const MSG_FUEL_BURN = 10;
+const MSG_IAT_HIGH = 11;
+const MSG_FOG = 12;
+const MSG_WARMUP = 13;
+const MSG_NO_ECU = 14;
+const MSG_ECT_RISE = 15;
+const MSG_MIL = 16;
+const MSG_CHARGE_FAIL = 17;
+const MSG_O2_FAULT = 18;
+const MSG_ECU_LOST = 19;
+const MSG_COUNT = 20;
+const __enum_MsgId = {MSG_ECT_CRIT: 0, MSG_ECT_HIGH: 1, MSG_VOLT_LOW: 2, MSG_VOLT_HIGH: 3, MSG_DTC: 4, MSG_KNOCK: 5, MSG_TRIM: 6, MSG_IDLE_MAP: 7, MSG_THERMO: 8, MSG_DRAG: 9, MSG_FUEL_BURN: 10, MSG_IAT_HIGH: 11, MSG_FOG: 12, MSG_WARMUP: 13, MSG_NO_ECU: 14, MSG_ECT_RISE: 15, MSG_MIL: 16, MSG_CHARGE_FAIL: 17, MSG_O2_FAULT: 18, MSG_ECU_LOST: 19, MSG_COUNT: 20};
+
+function InfoMsg() {
+
+    let active = false;
+    let acked = false;
+    let sev = ~~(SEV_NONE);   
+    let prio = ~~(0);          
+    let sinceMs = ~~(0);
+    let text = "";
+
+return { active, acked, sev, prio, sinceMs, text };
+}
+
+function InsightState() {
+
+    
+    let gear = ~~(0);      
+    let gearFit = 0.0;   
+    
+    let running = false;
+    let runSeconds = 0.0;
+    let warmth = 0.0;   
+    let shiftRpm = 0.0;   
+    
+    let fuelLph = 0.0;
+    let kmplInst = 0.0;   
+    let kmplTrip = 0.0;
+    let tripKm = 0.0;
+    let tripFuelL = 0.0;
+    let lambda = ~~(LAM_UNKNOWN);
+    let lambdaEst = 1.0;
+    
+    let accelG = 0.0;   
+    let gradePct = 0.0;   
+    let powerHp = 0.0;
+    let peakPowerHp = 0.0;
+    let engineHp = 0.0;   
+    let peakEngineHp = 0.0;
+    let peakLatG = 0.0;
+    let peakLongG = 0.0;
+    let zeroTo100s = 0.0;   
+    
+    let twisty = 0.0;   
+    let hill = 0.0;
+    let thermal = 0.0;
+    let econ = 0.0;
+    let focus = ~~(FOCUS_NONE);
+    
+    let msgs = __arrOf(MSG_COUNT, InfoMsg);
+    let topMsg = ~~(MSG_COUNT);  
+    let topSev = ~~(SEV_NONE);
+    let topPrio = ~~(0);          
+    let critActive = false;      
+    let live = false;      
+    let activeCount = ~~(0);
+
+return { gear, gearFit, running, runSeconds, warmth, shiftRpm, fuelLph, kmplInst, kmplTrip, tripKm, tripFuelL, lambda, lambdaEst, accelG, gradePct, powerHp, peakPowerHp, engineHp, peakEngineHp, peakLatG, peakLongG, zeroTo100s, twisty, hill, thermal, econ, focus, msgs, topMsg, topSev, topPrio, critActive, live, activeCount };
+}
+
+// ---- lib\RevLed\RevLed.h ----
+const LED_STARTUP = 0;
+const LED_ALERT = 1;
+const LED_NOPUSH = 2;
+const LED_CALM = 3;
+const LED_NORMAL = 4;
+const LED_OFF = 5;
+const __enum_LedMode = {LED_STARTUP: 0, LED_ALERT: 1, LED_NOPUSH: 2, LED_CALM: 3, LED_NORMAL: 4, LED_OFF: 5};
+
+// ---- lib\Inputs\Inputs.h ----
+const EV_NONE = 0;
+const EV_A_SHORT = 1;
+const EV_A_LONG = 2;
+const EV_B_SHORT = 3;
+const EV_B_LONG = 4;
+const EV_BOTH = 5;
+const __enum_InputEvent = {EV_NONE: 0, EV_A_SHORT: 1, EV_A_LONG: 2, EV_B_SHORT: 3, EV_B_LONG: 4, EV_BOTH: 5};
+
+// ---- lib\Ui\Ui.h ----
+const PRESET_DYNAMIC = 0;
+const PRESET_ENGINE = 1;
+const PRESET_RECORD = 2;
+const PRESET_RETUNE = 3;
+const PRESET_COUNT = 4;
+const __enum_Preset = {PRESET_DYNAMIC: 0, PRESET_ENGINE: 1, PRESET_RECORD: 2, PRESET_RETUNE: 3, PRESET_COUNT: 4};
+
+const W_GEAR = 0;
+const W_FUEL = 1;
+const W_GFORCE = 2;
+const W_INCLINE = 3;
+const W_TEMPS = 4;
+const W_POWER = 5;
+const W_NOTES = 6;
+const W_ENGINE = 7;
+const W_REC = 8;
+const W_RETUNE = 9;
+const W_COUNT = 10;
+const __enum_Widget = {W_GEAR: 0, W_FUEL: 1, W_GFORCE: 2, W_INCLINE: 3, W_TEMPS: 4, W_POWER: 5, W_NOTES: 6, W_ENGINE: 7, W_REC: 8, W_RETUNE: 9, W_COUNT: 10};
+
+let kMaxBricks = ~~(8);
+function Brick() {
+
+    let widget = ~~(0);
+    let x = 0, y = 0, w = 0, h = 0;          
+    let fx = 0, fy = 0, fw = 0, fh = 0;      
+    let tx = 0, ty = 0, tw = 0, th = 0;      
+    let t0 = ~~(0);                         
+    let delay = ~~(0);
+    let moving = false;
+    let retained = ~~(0);                        
+    let light = 0.0;                      
+    let content = 0.0;                      
+    let lit = 1.0;                      
+    let style = ~~(0);                         
+    let prevStyle = ~~(0);
+    let key = ~~(0);                         
+
+return { widget, x, y, w, h, fx, fy, fw, fh, tx, ty, tw, th, t0, delay, moving, retained, light, content, lit, style, prevStyle, key };
+}
+
+const STYLE_DARK = 0;
+const STYLE_HERO = 1;
+const STYLE_CORAL = 2;
+const __enum_TileStyle = {STYLE_DARK: 0, STYLE_HERO: 1, STYLE_CORAL: 2};
+
+// ---- lib\Demo\Demo.h ----
+
+// ==== firmware modules: one call = one power-on (fresh statics) ====
+function __firmware() {
+// ---- Telemetry: transpiled from Telemetry.cpp ----
+const Telemetry = (function () {
+
+let data_ = TelemetryData();   // TelemetryStore member data_ (hard-coded)
+/* skipped: static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED; */
+/* skipped: TelemetryStore Telemetry; */
+function begin() {
+    
+    data_ = TelemetryData();
+    
+}
+function snapshot() {
+    
+    let copy = __clone(data_);
+    
+    return copy;
+}
+function writeEngine(s) {
+    
+    data_.rpm         = s.rpm;
+    data_.speedKmh    = s.speedKmh;
+    data_.coolantC    = s.coolantC;
+    data_.iatC        = s.iatC;
+    data_.mapKpa      = s.mapKpa;
+    data_.timingAdv   = s.timingAdv;
+    data_.stftPct     = s.stftPct;
+    data_.ltftPct     = s.ltftPct;
+    data_.throttlePct = s.throttlePct;
+    data_.loadPct     = s.loadPct;
+    data_.batteryV    = s.batteryV;
+    data_.o2UpV       = s.o2UpV;
+    data_.o2DownV     = s.o2DownV;
+    data_.fuelSys     = s.fuelSys;
+    data_.dtcCount    = s.dtcCount;
+    data_.mil         = s.mil;
+    
+}
+function writeImu(latG, longG, yawDps) {
+    
+    data_.latG   = latG;
+    data_.longG  = longG;
+    data_.yawDps = yawDps;
+    
+}
+function writeEnv(cabinC, baroKpa, humidityPct) {
+    
+    data_.cabinC      = cabinC;
+    data_.baroKpa     = baroKpa;
+    data_.humidityPct = humidityPct;
+    
+}
+function setCanStatus(ok, stampMs) {
+    
+    data_.canOk     = ok;
+    data_.lastCanMs = stampMs;
+    
+}
+function setRecording(on, runNumber, sampleCount) {
+    
+    data_.recording   = on;
+    data_.runNumber   = runNumber;
+    data_.sampleCount = sampleCount;
+    
+}
+function isCanFresh(nowMs, timeoutMs) {
+    
+    let ok = data_.canOk && (nowMs - data_.lastCanMs) < timeoutMs;
+    
+    return ok;
+}
+return { begin, isCanFresh, setCanStatus, setRecording, snapshot, writeEngine, writeEnv, writeImu, __vars: {  } };
+})();
+// ---- insights: transpiled from Insights.cpp ----
+const insights = (function () {
+
+let s = InsightState();
+let s_lastMs = ~~(0);
+let s_bootMs = ~~(0);
+let s_startMs = ~~(0);
+let s_stopMs = ~~(0);
+let s_hadRun = false;
+let s_lastLiveMs = ~~(0);
+let s_everLive = false;
+let s_ectHist = __arr(6, 0);
+let s_ectHead = ~~(0);
+let s_ectCount = ~~(0);
+let s_ectMs = ~~(0);
+let s_candGear = ~~(0);
+let s_candSinceMs = ~~(0);
+let s_prevSpeed = 0.0;
+let s_latAbsEma = 0.0;
+let s_longEma = 0.0;
+let s_flipEma = 0.0;
+let s_latSign = ~~(0);
+let s_launchMs = ~~(0);
+let s_focusSinceMs = ~~(0);
+let s_focusLowMs = ~~(0);
+let s_condOnMs = __arr(MSG_COUNT, 0);
+let s_condOffMs = __arr(MSG_COUNT, 0);
+function clamp01(x) { return x < 0.0 ? 0.0 : (x > 1.0 ? 1.0 : x); }
+function smoothstep(a, b, x) {
+    let t = clamp01((x - a) / (b - a));
+    return t * t * (3.0 - 2.0 * t);
+}
+function ema(cur, target, dt, tau) {
+    return cur + (target - cur) * clamp01(dt / tau);
+}
+function sevOf(prio) {
+    if (prio >= 9) return SEV_CRIT;
+    if (prio >= 7) return SEV_WARN;
+    if (prio >= 5) return SEV_ADV;
+    if (prio >= 3) return SEV_TIP;
+    return SEV_INFO;
+}
+function rule(id, cond, holdMs, prio, text, now) {
+    if (cond) {
+        if (s_condOnMs[id] == 0) s_condOnMs[id] = now;
+        s_condOffMs[id] = 0;
+        if (!s.msgs[id].active && (now - s_condOnMs[id]) >= holdMs) {
+            s.msgs[id].active  = true;
+            s.msgs[id].acked   = false;
+            s.msgs[id].sinceMs = now;
+        }
+        if (s.msgs[id].active) {
+            if (prio > s.msgs[id].prio) s.msgs[id].acked = false;   
+            s.msgs[id].prio = prio;
+            s.msgs[id].sev = sevOf(prio);
+            s.msgs[id].text = __snprintf( (30), "%s", text);
+        }
+    } else {
+        s_condOnMs[id] = 0;
+        if (s_condOffMs[id] == 0) s_condOffMs[id] = now;
+        if (s.msgs[id].active && (now - s_condOffMs[id]) >= 2000) {
+            s.msgs[id].active = false;   
+            s.msgs[id].acked  = false;
+        }
+    }
+}
+function begin(nowMs) {
+    s = __clone(InsightState());
+    s_bootMs = nowMs;
+    s_lastMs = nowMs;
+    for (let i = ~~(0); i < MSG_COUNT; i++) { s_condOnMs[i] = 0; s_condOffMs[i] = 0; }
+}
+function state() { return s; }
+function resetTrip() { s.tripKm = 0.0; s.tripFuelL = 0.0; s.kmplTrip = 0.0; }
+function ackTop() {
+    if (s.topMsg < MSG_COUNT) s.msgs[s.topMsg].acked = true;
+}
+function updateGear(d, now) {
+    let cand = ~~(0);
+    let bestErr = 1.0;
+    if (d.speedKmh > 4.0 && d.rpm > 500.0) {
+        let ratio = d.rpm / d.speedKmh;
+        for (let i = ~~(0); i < vehicle.kNumGears; i++) {
+            let err = fabsf(ratio - vehicle.kGearRpmPerKmh[i]) / vehicle.kGearRpmPerKmh[i];
+            if (err < bestErr) { bestErr = err; cand = i + 1; }
+        }
+        if (bestErr > vehicle.kGearMatchTolerance) cand = 0;   
+    }
+    s.gearFit = cand ? clamp01(1.0 - bestErr / vehicle.kGearMatchTolerance) : 0.0;
+
+    if (cand != s_candGear) { s_candGear = cand; s_candSinceMs = now; }
+    let held = ~~(now - s_candSinceMs);
+    if (s_candGear != s.gear && held >= ~~vehicle.kGearDropMs) s.gear = 0;          
+    if (s_candGear != 0 && held >= ~~vehicle.kGearStableMs) s.gear = s_candGear;   
+}
+function updateFuel(d, dt) {
+    let fuelCut = d.throttlePct <= vehicle.kTpsClosedPct && d.rpm > 1400.0 &&
+                   d.speedKmh > 10.0 && d.mapKpa < 30.0;
+    let lph = 0.0;
+    if (s.running && !fuelCut) {
+        
+        let airKgS = (d.mapKpa * 1000.0) * (vehicle.kDisplacementL / 1000.0) *
+                       (d.rpm / 120.0) * vehicle.kVolEff / (287.05 * (d.iatC + 273.15));
+        let trim = 1.0 + (d.stftPct + d.ltftPct) / 100.0;
+        let rich = (s.lambda == LAM_ENRICH) ? 1.0 / 0.86 : (s.lambda == LAM_OPEN_COLD ? 1.0 / 0.92 : 1.0);
+        let fuelKgS = airKgS / vehicle.kStoichAfr * trim * rich * vehicle.kFuelCal;
+        lph = fuelKgS / vehicle.kFuelDensityKgL * 3600.0;
+    }
+    s.fuelLph = ema(s.fuelLph, lph, dt, 0.8);
+    let inst = 0.0;
+    if (fuelCut) inst = 99.9;
+    else if (s.fuelLph > 0.05 && d.speedKmh > 3.0) inst = d.speedKmh / s.fuelLph;
+    if (inst > 99.9) inst = 99.9;
+    s.kmplInst = ema(s.kmplInst, inst, dt, 1.2);
+
+    s.tripKm    += d.speedKmh * dt / 3600.0;
+    s.tripFuelL += lph * dt / 3600.0;
+    s.kmplTrip   = s.tripFuelL > 0.05 ? s.tripKm / s.tripFuelL : 0.0;
+    s.econ       = 0.0;   
+}
+function updateLambda(d) {
+    if (!s.running)                          { s.lambda = LAM_UNKNOWN;   s.lambdaEst = 1.0;  return; }
+    if (d.fuelSys & (8 | 16))                { s.lambda = LAM_FAULT;     s.lambdaEst = 1.0;  return; }
+    if (d.fuelSys & 2)                       { s.lambda = LAM_CLOSED;    s.lambdaEst = 1.0;  return; }
+    if (d.fuelSys & 1)                       { s.lambda = LAM_OPEN_COLD; s.lambdaEst = 0.92; return; }
+    if (d.fuelSys & 4) {
+        if (d.throttlePct <= vehicle.kTpsClosedPct) { s.lambda = LAM_FUELCUT; s.lambdaEst = 9.99; }
+        else                                         { s.lambda = LAM_ENRICH;  s.lambdaEst = 0.86; }
+        return;
+    }
+    s.lambda = LAM_UNKNOWN; s.lambdaEst = 1.0;
+}
+function updateDynamics(d, dt, now) {
+    let dv = (d.speedKmh - s_prevSpeed) / 3.6;          
+    s_prevSpeed = d.speedKmh;
+    let aMs2 = dt > 0.0 ? dv / dt : 0.0;
+    s.accelG = ema(s.accelG, aMs2 / 9.81, dt, 0.35);
+
+    
+    
+    s_longEma = ema(s_longEma, d.longG, dt, 0.35);
+    let sinT = s_longEma - s.accelG;
+    if (sinT > 0.5) sinT = 0.5;
+    if (sinT < -0.5) sinT = -0.5;
+    let grade = tanf(asinf(sinT)) * 100.0;
+    s.gradePct = ema(s.gradePct, grade, dt, 1.5);
+
+    
+    let v = d.speedKmh / 3.6;
+    let hp = 0.0;
+    if (s.gear > 0 && d.throttlePct > 40.0 && v > 3.0) {
+        let wheelW = vehicle.kMassKg * d.longG * 9.81 * v
+                     + 0.5 * vehicle.kAirDensity * vehicle.kCdA * v * v * v
+                     + vehicle.kRollingResist * vehicle.kMassKg * 9.81 * v;
+        hp = wheelW / (1.0 - vehicle.kDrivetrainLoss) / 745.7;
+        if (hp < 0.0) hp = 0.0;
+    }
+    s.powerHp = ema(s.powerHp, hp, dt, hp > s.powerHp ? 0.25 : 0.8);
+    if (s.powerHp > s.peakPowerHp) s.peakPowerHp = s.powerHp;
+
+    
+    let tq = vehicle.kTorqueNm[0];
+    for (let i = ~~(1); i < vehicle.kTorquePts; i++) {
+        if (d.rpm <= vehicle.kTorqueRpm[i]) {
+            let f = (d.rpm - vehicle.kTorqueRpm[i - 1]) / (vehicle.kTorqueRpm[i] - vehicle.kTorqueRpm[i - 1]);
+            if (f < 0.0) f = 0.0;
+            tq = vehicle.kTorqueNm[i - 1] + (vehicle.kTorqueNm[i] - vehicle.kTorqueNm[i - 1]) * f;
+            break;
+        }
+        tq = vehicle.kTorqueNm[i];
+    }
+    let ehp = (s.running && s.live) ? (d.loadPct / 100.0) * tq * d.rpm / 7121.0 : 0.0;
+    if (s.lambda == LAM_FUELCUT) ehp = 0.0;
+    s.engineHp = ema(s.engineHp, ehp, dt, 0.15);
+    if (s.engineHp > s.peakEngineHp) s.peakEngineHp = s.engineHp;
+
+    if (fabsf(d.latG) > fabsf(s.peakLatG))   s.peakLatG  = d.latG;
+    if (fabsf(d.longG) > fabsf(s.peakLongG)) s.peakLongG = d.longG;
+
+    
+    if (d.speedKmh < 1.0) s_launchMs = 0;
+    else if (s_launchMs == 0 && d.speedKmh < 5.0) s_launchMs = now;
+    if (s_launchMs != 0 && d.speedKmh >= 100.0) {
+        s.zeroTo100s = (now - s_launchMs) / 1000.0;
+        s_launchMs = 0;
+    }
+
+    
+    s_latAbsEma = ema(s_latAbsEma, fabsf(d.latG), dt, 3.0);
+    let sign = ~~(d.latG > 0.15 ? 1 : (d.latG < -0.15 ? -1 : 0));
+    let flip = 0.0;
+    if (sign != 0 && s_latSign != 0 && sign != s_latSign) flip = 1.0;
+    if (sign != 0) s_latSign = sign;
+    s_flipEma = ema(s_flipEma, dt > 0.0 ? flip / dt : 0.0, dt, 8.0);
+}
+function updateFocus(d, now) {
+    let moving = d.speedKmh > 15.0;
+    s.twisty  = moving ? smoothstep(0.10, 0.28, s_latAbsEma) * smoothstep(0.03, 0.15, s_flipEma) : 0.0;
+    s.hill    = smoothstep(4.0, 8.0, fabsf(s.gradePct));
+    s.thermal = fmaxf(smoothstep(vehicle.kCoolantWarnC - 8.0, vehicle.kCoolantWarnC, d.coolantC),
+                      smoothstep(vehicle.kIatWarnC - 10.0, vehicle.kIatWarnC, d.iatC));
+    if (s.msgs[MSG_THERMO].active) s.thermal = fmaxf(s.thermal, 0.7);
+    s.econ    = (s.msgs[MSG_FUEL_BURN].active || s.msgs[MSG_DRAG].active) ? 0.7 : 0.0;
+
+    
+    let best = 0.0; let want = ~~(FOCUS_NONE);
+    if (s.econ    > best) { best = s.econ;    want = FOCUS_FUEL; }
+    if (s.hill    > best) { best = s.hill;    want = FOCUS_INCLINE; }
+    if (s.twisty  > best) { best = s.twisty;  want = FOCUS_GFORCE; }
+    if (s.thermal >= best && s.thermal > 0.0) { best = s.thermal; want = FOCUS_TEMPS; }
+
+    if (s.focus == FOCUS_NONE) {
+        if (best > 0.6) { s.focus = want; s_focusSinceMs = now; s_focusLowMs = 0; }
+        return;
+    }
+    
+    let curScore = s.focus == FOCUS_GFORCE ? s.twisty : s.focus == FOCUS_INCLINE ? s.hill
+                   : s.focus == FOCUS_TEMPS ? s.thermal : s.econ;
+    if (now - s_focusSinceMs < 4000) return;
+    if (want != s.focus && best > curScore + 0.25 && best > 0.6) {   
+        s.focus = want; s_focusSinceMs = now; s_focusLowMs = 0; return;
+    }
+    if (curScore < 0.35) {
+        if (s_focusLowMs == 0) s_focusLowMs = now;
+        if (now - s_focusLowMs >= 3000) { s.focus = FOCUS_NONE; s_focusLowMs = 0; }
+    } else {
+        s_focusLowMs = 0;
+    }
+}
+function updateMessages(d, now) {
+    let t = "";
+    let live = s.live;
+    let warm = d.coolantC >= 80.0;
+    let idle = s.running && d.speedKmh < 1.0 && d.rpm < 1000.0;
+    let flat = fabsf(s.gradePct) < 1.5;
+    let steady = fabsf(s.accelG) < 0.03;
+
+    
+    
+    t = __snprintf( (30), "COOLANT %dC  PULL OVER", ~~d.coolantC);
+    rule(MSG_ECT_CRIT, live && d.coolantC >= vehicle.kCoolantCritC, 1000, 9, t, now);
+
+    let ectRate = 0.0;                                  
+    if (s_ectCount >= 6) ectRate = (s_ectHist[(s_ectHead + 5) % 6] - s_ectHist[s_ectHead]) / 10.0;
+    t = __snprintf( (30), "COOLANT RISING FAST %dC", ~~d.coolantC);
+    rule(MSG_ECT_RISE, live && s.running && d.coolantC >= vehicle.kEctRiseMinC && d.coolantC < vehicle.kCoolantCritC &&
+                       ectRate >= vehicle.kEctRiseCPerS, 2000, 8, t, now);
+
+    t = __snprintf( (30), "CHECK ENGINE  %d DTC", ~~d.dtcCount);
+    rule(MSG_MIL, live && d.mil, 500, 8, t, now);
+
+    t = __snprintf( (30), "NOT CHARGING %.1fV", d.batteryV);
+    rule(MSG_CHARGE_FAIL, live && s.running && s.runSeconds > 10.0 && d.batteryV > 1.0 &&
+                          d.batteryV < vehicle.kVoltFailRunning, 5000, 8, t, now);
+
+    t = __snprintf( (30), "COOLANT HIGH %dC", ~~d.coolantC);
+    rule(MSG_ECT_HIGH, live && d.coolantC >= vehicle.kCoolantWarnC && d.coolantC < vehicle.kCoolantCritC, 3000, 7, t, now);
+
+    t = __snprintf( (30), "TIMING RETARD %d@%dk", ~~d.timingAdv, ~~(d.rpm / 1000.0));
+    rule(MSG_KNOCK, live && warm && d.rpm > 1500.0 && d.rpm < 3000.0 && d.loadPct > 60.0 &&
+                    d.timingAdv < vehicle.kKnockTimingDeg, 1000, 7, t, now);
+
+    t = __snprintf( (30), "OVERVOLTAGE %.1fV", d.batteryV);
+    rule(MSG_VOLT_HIGH, live && d.batteryV > vehicle.kVoltHigh, 3000, 7, t, now);
+
+    rule(MSG_ECU_LOST, !live && s_everLive, 1500, 7, "ECU DATA LOST", now);
+
+    t = __snprintf( (30), "CHARGING LOW %.1fV", d.batteryV);
+    rule(MSG_VOLT_LOW, live && s.running && s.runSeconds > 10.0 && d.batteryV >= vehicle.kVoltFailRunning &&
+                       d.batteryV < vehicle.kVoltLowRunning, 5000, 6, t, now);
+
+    t = __snprintf( (30), "%d DTC STORED", ~~d.dtcCount);
+    rule(MSG_DTC, live && d.dtcCount > 0 && !d.mil, 500, 6, t, now);
+
+    rule(MSG_O2_FAULT, live && s.running && (d.fuelSys & (8 | 16)), 5000, 6, "O2 LOOP FAULT", now);
+
+    let trim = d.stftPct + d.ltftPct;
+    t = __snprintf( (30), "FUEL TRIM %+d%%", ~~trim);
+    rule(MSG_TRIM, live && warm && s.lambda == LAM_CLOSED && fabsf(trim) > vehicle.kFuelTrimWarnPct, 20000,
+         fabsf(trim) > 20.0 ? 6 : 5, t, now);
+
+    t = __snprintf( (30), "IDLE MAP HIGH %dkPa", ~~d.mapKpa);
+    rule(MSG_IDLE_MAP, live && warm && idle && d.mapKpa > vehicle.kIdleMapHighKpa, 10000, 5, t, now);
+
+    t = __snprintf( (30), "THERMOSTAT? %dC AT CRUISE", ~~d.coolantC);
+    rule(MSG_THERMO, live && s.runSeconds > 600.0 && d.speedKmh > 70.0 && d.coolantC < vehicle.kThermostatLowC, 60000, 5, t, now);
+
+    t = __snprintf( (30), "INTAKE HOT %dC", ~~d.iatC);
+    rule(MSG_IAT_HIGH, live && d.iatC > vehicle.kIatWarnC, 5000, 5, t, now);
+
+    t = __snprintf( (30), "HIGH CRUISE LOAD  DRAG?");
+    rule(MSG_DRAG, live && warm && fabsf(d.speedKmh - 80.0) < 5.0 && flat && steady && d.loadPct > vehicle.kCruiseLoadHigh, 20000, 4, t, now);
+
+    let burnIdle = live && warm && idle && s.fuelLph > vehicle.kIdleBurnHighLph;
+    let burnCruise = live && warm && d.speedKmh > 55.0 && d.speedKmh < 85.0 && flat && steady && s.kmplInst > 0.1 && s.kmplInst < 11.0;
+    if (burnIdle) t = __snprintf( (30), "HIGH IDLE BURN %.1fL/H", s.fuelLph);
+    else          t = __snprintf( (30), "HIGH FUEL BURN %.1fKM/L", s.kmplInst);
+    rule(MSG_FUEL_BURN, burnIdle || burnCruise, 30000, 4, t, now);
+
+    rule(MSG_FOG, d.humidityPct > 85.0, 10000, 4, "FOG RISK  DEMIST", now);
+
+    t = __snprintf( (30), "WARMING UP %dC  TAKE IT EASY", ~~d.coolantC);
+    rule(MSG_WARMUP, live && s.running && s.warmth < 1.0, 0, 3, t, now);
+
+    rule(MSG_NO_ECU, !live && !s_everLive && (now - s_bootMs) > 3000, 0, 2, "WAITING FOR ECU", now);
+
+    
+    s.topMsg = MSG_COUNT; s.topSev = SEV_NONE; s.topPrio = 0; s.activeCount = 0; s.critActive = false;
+    for (let i = ~~(0); i < MSG_COUNT; i++) if (s.msgs[i].active && s.msgs[i].prio >= 9) s.critActive = true;
+    let topSince = ~~(0);
+    for (let i = ~~(0); i < MSG_COUNT; i++) {
+        if (!s.msgs[i].active || s.msgs[i].acked) continue;
+        s.activeCount++;
+        if (s.topMsg == MSG_COUNT || s.msgs[i].prio > s.topPrio || (s.msgs[i].prio == s.topPrio && s.msgs[i].sinceMs > topSince)) {
+            s.topPrio = s.msgs[i].prio; s.topSev = s.msgs[i].sev; s.topMsg = i; topSince = s.msgs[i].sinceMs;
+        }
+    }
+}
+function update(d, now) {
+    let dt = (now - s_lastMs) / 1000.0;
+    if (dt > 0.5) dt = 0.5;
+    s_lastMs = now;
+
+    
+    
+    
+    s.live = d.canOk;
+    if (s.live) { s_lastLiveMs = now; s_everLive = true; }
+    let run = s.live ? d.rpm > 400.0 : (s.running && (now - s_lastLiveMs) < 3000);
+    if (run && !s.running && (!s_hadRun || (now - s_stopMs) > 5000)) s_startMs = now;
+    if (run) s_hadRun = true;
+    if (!run && s.running) s_stopMs = now;
+    s.running    = run;
+    s.runSeconds = run ? (now - s_startMs) / 1000.0 : 0.0;
+    if (s.live && now - s_ectMs >= 2000) {                 
+        s_ectMs = now;
+        s_ectHist[s_ectHead] = d.coolantC;
+        s_ectHead = (s_ectHead + 1) % 6;
+        if (s_ectCount < 6) s_ectCount++;
+    }
+    s.warmth     = clamp01((d.coolantC - vehicle.kWarmStartC) / (vehicle.kWarmFullC - vehicle.kWarmStartC));
+    s.shiftRpm   = vehicle.kColdShiftRpm + (vehicle.kShiftFlashRpm - vehicle.kColdShiftRpm) * s.warmth;
+
+    if (s.live) {
+        updateLambda(d);
+        updateGear(d, now);
+        updateFuel(d, dt);                                 
+    } else {
+        s.lambda = LAM_UNKNOWN;
+        s.gear = 0; s.gearFit = 0.0; s_candGear = 0;      
+    }
+    updateDynamics(d, dt, now);
+    updateMessages(d, now);
+    updateFocus(d, now);
+}
+return { ackTop, begin, clamp01, ema, resetTrip, rule, sevOf, smoothstep, state, update, updateDynamics, updateFocus, updateFuel, updateGear, updateLambda, updateMessages, __vars: { get s() { return s; }, set s(x) { s = x; }, get s_bootMs() { return s_bootMs; }, set s_bootMs(x) { s_bootMs = x; }, get s_candGear() { return s_candGear; }, set s_candGear(x) { s_candGear = x; }, get s_candSinceMs() { return s_candSinceMs; }, set s_candSinceMs(x) { s_candSinceMs = x; }, get s_condOffMs() { return s_condOffMs; }, set s_condOffMs(x) { s_condOffMs = x; }, get s_condOnMs() { return s_condOnMs; }, set s_condOnMs(x) { s_condOnMs = x; }, get s_ectCount() { return s_ectCount; }, set s_ectCount(x) { s_ectCount = x; }, get s_ectHead() { return s_ectHead; }, set s_ectHead(x) { s_ectHead = x; }, get s_ectHist() { return s_ectHist; }, set s_ectHist(x) { s_ectHist = x; }, get s_ectMs() { return s_ectMs; }, set s_ectMs(x) { s_ectMs = x; }, get s_everLive() { return s_everLive; }, set s_everLive(x) { s_everLive = x; }, get s_flipEma() { return s_flipEma; }, set s_flipEma(x) { s_flipEma = x; }, get s_focusLowMs() { return s_focusLowMs; }, set s_focusLowMs(x) { s_focusLowMs = x; }, get s_focusSinceMs() { return s_focusSinceMs; }, set s_focusSinceMs(x) { s_focusSinceMs = x; }, get s_hadRun() { return s_hadRun; }, set s_hadRun(x) { s_hadRun = x; }, get s_lastLiveMs() { return s_lastLiveMs; }, set s_lastLiveMs(x) { s_lastLiveMs = x; }, get s_lastMs() { return s_lastMs; }, set s_lastMs(x) { s_lastMs = x; }, get s_latAbsEma() { return s_latAbsEma; }, set s_latAbsEma(x) { s_latAbsEma = x; }, get s_latSign() { return s_latSign; }, set s_latSign(x) { s_latSign = x; }, get s_launchMs() { return s_launchMs; }, set s_launchMs(x) { s_launchMs = x; }, get s_longEma() { return s_longEma; }, set s_longEma(x) { s_longEma = x; }, get s_prevSpeed() { return s_prevSpeed; }, set s_prevSpeed(x) { s_prevSpeed = x; }, get s_startMs() { return s_startMs; }, set s_startMs(x) { s_startMs = x; }, get s_stopMs() { return s_stopMs; }, set s_stopMs(x) { s_stopMs = x; } } };
+})();
+// ---- revled: transpiled from RevLed.cpp ----
+const revled = (function () {
+
+let kWarm = [255, 220, 143];
+let kGreen = [0, 255, 40];
+let kYellow = [255, 150, 0];
+let kRed = [255, 0, 0];
+let kBlue = [80, 190, 220];
+let kDelayMs = ~~(150), kInMs = ~~(700), kHoldMs = ~~(200), kOutMs = ~~(800), kLedStaggerMs = ~~(50);
+let strip = new Adafruit_NeoPixel(WS2812_COUNT, PIN_WS2812_DIN, NEO_GRB + NEO_KHZ800);
+let s_bootMs = ~~(0), s_lastMs = ~~(0), s_lastSpiritedMs = ~~(0);
+let s_calm = false;
+let s_mode = ~~(LED_STARTUP);
+let s_cur = __arrN([WS2812_COUNT, 3], 0);
+let s_tgt = __arrN([WS2812_COUNT, 3], 0);
+function clamp01(x) { return x < 0.0 ? 0.0 : (x > 1.0 ? 1.0 : x); }
+function easeInOut(t) { t = clamp01(t); return t < 0.5 ? 4.0 * t * t * t : 1.0 - powf(-2.0 * t + 2.0, 3.0) / 2.0; }
+function lstarToY(p) {
+    let L = p * 100.0;
+    return L > 8.0 ? powf((L + 16.0) / 116.0, 3.0) : L / 903.3;
+}
+function put(i, col, p) {
+    let y = lstarToY(clamp01(p) * LED_MAX_PERCEIVED);
+    s_tgt[i][0] = y * col[0];
+    s_tgt[i][1] = y * col[1];
+    s_tgt[i][2] = y * col[2];
+}
+function clearTgt() {
+    for (let i = ~~(0); i < WS2812_COUNT; i++) { s_tgt[i][0] = 0; s_tgt[i][1] = 0; s_tgt[i][2] = 0; }
+}
+function begin(nowMs) {
+    strip.begin();
+    strip.setBrightness(255);   
+    strip.clear();
+    strip.show();
+    s_bootMs = nowMs; s_lastMs = nowMs; s_lastSpiritedMs = nowMs;
+    s_calm = false; s_mode = LED_STARTUP;
+    for (let i = ~~(0); i < WS2812_COUNT; i++) for (let c = ~~(0); c < 3; c++) { s_cur[i][c] = 0; s_tgt[i][c] = 0; }
+}
+function mode() { return s_mode; }
+function calm() { return s_calm; }
+function startup(now) {
+    let t = ~~(~~(now - s_bootMs) - kDelayMs);
+    let total = ~~(kInMs + (WS2812_COUNT - 1) * kLedStaggerMs + kHoldMs + kOutMs);
+    if (t >= total) return false;
+    for (let i = ~~(0); i < WS2812_COUNT; i++) {
+        let p = 0;
+        let ti = ~~(t - i * kLedStaggerMs);                            
+        let outStart = ~~(kInMs + (WS2812_COUNT - 1) * kLedStaggerMs + kHoldMs);
+        if (t < 0 || ti < 0)       p = 0.0;
+        else if (t < outStart)     p = easeInOut(+ti / kInMs);
+        else                       p = 1.0 - easeInOut(+(t - outStart) / kOutMs);
+        put(i, kWarm, p);
+    }
+    return true;
+}
+function normalBar(d, ins, now) {
+    let col = kGreen;
+    let flash = false;
+    if (d.rpm >= ins.shiftRpm)                    { col = kRed; flash = true; }
+    else if (d.rpm >= vehicle.kPowerBandRpm)     col = kYellow;
+
+    
+    let periodMs = 1000.0 / vehicle.kShiftFlashHz;
+    let flashOn = fmodf(+now, periodMs) < periodMs * 0.5;
+
+    let lit = d.rpm / +vehicle.kRpmPerLed;   
+    for (let i = ~~(0); i < WS2812_COUNT; i++) {
+        let p = clamp01(lit - i);
+        if (flash && !flashOn) p = 0.0;
+        put(i, col, p);
+    }
+
+    
+    let blue = 1.0 - clamp01((d.coolantC - vehicle.kColdBlueFullC) /
+                                (vehicle.kColdBlueOffC - vehicle.kColdBlueFullC));
+    let last = ~~(WS2812_COUNT - 1);
+    if (ins.running && blue > 0.0 && lit - last <= 0.0) put(last, kBlue, 0.6 * blue);
+}
+function compute(d, ins, now, out) {
+    let dt = (now - s_lastMs) / 1000.0;
+    s_lastMs = now;
+    clearTgt();
+    let snap = false;   
+
+    
+    if (d.rpm > vehicle.kCalmSpiritedRpm && !s_calm) s_lastSpiritedMs = now;
+    if (!s_calm && (now - s_lastSpiritedMs) / 1000.0 > vehicle.kCalmAfterS) s_calm = true;
+    if (s_calm && (d.rpm >= vehicle.kCalmWakeRpm || d.throttlePct >= vehicle.kCalmWakeThrottle)) {
+        s_calm = false; s_lastSpiritedMs = now;
+    }
+
+    if (startup(now)) {
+        s_mode = LED_STARTUP;
+    } else if (ins.critActive) {   
+        s_mode = LED_ALERT;
+        let p = 0.25 + 0.75 * (0.5 + 0.5 * sinf(now * 0.001 * 2.0 * PI * 1.5));
+        for (let i = ~~(0); i < WS2812_COUNT; i++) put(i, kRed, p);
+    } else if (!ins.running) {
+        s_mode = LED_OFF;
+    } else if (ins.runSeconds < vehicle.kNoPushSeconds) {
+        s_mode = LED_NOPUSH;
+        for (let i = ~~(0); i < WS2812_COUNT; i++) put(i, kBlue, 0.5);
+    } else if (s_calm) {
+        s_mode = LED_CALM;   
+        let blue = 1.0 - clamp01((d.coolantC - vehicle.kColdBlueFullC) /
+                                    (vehicle.kColdBlueOffC - vehicle.kColdBlueFullC));
+        if (blue > 0.0) put(WS2812_COUNT - 1, kBlue, 0.6 * blue);
+    } else {
+        s_mode = LED_NORMAL;
+        normalBar(d, ins, now);
+        snap = d.rpm >= ins.shiftRpm;
+    }
+
+    
+    let tau = (s_mode == LED_CALM || s_mode == LED_OFF) ? 0.4 : 0.06;
+    let k = clamp01(dt / tau);
+    for (let i = ~~(0); i < WS2812_COUNT; i++) {
+        for (let c = ~~(0); c < 3; c++) {
+            if (snap || s_mode == LED_STARTUP) s_cur[i][c] = s_tgt[i][c];
+            else s_cur[i][c] += (s_tgt[i][c] - s_cur[i][c]) * k;
+            let v = s_cur[i][c] + 0.5;
+            out[i][c] = v > 255.0 ? 255 : ~~v;
+        }
+    }
+}
+function show(frame) {
+    for (let i = ~~(0); i < WS2812_COUNT; i++) strip.setPixelColor(i, frame[i][0], frame[i][1], frame[i][2]);
+    strip.show();
+}
+return { begin, calm, clamp01, clearTgt, compute, easeInOut, lstarToY, mode, normalBar, put, show, startup, __vars: { get kBlue() { return kBlue; }, set kBlue(x) { kBlue = x; }, get kDelayMs() { return kDelayMs; }, set kDelayMs(x) { kDelayMs = x; }, get kGreen() { return kGreen; }, set kGreen(x) { kGreen = x; }, get kHoldMs() { return kHoldMs; }, set kHoldMs(x) { kHoldMs = x; }, get kInMs() { return kInMs; }, set kInMs(x) { kInMs = x; }, get kLedStaggerMs() { return kLedStaggerMs; }, set kLedStaggerMs(x) { kLedStaggerMs = x; }, get kOutMs() { return kOutMs; }, set kOutMs(x) { kOutMs = x; }, get kRed() { return kRed; }, set kRed(x) { kRed = x; }, get kWarm() { return kWarm; }, set kWarm(x) { kWarm = x; }, get kYellow() { return kYellow; }, set kYellow(x) { kYellow = x; }, get s_bootMs() { return s_bootMs; }, set s_bootMs(x) { s_bootMs = x; }, get s_calm() { return s_calm; }, set s_calm(x) { s_calm = x; }, get s_cur() { return s_cur; }, set s_cur(x) { s_cur = x; }, get s_lastMs() { return s_lastMs; }, set s_lastMs(x) { s_lastMs = x; }, get s_lastSpiritedMs() { return s_lastSpiritedMs; }, set s_lastSpiritedMs(x) { s_lastSpiritedMs = x; }, get s_mode() { return s_mode; }, set s_mode(x) { s_mode = x; }, get s_tgt() { return s_tgt; }, set s_tgt(x) { s_tgt = x; }, get strip() { return strip; }, set strip(x) { strip = x; } } };
+})();
+// ---- inputs: transpiled from Inputs.cpp ----
+const inputs = (function () {
+
+let s_aDown = false, s_bDown = false;
+let s_aRaw = false, s_bRaw = false;
+let s_aRawMs = ~~(0), s_bRawMs = ~~(0);
+let s_aDownMs = ~~(0), s_bDownMs = ~~(0);
+let s_aLongFired = false, s_bLongFired = false;
+let s_bothFired = false, s_bothArmed = false;
+function begin() {
+    pinMode(PIN_BTN_LEFT, INPUT_PULLUP);
+    pinMode(PIN_BTN_RIGHT, INPUT_PULLUP);
+}
+function poll(now) {
+    return pollRaw(digitalRead(PIN_BTN_LEFT) == LOW, digitalRead(PIN_BTN_RIGHT) == LOW, now);
+}
+function pollRaw(aRaw, bRaw, now) {
+    let ev = EV_NONE;
+
+    
+    if (aRaw != s_aRaw) { s_aRaw = aRaw; s_aRawMs = now; }
+    if (bRaw != s_bRaw) { s_bRaw = bRaw; s_bRawMs = now; }
+    let aPrev = s_aDown, bPrev = s_bDown;
+    if (now - s_aRawMs >= BTN_DEBOUNCE_MS) s_aDown = s_aRaw;
+    if (now - s_bRawMs >= BTN_DEBOUNCE_MS) s_bDown = s_bRaw;
+
+    if (s_aDown && !aPrev) { s_aDownMs = now; s_aLongFired = false; }
+    if (s_bDown && !bPrev) { s_bDownMs = now; s_bLongFired = false; }
+
+    
+    if (s_aDown && s_bDown) {
+        s_bothArmed = true;
+        let since = ~~(now - (s_aDownMs > s_bDownMs ? s_aDownMs : s_bDownMs));
+        if (!s_bothFired && since >= BTN_BOTH_MS) { s_bothFired = true; ev = EV_BOTH; }
+    }
+
+    if (!s_bothArmed) {
+        if (s_aDown && !s_aLongFired && now - s_aDownMs >= BTN_LONG_MS) { s_aLongFired = true; ev = EV_A_LONG; }
+        if (s_bDown && !s_bLongFired && now - s_bDownMs >= BTN_LONG_MS) { s_bLongFired = true; ev = EV_B_LONG; }
+        if (!s_aDown && aPrev && !s_aLongFired) ev = EV_A_SHORT;
+        if (!s_bDown && bPrev && !s_bLongFired) ev = EV_B_SHORT;
+    }
+
+    if (!s_aDown && !s_bDown) { s_bothArmed = false; s_bothFired = false; }
+    return ev;
+}
+return { begin, poll, pollRaw, __vars: { get s_aDown() { return s_aDown; }, set s_aDown(x) { s_aDown = x; }, get s_aDownMs() { return s_aDownMs; }, set s_aDownMs(x) { s_aDownMs = x; }, get s_aLongFired() { return s_aLongFired; }, set s_aLongFired(x) { s_aLongFired = x; }, get s_aRaw() { return s_aRaw; }, set s_aRaw(x) { s_aRaw = x; }, get s_aRawMs() { return s_aRawMs; }, set s_aRawMs(x) { s_aRawMs = x; }, get s_bDown() { return s_bDown; }, set s_bDown(x) { s_bDown = x; }, get s_bDownMs() { return s_bDownMs; }, set s_bDownMs(x) { s_bDownMs = x; }, get s_bLongFired() { return s_bLongFired; }, set s_bLongFired(x) { s_bLongFired = x; }, get s_bRaw() { return s_bRaw; }, set s_bRaw(x) { s_bRaw = x; }, get s_bRawMs() { return s_bRawMs; }, set s_bRawMs(x) { s_bRawMs = x; }, get s_bothArmed() { return s_bothArmed; }, set s_bothArmed(x) { s_bothArmed = x; }, get s_bothFired() { return s_bothFired; }, set s_bothFired(x) { s_bothFired = x; } } };
+})();
+// ---- ui: transpiled from Ui.cpp ----
+const ui = (function () {
+const text = __stub("text");
+const DOT = "·";
+const DEG = "°";
+/* skipped: static TFT_eSPI tft; */
+let spr = new TFT_eSprite(tft);
+let D = TelemetryData();
+let I = InsightState();
+let s_now = ~~(0), s_lastNow = ~~(0);
+let s_dt = 0.0;
+let s_bandY = ~~(0);
+let s_alpha = 1.0;
+let s_cFill = ~~(0), s_cFill2 = ~~(0), s_cInk = ~~(0), s_cLab = ~~(0), s_cDim = ~~(0), s_cBorder = ~~(0), s_cSeg = ~~(0);
+let s_tileY = ~~(0), s_tileH = ~~(1);
+let s_bx = ~~(0), s_by = ~~(0), s_bw = ~~(0), s_bh = ~~(0);
+let s_bricks = __arrOf(kMaxBricks, Brick);
+let s_next = __arrOf(kMaxBricks, Brick);
+let s_old = __arrOf(kMaxBricks, Brick);
+let s_oldCount = ~~(0);
+let s_exitMs = ~~(0);
+let s_transMs = ~~(0);
+let s_dirty = __arr(kMaxBricks, false);
+let s_brickCount = ~~(0);
+let s_want = __arr(kMaxBricks, 0);
+let s_wantN = ~~(0);
+let s_preset = ~~(PRESET_DYNAMIC);
+let s_smart = true;
+let s_heroW = ~~(W_COUNT);
+let s_notesOn = false;
+let s_on = true;
+let s_forceFull = true;
+let s_splash = false;
+let s_splashMs = ~~(0);
+let s_font = null;
+const V_LAT = 0;
+const V_LONG = 1;
+const V_GRADE = 2;
+const V_ECT = 3;
+const V_IAT = 4;
+const V_CAB = 5;
+const V_VOLT = 6;
+const V_KMPL = 7;
+const V_TRIP = 8;
+const V_LPH = 9;
+const V_STFT = 10;
+const V_LTFT = 11;
+const V_HP = 12;
+const V_COUNT = 13;
+
+let s_v = __arr(V_COUNT, 0);
+let kSpark = ~~(10);
+let s_spark = __arrN([W_COUNT, kSpark], 0);
+let s_sparkHead = ~~(0);
+let s_sparkMs = ~~(0), s_sparkSeq = ~~(0);
+let s_gearShown = ~~(0), s_gearPrev = ~~(0);
+let s_gearSwapMs = ~~(0);
+let kGSeg = ~~(32);
+let s_gPeak = __arr(kGSeg, 0);
+let s_gMs = ~~(0), s_gSeq = ~~(0);
+let s_notes = __arr(MSG_COUNT, 0);
+let s_noteN = ~~(0);
+let s_noteSev = ~~(0);
+let s_notePrio = ~~(0);
+let s_noteMajor = ~~(0);
+let s_noteHash = ~~(0), s_notesT0 = ~~(0);
+let s_layoutMs = ~~(0);
+let s_pendKey = ~~(-1);
+let s_pendMs = ~~(0);
+let s_wokeMsg = ~~(MSG_COUNT);
+let s_wokeSince = ~~(0);
+let s_infoShown = ~~(MSG_COUNT);
+let s_infoMs = ~~(0);
+let s_toast = "";
+let s_toastMs = ~~(0);
+let s_infoKey = ~~(0);
+let s_wasRec = false;
+let s_recStartMs = ~~(0);
+function clamp01(x) { return x < 0.0 ? 0.0 : (x > 1.0 ? 1.0 : x); }
+function easeOutCubic(t) { t = clamp01(t); let u = 1.0 - t; return 1.0 - u * u * u; }
+function easeOutBack(t) {
+    t = clamp01(t);
+    let c1 = 1.15, c3 = c1 + 1.0;
+    let u = t - 1.0;
+    return 1.0 + c3 * u * u * u + c1 * u * u;
+}
+function easeInOutSine(t) { return 0.5 - 0.5 * cosf(clamp01(t) * 3.14159265); }
+function lerpf(a, b, t) { return a + (b - a) * t; }
+function smoothTo(cur, target, tau) {     
+    if (!isfinite(target)) return isfinite(cur) ? cur : 0.0;
+    if (!isfinite(cur)) return target;
+    return cur + (target - cur) * clamp01(s_dt / tau);
+}
+function mix(h, v) { return h * 31 + ~~v; }
+function q(v, step) { return ~~lroundf(v / step); }
+function blend(a, b, t) {          
+    return spr.alphaBlend(~~(clamp01(t) * 255.0), b, a);
+}
+function col(c) { return blend(s_cFill, c, s_alpha); }
+const R_FILL = 0;
+const R_FILL2 = 1;
+const R_INK = 2;
+const R_LAB = 3;
+const R_DIM = 4;
+const R_BORDER = 5;
+const R_SEG = 6;
+
+function role(style, r) {
+    if (style == STYLE_HERO) {        
+        let h = [theme.kSurfaceHi, theme.kSurface, theme.kRed, theme.kLabel, theme.kRedDim, theme.kWireHi, theme.kRed];
+        return h[r];
+    }
+    if (style == STYLE_CORAL) {
+        let c = [theme.kCoral, theme.kCoralDeep, theme.kInk, theme.kCoralLabel, theme.kCoralDeep, theme.kCoralDeep, theme.kInk];
+        return c[r];
+    }
+    let d = [theme.kSurface, theme.kSurface, theme.kAmber, theme.kLabel, theme.kAmberDim, theme.kWire, theme.kOrange];
+    return d[r];
+}
+function sevColor(sev) {
+    switch (sev) {
+        case SEV_TIP:  return theme.kSevTip;
+        case SEV_ADV:  return theme.kSevAdv;
+        case SEV_WARN: return theme.kSevWarn;
+        case SEV_CRIT: return theme.kSevCrit;
+        default:       return theme.kSevInfo;
+    }
+}
+function Y(y) { return ~~y - s_bandY; }
+function pixelUnder(x, y) { return spr.readPixel(x, y); }
+function useFont(f) {
+    if (f == s_font) return;
+    if (s_font) spr.unloadFont();
+    spr.loadFont(f);
+    s_font = f;
+}
+function fillAt(y) {
+    let t = clamp01((y - s_tileY) / +s_tileH);
+    return blend(s_cFill, s_cFill2, t);
+}
+function txt(s, x, y, datum, f, c) {
+    useFont(f);
+    spr.setTextDatum(datum);
+    let bg = ~~(fillAt(y));
+    spr.setTextColor(blend(bg, c, s_alpha), bg, false);
+    spr.drawString(s, x, Y(y));
+}
+function txtW(s, f) { useFont(f); return spr.textWidth(s); }
+function advance(one, f) {   
+    let two = "";
+    two = __snprintf( (8), "%sI", one);
+    return txtW(two, f) - txtW("I", f);
+}
+function cornerInset(d) {
+    let r = ~~(theme.kRadius);
+    if (d >= r) return 0;
+    let k = r - d - 0.5;
+    return ~~(r - sqrtf(+(r * r) - k * k) + 0.5);
+}
+function vrun(x, y0, y1, c) {
+    let a = ~~(y0 > s_bandY ? y0 : s_bandY);
+    let b = ~~(y1 < s_bandY + theme.kBandH ? y1 : s_bandY + theme.kBandH);
+    if (b > a) spr.drawFastVLine(x, a - s_bandY, b - a, c);
+}
+function tileBody(x, y, w, h, top, bot) {
+    let y0 = ~~(y > s_bandY ? y : s_bandY);
+    let y1 = ~~((y + h) < (s_bandY + theme.kBandH) ? (y + h) : (s_bandY + theme.kBandH));
+    for (let yy = ~~(y0); yy < y1; yy++) {
+        let d = ~~(yy - y); if (y + h - 1 - yy < d) d = y + h - 1 - yy;
+        let inset = ~~(cornerInset(d));
+        let t = clamp01((yy - y) / +h);
+        spr.drawFastHLine(x + inset, yy - s_bandY, w - 2 * inset, blend(top, bot, t));
+    }
+}
+function clipBox(x, y, w, h) {
+    let top = ~~(Y(y) < 0 ? 0 : Y(y)), bot = ~~(Y(y + h) > theme.kBandH ? theme.kBandH : Y(y + h));
+    if (bot <= top) return false;
+    spr.setViewport(x, top, w, bot - top, false);
+    return true;
+}
+function restoreClip() { spr.setViewport(s_bx + 1, Y(s_by) + 1, s_bw - 2, s_bh - 2, false); }
+function segBar(x, y, n, sw, sh, gap, f, on) {
+    let lit = ~~(~~lroundf(clamp01(f) * n));
+    for (let i = ~~(0); i < n; i++)
+        spr.fillRect(x + i * (sw + gap), Y(y), sw, sh, col(i < lit ? on : theme.kDotOff));
+}
+function segBarC(x, y, n, sw, sh, gap, v, range, on) {
+    let half = ~~(~~(n / 2));
+    let lit = ~~(~~lroundf(clamp01(fabsf(v) / range) * half));
+    for (let i = ~~(0); i < n; i++) {
+        let l = v >= 0 ? (i >= half && i < half + lit) : (i < half && i >= half - lit);
+        let c = ~~(l ? on : theme.kDotOff);
+        if (!l && (i == half - 1 || i == half)) c = theme.kWireHi;   
+        spr.fillRect(x + i * (sw + gap), Y(y), sw, sh, col(c));
+    }
+}
+function dotRow(x, y, n, r, pitch, filled, on) {
+    for (let i = ~~(0); i < n; i++)
+        spr.fillCircle(x + i * pitch, Y(y), r, col(i < filled ? on : theme.kDotOff));
+}
+function sparkBars(widget, rx, by, lo, hi) {
+    for (let k = ~~(0); k < kSpark; k++) {
+        let i = ~~((s_sparkHead + k) % kSpark);
+        let f = clamp01((s_spark[widget][i] - lo) / (hi - lo));
+        let bh = ~~(2 + ~~(f * 9));
+        spr.fillRect(rx - (kSpark - k) * 3, Y(by - bh), 2, bh, col(s_cDim));
+    }
+}
+function header(x, y, w, label, dot) {
+    txt(label, x + theme.kPadX, y + theme.kPadY, TL_DATUM, FONT_LABEL, s_cLab);
+    spr.fillCircle(x + w - 9, Y(y + 10), 2, col(dot));
+}
+function hatch(x, y, w, h, c) {   
+    if (!clipBox(x, y, w, h)) return;
+    for (let k = ~~(-h); k < w; k += 6) spr.drawLine(x + k, Y(y + h), x + k + h, Y(y), c);
+    spr.resetViewport();
+}
+function collectNotes() {
+    s_noteN = 0; s_noteSev = 0; s_notePrio = 0; s_noteMajor = 0;
+    let h = ~~(7);
+    for (let p = ~~(9); p >= 4; p--) {
+        for (let m = ~~(0); m < MSG_COUNT; m++) {
+            if (!I.msgs[m].active || I.msgs[m].prio != p) continue;
+            if (I.msgs[m].acked && p < 9) continue;
+            s_notes[s_noteN] = m;
+            s_noteN++;
+            if (I.msgs[m].sev > s_noteSev) s_noteSev = I.msgs[m].sev;
+            if (!I.msgs[m].acked) {
+                if (p > s_notePrio) s_notePrio = p;
+                if (p >= 5) s_noteMajor++;
+            }
+            h = mix(h, m);
+        }
+    }
+    if (h != s_noteHash) { s_noteHash = h; s_notesT0 = s_now; }   
+}
+function scrollOffset(over) {
+    if (over <= 0) return 0;
+    let travel = ~~(over * 1000 / theme.kScrollPxPerS);
+    let cycle = ~~(2 * theme.kScrollHoldMs + 2 * travel);
+    let t = ~~(~~((s_now - s_notesT0) % ~~cycle));
+    if (t < theme.kScrollHoldMs) return 0;
+    t -= theme.kScrollHoldMs;
+    if (t < travel) return ~~(over * easeInOutSine(t / +travel));
+    t -= travel;
+    if (t < theme.kScrollHoldMs) return over;
+    t -= theme.kScrollHoldMs;
+    return ~~(over * (1.0 - easeInOutSine(t / +travel)));
+}
+function notesBody(h) { return h >= 56 ? h - 26 : h - 8; }
+function notesRowH(w, h) { return (w > 180 && h > 120) ? 20 : 15; }
+function wantHero() {
+    if (s_preset != PRESET_DYNAMIC) return W_COUNT;
+    if (s_notePrio >= 8 || s_noteMajor >= 3) return W_NOTES;     
+    if (!s_smart) return W_COUNT;
+    if (s_noteN > 0) return W_COUNT;                             
+    switch (I.focus) {
+        case FOCUS_GFORCE:  return W_GFORCE;
+        case FOCUS_INCLINE: return W_INCLINE;
+        case FOCUS_TEMPS:   return W_TEMPS;
+        case FOCUS_FUEL:    return W_FUEL;
+        default:            return W_COUNT;
+    }
+}
+function wantNotes() { return s_preset == PRESET_DYNAMIC && s_noteN > 0; }
+function wantList() {
+    s_wantN = 0;
+    if (s_preset == PRESET_DYNAMIC) {
+        if (s_heroW == W_NOTES) {                            
+            s_want[0] = W_NOTES; s_want[1] = W_TEMPS; s_want[2] = W_FUEL; s_want[3] = W_POWER; s_wantN = 4;
+        } else {
+            s_want[0] = W_FUEL; s_want[1] = W_INCLINE; s_want[2] = W_GFORCE; s_want[3] = W_POWER; s_want[4] = W_TEMPS;
+            s_wantN = 5;
+            if (s_notesOn) { s_want[s_wantN] = W_NOTES; s_wantN++; }
+        }
+        s_want[s_wantN] = W_GEAR; s_wantN++;                 
+    } else if (s_preset == PRESET_ENGINE) {
+        s_want[0] = W_ENGINE; s_wantN = 1;
+    } else if (s_preset == PRESET_RECORD) {
+        s_want[0] = W_REC; s_want[1] = W_GFORCE; s_want[2] = W_GEAR; s_wantN = 3;
+    } else {
+        s_want[0] = W_RETUNE; s_wantN = 1;
+    }
+}
+function setTarget(i, x, y, w, h) {
+    s_bricks[i].tx = x; s_bricks[i].ty = y; s_bricks[i].tw = w; s_bricks[i].th = h;
+}
+function layoutAll() {
+    let L = theme.kMargin, T = theme.kMargin, G = theme.kGap;
+    let W = theme.kScreenW - 2 * theme.kMargin;                         
+    let H = theme.kScreenH - theme.kInfoBarH - theme.kMargin - G;      
+    
+    let n = ~~(0);                                    
+    for (let i = ~~(0); i < s_brickCount; i++) {
+        let w = ~~(s_bricks[i].widget);
+        if (w != s_heroW && !(w == W_TEMPS && s_heroW != W_TEMPS)) n++;
+    }
+    let top = T;                                
+    if (s_preset == PRESET_DYNAMIC && s_heroW == W_COUNT) top = T + (s_notesOn ? 44 + G : 0) + 58 + G;
+    else if (s_preset == PRESET_DYNAMIC && s_heroW != W_NOTES && s_heroW != W_TEMPS) top = T + 58 + G;
+    let bh = T + H - top;                       
+    let gh = (bh - G) / 2.0;                   
+    let k = ~~(0);
+    for (let i = ~~(0); i < s_brickCount; i++) {
+        let w = ~~(s_bricks[i].widget);
+        if (s_preset == PRESET_DYNAMIC && s_heroW == W_COUNT) {
+            
+            
+            
+            
+            if (w == W_NOTES)   setTarget(i, L, T, W, 44);
+            if (w == W_TEMPS)   setTarget(i, L, top - G - 58, W, 58);
+            if (w == W_FUEL)    setTarget(i, L, top, 150, bh);
+            if (w == W_INCLINE) setTarget(i, L + 155, top, 75, gh);
+            if (w == W_GFORCE)  setTarget(i, L + 235, top, 75, gh);
+            if (w == W_POWER)   setTarget(i, L + 155, top + gh + G, 75, gh);
+            if (w == W_GEAR)    setTarget(i, L + 235, top + gh + G, 75, gh);
+        } else if (s_preset == PRESET_DYNAMIC && s_heroW == W_NOTES) {
+            
+            if (w == W_NOTES) setTarget(i, L, T, W, 92);
+            if (w == W_TEMPS) setTarget(i, L, T + 97, W, 58);
+            if (w == W_FUEL)  setTarget(i, L, T + 160, 150, H - 160);
+            if (w == W_POWER) setTarget(i, L + 155, T + 160, 75, H - 160);
+            if (w == W_GEAR)  setTarget(i, L + 235, T + 160, 75, H - 160);
+        } else if (s_preset == PRESET_DYNAMIC) {
+            
+            if (w == s_heroW)       setTarget(i, L, top, 200, bh);
+            else if (w == W_TEMPS)  setTarget(i, L, T, W, 58);
+            else {
+                let sh = (bh - (n - 1) * G) / n;
+                setTarget(i, L + 205, top + k * (sh + G), W - 205, sh);
+                k++;
+            }
+        } else if (s_preset == PRESET_RECORD) {
+            let rh = (H - G) / 2.0;
+            if (w == W_REC)    setTarget(i, L, T, 200, H);
+            if (w == W_GFORCE) setTarget(i, L + 205, T, W - 205, rh);
+            if (w == W_GEAR)   setTarget(i, L + 205, T + rh + G, W - 205, rh);
+        } else {
+            setTarget(i, L, T, W, H);
+        }
+    }
+}
+function wantStyle(i) {
+    let w = ~~(s_bricks[i].widget);
+    if (w == W_REC) return D.recording ? STYLE_CORAL : STYLE_HERO;
+    if (s_preset == PRESET_DYNAMIC) {
+        if (s_heroW != W_COUNT) return w == s_heroW ? STYLE_HERO : STYLE_DARK;
+        return w == W_FUEL ? STYLE_HERO : STYLE_DARK;    
+    }
+    return STYLE_DARK;
+}
+function rebuild(transition) {
+    s_heroW = wantHero();
+    s_notesOn = wantNotes();
+    wantList();
+    s_oldCount = 0;
+    for (let j = ~~(0); j < s_brickCount; j++) {
+        let kept = false;
+        for (let i = ~~(0); i < s_wantN; i++) if (s_want[i] == s_bricks[j].widget) kept = true;
+        if (!kept && transition) {
+            let ob = __clone(s_bricks[j]);
+            s_old[s_oldCount] = ob;
+            s_oldCount++;
+        }
+    }
+    for (let i = ~~(0); i < s_wantN; i++) {
+        let found = ~~(-1);
+        if (transition) for (let j = ~~(0); j < s_brickCount; j++) if (s_bricks[j].widget == s_want[i]) found = j;
+        if (found >= 0 && s_bricks[found].moving && ~~(s_now - s_bricks[found].t0) - s_bricks[found].delay < 0 &&
+            !s_bricks[found].retained) found = -1;           
+        if (found >= 0) {
+            let kb = __clone(s_bricks[found]);
+            kb.retained = 1;
+            s_next[i] = kb;
+        } else {
+            let nb = Brick();
+            nb.widget = s_want[i];
+            nb.retained = 0;
+            s_next[i] = nb;
+        }
+    }
+    for (let i = ~~(0); i < s_wantN; i++) { let cb = __clone(s_next[i]); s_bricks[i] = cb; }
+    s_brickCount = s_wantN;
+    layoutAll();
+
+    let start = ~~(s_now + (transition ? theme.kExitMs : 0));
+    for (let i = ~~(0); i < s_brickCount; i++) {
+        let rank = ~~(0);
+        for (let j = ~~(0); j < s_brickCount; j++)
+            if (s_bricks[j].tx + s_bricks[j].ty < s_bricks[i].tx + s_bricks[i].ty ||
+                (s_bricks[j].tx + s_bricks[j].ty == s_bricks[i].tx + s_bricks[i].ty && j < i)) rank++;
+        if (s_bricks[i].retained) {                      
+            s_bricks[i].fx = s_bricks[i].x; s_bricks[i].fy = s_bricks[i].y;
+            s_bricks[i].fw = s_bricks[i].w; s_bricks[i].fh = s_bricks[i].h;
+        } else {                                         
+            s_bricks[i].fx = s_bricks[i].tx + 8 + s_bricks[i].tw * 0.03;
+            s_bricks[i].fy = s_bricks[i].ty + 5 + s_bricks[i].th * 0.03;
+            s_bricks[i].fw = s_bricks[i].tw * 0.94;
+            s_bricks[i].fh = s_bricks[i].th * 0.94;
+            s_bricks[i].x = s_bricks[i].fx; s_bricks[i].y = s_bricks[i].fy;
+            s_bricks[i].w = s_bricks[i].fw; s_bricks[i].h = s_bricks[i].fh;
+            s_bricks[i].light = 0.0;
+            s_bricks[i].content = 0.0;
+            s_bricks[i].style = wantStyle(i);
+            s_bricks[i].prevStyle = s_bricks[i].style;
+            s_bricks[i].lit = 1.0;
+        }
+        s_bricks[i].t0 = start;
+        s_bricks[i].delay = rank * theme.kStaggerMs;
+        s_bricks[i].moving = true;
+    }
+    s_exitMs = s_now;
+    s_transMs = s_now;
+    s_layoutMs = s_now;
+    s_pendKey = -1;
+    s_forceFull = true;
+}
+function presetName(p) {
+    switch (p) {
+        case PRESET_DYNAMIC: return "DYNAMIC";
+        case PRESET_ENGINE:  return "ENGINE";
+        case PRESET_RECORD:  return "RECORD";
+        default:             return "RETUNE";
+    }
+}
+function widgetLabel(w) {
+    switch (w) {
+        case W_GEAR: return "GEAR";       case W_FUEL: return "ECONOMY";  case W_GFORCE: return "G-FORCE";
+        case W_INCLINE: return "GRADE";   case W_TEMPS: return "TEMPS";   case W_POWER: return "POWER";
+        case W_NOTES: return "NOTES";     case W_ENGINE: return "ENGINE"; case W_REC: return "RECORDER";
+        default: return "RETUNE";
+    }
+}
+function wGear(x, y, w, h) {
+    let compact = h < 56;
+    let big = h > 90;
+    let b = "";
+    if (compact) txt("GEAR", x + theme.kPadX, y + ~~(h / 2), ML_DATUM, FONT_LABEL, s_cLab);
+    else header(x, y, w, big ? (s_gearShown > 0 ? "GEAR " + DOT + " SURE" : "GEAR " + DOT + " --") : "GEAR",
+                s_gearShown > 0 ? s_cDim : theme.kDotOff);
+    let f = compact ? FONT_TITLE : (big ? FONT_GEAR : FONT_HERO);
+    let cx = ~~(compact ? x + w - 18 : x + ~~(w / 2) + (big ? 0 : 8));
+    let cy = ~~(compact ? y + ~~(h / 2) : y + ~~(h / 2) + (big ? 2 : 7));
+    let t = clamp01((s_now - s_gearSwapMs) / +theme.kGearSwapMs);
+    let e = easeOutCubic(t);
+    let travel = h * 0.32;
+    if (t < 1.0) {                                          
+        if (s_gearPrev > 0) b = __snprintf( (24), "%d", s_gearPrev);
+        else                b = __snprintf( (24), "-");
+        let oy = ~~(cy - ~~(e * travel));
+        let a = (1.0 - e);
+        let keep = s_alpha;
+        s_alpha = keep * a * 0.55;
+        txt(b, cx - 2, oy, MC_DATUM, f, theme.kSplitR);
+        txt(b, cx + 2, oy, MC_DATUM, f, theme.kSplitA);
+        s_alpha = keep * a;
+        txt(b, cx, oy, MC_DATUM, f, s_gearPrev > 0 ? s_cInk : theme.kDotOff);
+        s_alpha = keep;
+    }
+    if (s_gearShown > 0) b = __snprintf( (24), "%d", s_gearShown);
+    else                 b = __snprintf( (24), "-");
+    let keep = s_alpha;
+    s_alpha = keep * e;
+    txt(b, cx, cy + ~~((1.0 - e) * travel), MC_DATUM, f, s_gearShown > 0 ? s_cInk : theme.kDotOff);
+    s_alpha = keep;
+    if (big) {                                               
+        let lit = ~~(~~lroundf(I.gearFit * 5.0));
+        dotRow(x + ~~(w / 2) - 16, y + h - 11, 5, 2, 8, s_gearShown > 0 ? lit : 0, s_cSeg);
+    }
+}
+function lambdaShort() {
+    switch (I.lambda) {
+        case LAM_CLOSED: return "CL";     case LAM_OPEN_COLD: return "WARMUP"; case LAM_ENRICH: return "RICH";
+        case LAM_FUELCUT: return "CUT";   case LAM_FAULT: return "FAULT";      default: return "--";
+    }
+}
+function wFuel(x, y, w, h) {
+    let b = "";
+    let cut = I.lambda == LAM_FUELCUT || s_v[V_KMPL] >= 99.0;
+    if (cut) b = __snprintf( (28), "--");
+    else     b = __snprintf( (28), "%.1f", s_v[V_KMPL]);
+    if (h < 56) {
+        txt(b, x + theme.kPadX, y + ~~(h / 2) + 1, ML_DATUM, FONT_VALUE, s_cInk);
+        txt("KM/L", x + w - theme.kPadX, y + ~~(h / 2), MR_DATUM, FONT_LABEL, s_cLab);
+        return;
+    }
+    let hero = h > 120;
+    let hb = "";
+    hb = __snprintf( (32), "ECONOMY " + DOT + " %s", cut ? "FUEL CUT" : lambdaShort());
+    let fault = I.lambda == LAM_FAULT || fabsf(s_v[V_STFT] + s_v[V_LTFT]) > vehicle.kFuelTrimWarnPct;
+    header(x, y, w, hb, fault ? theme.kSevAdv : s_cDim);
+    if (I.kmplTrip > 0.0) hb = __snprintf( (32), "AVG %.1f  " + DOT + "  %.1f L/H", s_v[V_TRIP], s_v[V_LPH]);
+    else                   hb = __snprintf( (32), "AVG --  " + DOT + "  %.1f L/H", s_v[V_LPH]);
+    txt(hb, x + theme.kPadX, y + 24, TL_DATUM, FONT_LABEL, s_cLab);
+    let by = ~~(hero ? y + 84 : y + h - 10);
+    txt(b, x + theme.kPadX - 1, by, BL_DATUM, FONT_HERO, s_cInk);
+    let nw = ~~(txtW(b, FONT_HERO));
+    txt("KM/L", x + theme.kPadX + nw + 4, by - 3, BL_DATUM, FONT_LABEL, s_cLab);
+    if (hero) {                                              
+        let trimC = ~~(fault ? theme.kSevAdv : s_cSeg);
+        let sy = ~~(y + 100);
+        b = __snprintf( (28), "ST %+d", ~~s_v[V_STFT]);
+        txt(b, x + theme.kPadX, sy, TL_DATUM, FONT_LABEL, s_cLab);
+        segBarC(x + 50, sy + 2, 16, 5, 5, 2, s_v[V_STFT], 25.0, trimC);
+        b = __snprintf( (28), "LT %+d", ~~s_v[V_LTFT]);
+        txt(b, x + theme.kPadX, sy + 16, TL_DATUM, FONT_LABEL, s_cLab);
+        segBarC(x + 50, sy + 18, 16, 5, 5, 2, s_v[V_LTFT], 25.0, trimC);
+        sparkBars(W_FUEL, x + w - theme.kPadX, y + h - 8, 0, 25);
+    }
+}
+function gDial(cx, cy, R, big) {
+    let lat = s_v[V_LAT], lon = s_v[V_LONG];
+    let mag = sqrtf(lat * lat + lon * lon);
+    let ang = atan2f(lat, lon);                            
+    let grid = ~~(col(theme.kWire));
+    spr.drawFastHLine(cx - R, Y(cy), 2 * R + 1, grid);
+    spr.drawFastVLine(cx, Y(cy - R), 2 * R + 1, grid);
+    spr.drawCircle(cx, Y(cy), ~~(R / 2), grid);
+    spr.drawCircle(cx, Y(cy), R, col(theme.kWireHi));
+    spr.drawCircle(cx, Y(cy), ~~(R * vehicle.kDangerRingG), col(theme.kRedDeep));
+    
+    let step = 6.2831853 / kGSeg;
+    for (let k = ~~(0); k < kGSeg; k++) {
+        let k2 = ~~((k + 1) % kGSeg);
+        let r1 = R * fminf(s_gPeak[k], 1.0), r2 = R * fminf(s_gPeak[k2], 1.0);
+        let a1 = k * step, a2 = k2 * step;
+        spr.drawLine(cx + ~~(sinf(a1) * r1), Y(cy - cosf(a1) * r1), cx + ~~(sinf(a2) * r2), Y(cy - cosf(a2) * r2), col(theme.kRedDim));
+    }
+    
+    let force = clamp01(mag / vehicle.kTractionLimitG);
+    let t0 = ~~(big ? 3 : 2), t1 = ~~(big ? 8 : 5);
+    for (let k = ~~(0); k < kGSeg; k++) {
+        let a = k * step;
+        let d = cosf(a - ang);
+        let glow = d > 0.0 ? force * d * d * d * d : 0.0;
+        let c = ~~(blend(theme.kDotOff, theme.kRedHot, glow));
+        spr.drawWideLine(cx + sinf(a) * (R + t0), Y(cy - cosf(a) * (R + t0)), cx + sinf(a) * (R + t1), Y(cy - cosf(a) * (R + t1)),
+                         big ? 2.5 : 2.0, col(c), fillAt(cy));
+    }
+    
+    let px = cx + lat * R, py = cy - lon * R;
+    if (mag > 0.03) spr.drawWideLine(cx, Y(cy), px, Y(py), big ? 3.0 : 2.0, col(theme.kRed), fillAt(cy));
+    spr.fillCircle(~~px, Y(py), big ? 6 : 4, col(theme.kRedHot));
+    spr.fillCircle(~~px, Y(py), big ? 2 : 1, col(theme.kInk));
+}
+function gWord() {
+    let lat = s_v[V_LAT], lon = s_v[V_LONG];
+    if (sqrtf(lat * lat + lon * lon) < 0.08) return "STEADY";
+    if (fabsf(lon) >= fabsf(lat)) return lon > 0 ? "ACCEL" : "BRAKE";
+    return lat > 0 ? "RIGHT" : "LEFT";
+}
+function wGForce(x, y, w, h) {
+    let b = "";
+    let lat = s_v[V_LAT], lon = s_v[V_LONG];
+    let mag = sqrtf(lat * lat + lon * lon);
+    let dot = ~~(mag > vehicle.kDangerRingG ? theme.kSevCrit : s_cDim);
+    if (h < 56) {
+        let r = ~~(~~(h / 2) - 7);
+        gDial(x + 9 + r, y + ~~(h / 2), r, false);
+        b = __snprintf( (24), "%.2f", mag);
+        if (w < 100) txt(b, x + w - theme.kPadX, y + h - 6, BR_DATUM, FONT_LABEL, s_cInk);   
+        else         txt(b, x + w - theme.kPadX, y + ~~(h / 2) + 1, MR_DATUM, FONT_VALUE, s_cInk);
+        return;
+    }
+    if (w > 150 && h > 120) {                                
+        b = __snprintf( (24), "G-FORCE " + DOT + " %s", gWord());
+        header(x, y, w, b, dot);
+        let R = ~~((h - 40) / 2 - 8);
+        gDial(x + w - 14 - R, y + ~~(h / 2) + 8, R, true);
+        b = __snprintf( (24), "%.2f", mag);
+        txt(b, x + theme.kPadX, y + 50, BL_DATUM, FONT_TITLE, s_cInk);
+        txt("G", x + theme.kPadX + txtW(b, FONT_TITLE) + 3, y + 46, BL_DATUM, FONT_LABEL, s_cLab);
+        let pk = 0.0;
+        for (let k = ~~(0); k < kGSeg; k++) if (s_gPeak[k] > pk) pk = s_gPeak[k];
+        b = __snprintf( (24), "PEAK %.2f", pk);
+        txt(b, x + theme.kPadX, y + h - 44, TL_DATUM, FONT_LABEL, s_cLab);
+        b = __snprintf( (24), "LAT %+.2f", lat);
+        txt(b, x + theme.kPadX, y + h - 30, TL_DATUM, FONT_LABEL, s_cLab);
+        b = __snprintf( (24), "LON %+.2f", lon);
+        txt(b, x + theme.kPadX, y + h - 16, TL_DATUM, FONT_LABEL, s_cLab);
+        return;
+    }
+    b = __snprintf( (24), "G " + DOT + " %.2f", mag);
+    header(x, y, w, b, dot);
+    let R = ~~(~~(fminf(w - 22, h - 38) / 2));
+    gDial(x + ~~(w / 2), y + 24 + (h - 26) / 2, R, false);
+}
+function wIncline(x, y, w, h) {
+    let b = "";
+    let rad = atanf(s_v[V_GRADE] / 100.0);
+    let deg = rad * 57.29578;
+    let vis = rad * 2.5;                                  
+    if (vis > 0.5) vis = 0.5;
+    if (vis < -0.5) vis = -0.5;
+    let tn = tanf(vis);
+    let compact = h < 56;
+    let hero = w > 150 && h > 120;
+    let cx = ~~(x + ~~(w / 2));
+    let cyL = ~~(y + (compact ? h - 9 : ~~(h * 0.58)));       
+    let glow = ~~(~~(h * 0.8));
+    let sky = ~~(s_cFill);
+    for (let xx = ~~(x + 1); xx < x + w - 1; xx++) {
+        let d = ~~(xx - x); if (x + w - 1 - xx < d) d = x + w - 1 - xx;
+        let ins = ~~(cornerInset(d));
+        let top = ~~(y + 1 + ins), bot = ~~(y + h - 1 - ins);
+        let ly = ~~(~~(cyL - (xx - cx) * tn));
+        if (ly < top) ly = top;
+        if (ly > bot) ly = bot;
+        for (let yy = ~~(top); yy < ly; yy += 3) {               
+            let ye = ~~(yy + 3 < ly ? yy + 3 : ly);
+            if (ye <= s_bandY || yy >= s_bandY + theme.kBandH) continue;
+            let t = clamp01(1.0 - (ly - yy) / +glow);
+            vrun(xx, yy, ye, col(blend(sky, theme.kRedDeep, t * t)));
+        }
+        vrun(xx, ly, bot, col(theme.kSurfaceLo));            
+    }
+    let x0 = x + 1, x1 = x + w - 2;
+    spr.drawWideLine(x0, Y(cyL + (cx - x0) * tn), x1, Y(cyL - (x1 - cx) * tn), hero ? 3.0 : 2.0, col(theme.kRed), theme.kSurfaceLo);
+    if (fabsf(deg) < 0.05) b = __snprintf( (24), "0.0" + DEG);
+    else if (fabsf(deg) < 10.0) b = __snprintf( (24), "%+.1f" + DEG, deg);
+    else b = __snprintf( (24), "%+d" + DEG, ~~lroundf(deg));
+    let ink = ~~(fabsf(deg) > 6.0 ? theme.kSevAdv : s_cInk);
+    if (compact && w < 100) {                                
+        txt(b, x + theme.kPadX - 1, y + 5, TL_DATUM, FONT_VALUE, ink);
+        return;
+    }
+    if (compact) {
+        txt("GRADE", x + theme.kPadX, y + (h - 9) / 2, ML_DATUM, FONT_LABEL, s_cLab);
+        txt(b, x + w - theme.kPadX, y + (h - 9) / 2 + 1, MR_DATUM, FONT_VALUE, ink);
+        return;
+    }
+    let st = "GRADE " + DOT + " FLAT";
+    if (deg > 2.0)  st = "GRADE " + DOT + " CLIMB";
+    if (deg < -2.0) st = "GRADE " + DOT + " DESCENT";
+    header(x, y, w, w < 100 ? (deg > 2.0 ? "CLIMB" : (deg < -2.0 ? "DESCENT" : "GRADE")) : st,
+           fabsf(deg) > 6.0 ? theme.kSevAdv : s_cDim);
+    txt(b, x + theme.kPadX - 1, y + h - (hero ? 10 : 7), BL_DATUM, hero ? FONT_HERO : FONT_VALUE, ink);
+    if (hero) {
+        let altM = 44330.0 * (1.0 - powf(D.baroKpa / 101.325, 0.1903));
+        b = __snprintf( (24), "ALT %d M", ~~altM);
+        txt(b, x + w - theme.kPadX, y + h - 12, BR_DATUM, FONT_LABEL, s_cLab);
+    }
+}
+function wPower(x, y, w, h) {
+    let b = "";
+    b = __snprintf( (8), "%d", ~~lroundf(s_v[V_HP]));
+    if (h < 56) {
+        txt("BHP", x + theme.kPadX, y + ~~(h / 2), ML_DATUM, FONT_LABEL, s_cLab);
+        txt(b, x + w - theme.kPadX, y + ~~(h / 2) + 1, MR_DATUM, FONT_TITLE, s_cInk);
+        return;
+    }
+    header(x, y, w, "BHP", s_cDim);
+    txt(b, x + w - theme.kPadX, y + h - 6, BR_DATUM, FONT_HERO, s_cInk);
+}
+function ectColor(c) {
+    if (c >= vehicle.kCoolantCritC) return theme.kSevCrit;
+    if (c >= vehicle.kCoolantWarnC) return theme.kSevWarn;
+    if (c < vehicle.kColdBlueOffC)  return theme.kCold;
+    return s_cSeg;
+}
+let s_trLab = "ECT";
+let s_trV = 0, s_trLo = 0, s_trHi = 1;
+let s_trC = ~~(0);
+function tempRow(r) {
+    s_trLab = "ECT"; s_trV = s_v[V_ECT]; s_trLo = 40; s_trHi = 120; s_trC = ectColor(s_trV);
+    if (r == 1) { s_trLab = "IAT";   s_trV = s_v[V_IAT];  s_trLo = 0;  s_trHi = 80; s_trC = s_trV > vehicle.kIatWarnC ? theme.kSevAdv : s_cSeg; }
+    if (r == 2) { s_trLab = "CABIN"; s_trV = s_v[V_CAB];  s_trLo = 10; s_trHi = 60; s_trC = s_cSeg; }
+    if (r == 3) { s_trLab = "VOLT";  s_trV = s_v[V_VOLT]; s_trLo = 11; s_trHi = 15;
+                  s_trC = (s_trV < vehicle.kVoltLowRunning && I.running) || s_trV > vehicle.kVoltHigh ? theme.kSevWarn : s_cSeg; }
+}
+function wTemps(x, y, w, h) {
+    let b = "";
+    let ect = s_v[V_ECT];
+    let dot = ~~(ect >= vehicle.kCoolantWarnC ? ectColor(ect) : (I.warmth < 1.0 ? theme.kCold : s_cDim));
+    if (h < 56) {
+        b = __snprintf( (24), "%d" + DEG, ~~ect);
+        txt("ECT", x + theme.kPadX, y + ~~(h / 2), ML_DATUM, FONT_LABEL, s_cLab);
+        txt(b, x + w - theme.kPadX, y + ~~(h / 2) + 1, MR_DATUM, FONT_VALUE, ect >= vehicle.kCoolantWarnC ? ectColor(ect) : s_cInk);
+        return;
+    }
+    if (w < 100) {                                           
+        header(x, y, w, "ECT", dot);
+        b = __snprintf( (24), "%d" + DEG, ~~ect);
+        txt(b, x + theme.kPadX - 1, y + h - 16, BL_DATUM, FONT_TITLE, ect >= vehicle.kCoolantWarnC ? ectColor(ect) : s_cInk);
+        segBar(x + theme.kPadX, y + h - 11, 8, 5, 3, 2, (ect - 40) / 80.0, ectColor(ect));
+        return;
+    }
+    if (h < 120) {                                           
+        spr.fillCircle(x + w - 9, Y(y + 10), 2, col(dot));
+        let cw = ~~((w - 2 * theme.kPadX) / 4);
+        for (let r = ~~(0); r < 4; r++) {
+            tempRow(r);
+            let cx = ~~(x + theme.kPadX + r * cw);
+            if (r == 3) b = __snprintf( (24), "%.1f", s_trV);
+            else        b = __snprintf( (24), "%d" + DEG, ~~s_trV);
+            txt(s_trLab, cx, y + theme.kPadY, TL_DATUM, FONT_LABEL, s_cLab);
+            txt(b, cx - 1, y + 42, BL_DATUM, FONT_TITLE, (s_trC == s_cSeg || s_trC == theme.kCold) ? s_cInk : s_trC);
+            segBar(cx, y + h - 13, 7, 5, 4, 2, (s_trV - s_trLo) / (s_trHi - s_trLo), s_trC);
+        }
+        return;
+    }
+    let st = ect >= vehicle.kCoolantWarnC ? "HOT" : (I.warmth < 1.0 ? "WARMING" : "OK");
+    b = __snprintf( (24), "TEMPS " + DOT + " %s", st);
+    header(x, y, w, b, dot);
+    let ry = ~~(y + 28);
+    for (let r = ~~(0); r < 4; r++) {
+        tempRow(r);
+        if (r == 3) b = __snprintf( (24), "%.1f", s_trV);
+        else        b = __snprintf( (24), "%d" + DEG, ~~s_trV);
+        txt(s_trLab, x + theme.kPadX, ry, TL_DATUM, FONT_LABEL, s_cLab);
+        txt(b, x + w - theme.kPadX, ry - 3, TR_DATUM, FONT_TITLE, (s_trC == s_cSeg || s_trC == theme.kCold) ? s_cInk : s_trC);
+        segBar(x + theme.kPadX, ry + 17, 16, 9, 5, 2, (s_trV - s_trLo) / (s_trHi - s_trLo), s_trC);
+        ry += 31;
+    }
+    if (I.warmth < 1.0) {                                   
+        txt("WARM-UP", x + theme.kPadX, y + h - 10, ML_DATUM, FONT_LABEL, s_cLab);
+        dotRow(x + 70, y + h - 10, 8, 2, 9, ~~(I.warmth * 8.0), theme.kOrange);
+    }
+}
+function wNotes(x, y, w, h) {
+    let b = "";
+    let hdr = h >= 56;
+    let rowH = ~~(notesRowH(w, h));
+    let f = w > 180 ? FONT_TEXT : FONT_LABEL;
+    if (hdr) {
+        b = __snprintf( (24), "NOTES " + DOT + " %02d", s_noteN);
+        header(x, y, w, b, sevColor(s_noteSev));
+    }
+    let top = ~~(y + (hdr ? 22 : 4));
+    let bodyH = ~~(notesBody(h));
+    if (s_noteN == 0) { txt("ALL CLEAR", x + theme.kPadX, top + ~~(rowH / 2), ML_DATUM, FONT_LABEL, s_cLab); return; }
+    let over = ~~(s_noteN * rowH - bodyH);
+    let off = ~~(scrollOffset(over));
+    if (clipBox(x + 1, top, w - 2, bodyH)) {
+        for (let r = ~~(0); r < s_noteN; r++) {
+            let ry = ~~(top + r * rowH - off);
+            if (ry + rowH < top || ry > top + bodyH) continue;
+            let m = ~~(s_notes[r]);
+            let c = ~~(sevColor(I.msgs[m].sev));
+            if (I.msgs[m].acked) c = blend(s_cFill, c, 0.45);     
+            spr.fillRect(x + theme.kPadX, Y(ry + 3), 3, rowH - 6, col(c));
+            txt(I.msgs[m].text, x + theme.kPadX + 8, ry + ~~(rowH / 2) + 1, ML_DATUM, f,
+                I.msgs[m].sev >= SEV_WARN ? c : s_cInk);
+        }
+        restoreClip();
+    }
+    if (over > 0) {                                          
+        let track = ~~(bodyH - 4), pip = ~~(track * bodyH / (s_noteN * rowH));
+        let py = ~~(top + 2 + (track - pip) * off / over);
+        spr.fillRect(x + w - 4, Y(py), 2, pip, col(s_cDim));
+    }
+}
+function tile(i, x0, y0, tw, th, label, val, c) {
+    let r = ~~(~~(i / 4)), cc = ~~(i % 4);
+    let a = clamp01(s_alpha * 1.8 - (r + cc) * 0.12);    
+    let cx = ~~(x0 + cc * tw), cy = ~~(y0 + r * th);
+    let depth = ~~(blend(theme.kSurface, theme.kBg, r * 0.12));   
+    let keep = s_alpha;
+    spr.fillRoundRect(cx + 1, Y(cy + 1), tw - 2, th - 2, 4, blend(theme.kBg, depth, a));
+    spr.drawRoundRect(cx + 1, Y(cy + 1), tw - 2, th - 2, 4, blend(theme.kBg, theme.kWire, a));
+    let sf = ~~(s_cFill), sf2 = ~~(s_cFill2);
+    s_cFill = depth; s_cFill2 = depth;
+    s_alpha = a;
+    txt(label, cx + 6, cy + 6, TL_DATUM, FONT_LABEL, theme.kLabel);
+    txt(val, cx + tw - 7, cy + th - 6, BR_DATUM, FONT_VALUE, c);
+    s_cFill = sf; s_cFill2 = sf2;
+    s_alpha = keep;
+}
+function wEngine(x, y, w, h) {
+    let b = "";
+    let tw = ~~(~~(w / 4)), th = ~~(~~(h / 4));
+    s_tileY = y; s_tileH = h;
+    let T = ~~(theme.kAmber);
+    b = __snprintf( (16), "%d", ~~D.rpm);           tile(0, x, y, tw, th, "RPM", b, T);
+    b = __snprintf( (16), "%d", ~~D.speedKmh);      tile(1, x, y, tw, th, "KM/H", b, T);
+    b = __snprintf( (16), "%d", ~~D.mapKpa);        tile(2, x, y, tw, th, "MAP KPA", b, T);
+    b = __snprintf( (16), "%d%%", ~~D.loadPct);     tile(3, x, y, tw, th, "LOAD", b, T);
+    b = __snprintf( (16), "%d%%", ~~D.throttlePct); tile(4, x, y, tw, th, "TPS", b, T);
+    b = __snprintf( (16), "%.1f" + DEG, D.timingAdv);    tile(5, x, y, tw, th, "TIMING", b, D.timingAdv < vehicle.kKnockTimingDeg && D.loadPct > 60 ? theme.kSevWarn : T);
+    b = __snprintf( (16), "%+.1f", D.stftPct);         tile(6, x, y, tw, th, "STFT", b, T);
+    b = __snprintf( (16), "%+.1f", D.ltftPct);         tile(7, x, y, tw, th, "LTFT", b, fabsf(D.ltftPct) > 10 ? theme.kSevAdv : T);
+    b = __snprintf( (16), "%.2f", D.o2UpV);            tile(8, x, y, tw, th, "O2 UP", b, T);
+    b = __snprintf( (16), "%.2f", D.o2DownV);          tile(9, x, y, tw, th, "O2 DOWN", b, T);
+    b = __snprintf( (16), "%d" + DEG, ~~D.coolantC);  tile(10, x, y, tw, th, "ECT", b, D.coolantC >= vehicle.kCoolantWarnC ? theme.kSevWarn : T);
+    b = __snprintf( (16), "%d" + DEG, ~~D.iatC);      tile(11, x, y, tw, th, "IAT", b, T);
+    b = __snprintf( (16), "%.1f", D.batteryV);         tile(12, x, y, tw, th, "VOLTS", b, T);
+    if (I.lambdaEst > 9) b = __snprintf( (16), "CUT");
+    else                 b = __snprintf( (16), "%.2f", I.lambdaEst);
+    tile(13, x, y, tw, th, "LAMBDA~", b, T);
+    b = __snprintf( (16), "%.1f", I.fuelLph);          tile(14, x, y, tw, th, "FUEL L/H", b, T);
+    b = __snprintf( (16), "%d", ~~I.engineHp);      tile(15, x, y, tw, th, "POWER BHP", b, T);
+}
+function wRec(x, y, w, h) {
+    let b = "";
+    let rec = D.recording;
+    if (rec) { hatch(x + 1, y + 1, w - 2, h - 2, col(blend(s_cFill, s_cFill2, 0.25))); restoreClip(); }
+    b = __snprintf( (28), "RECORDER " + DOT + " %04d", D.runNumber);
+    header(x, y, w, b, rec ? blend(theme.kSevCrit, s_cFill, 0.5 + 0.5 * sinf(s_now * 0.006)) : s_cDim);
+    txt(rec ? "REC" : "READY", x + theme.kPadX - 1, y + 44, BL_DATUM, FONT_TITLE, s_cInk);
+    let el = ~~(rec ? (s_now - s_recStartMs) / 1000 : 0);
+    b = __snprintf( (28), "%02lu:%02lu", ~~(~~(el / 60)), ~~(el % 60));
+    txt(b, x + theme.kPadX - 1, y + 104, BL_DATUM, FONT_HERO, s_cInk);
+    b = __snprintf( (28), "%lu SAMPLES", ~~D.sampleCount);
+    txt(b, x + theme.kPadX, y + 112, TL_DATUM, FONT_LABEL, s_cLab);
+    if (I.zeroTo100s > 0) b = __snprintf( (28), "0-100 " + DOT + " %.1fS", I.zeroTo100s);
+    else                  b = __snprintf( (28), "0-100 " + DOT + " --");
+    txt(b, x + theme.kPadX, y + h - 50, TL_DATUM, FONT_LABEL, s_cInk);
+    b = __snprintf( (28), "DYNO PEAK " + DOT + " %d HP", ~~I.peakPowerHp);
+    txt(b, x + theme.kPadX, y + h - 36, TL_DATUM, FONT_LABEL, s_cInk);
+    txt(rec ? "B " + DOT + " STOP" : "B " + DOT + " START", x + theme.kPadX, y + h - 12, ML_DATUM, FONT_LABEL, s_cLab);
+    sparkBars(W_GFORCE, x + w - theme.kPadX, y + h - 8, 0, 0.8);
+}
+function wRetune(x, y, w, h) {
+    let cols = ~~(16), rows = ~~(8), gx = ~~(x + 10), gy = ~~(y + 56), gw = ~~(w - 20), gh = ~~(h - 82);
+    let cw = gw / +cols, ch = gh / +rows;
+    let scan = ~~((~~(s_now / 120)) % cols);
+    for (let r = ~~(0); r <= rows; r++) spr.drawFastHLine(gx, Y(gy + ~~(r * ch)), gw, col(theme.kWire));
+    for (let c = ~~(0); c <= cols; c++) spr.drawFastVLine(gx + ~~(c * cw), Y(gy), gh, col(theme.kWire));
+    spr.drawRect(gx + ~~(scan * cw), Y(gy), ~~cw + 1, gh + 1, col(theme.kRedDim));
+    header(x, y, w, "RETUNE " + DOT + " OFFLINE", theme.kSevAdv);
+    txt("RETUNE", x + theme.kPadX - 1, y + 46, BL_DATUM, FONT_TITLE, s_cInk);
+    txt("LIVE ECU MAPS OVER OBD", x + w - theme.kPadX, y + 43, BR_DATUM, FONT_LABEL, s_cLab);
+    txt("NOT YET " + DOT + " COMING WITH THE L SWAP", x + theme.kPadX, y + h - 12, ML_DATUM, FONT_LABEL, s_cLab);
+}
+let s_tx = 0, s_ty = 0, s_tw = 0, s_th = 0;
+function tweenRect(i, tt) {
+    let e = tt <= 0.0 ? 0.0 : easeOutBack(tt);
+    s_tx = lerpf(s_bricks[i].fx, s_bricks[i].tx, e); s_ty = lerpf(s_bricks[i].fy, s_bricks[i].ty, e);
+    s_tw = lerpf(s_bricks[i].fw, s_bricks[i].tw, e); s_th = lerpf(s_bricks[i].fh, s_bricks[i].th, e);
+}
+function resolvePalette(i) {
+    let lt = s_bricks[i].lit, lg = s_bricks[i].light;
+    let a = ~~(s_bricks[i].prevStyle), b = ~~(s_bricks[i].style);
+    s_cFill   = blend(theme.kBg, blend(role(a, R_FILL),   role(b, R_FILL),   lt), lg);
+    s_cFill2  = blend(theme.kBg, blend(role(a, R_FILL2),  role(b, R_FILL2),  lt), lg);
+    s_cBorder = blend(theme.kWireHi, blend(role(a, R_BORDER), role(b, R_BORDER), lt), lg);   
+    s_cInk    = blend(role(a, R_INK), role(b, R_INK), lt);
+    s_cLab    = blend(role(a, R_LAB), role(b, R_LAB), lt);
+    s_cDim    = blend(role(a, R_DIM), role(b, R_DIM), lt);
+    s_cSeg    = blend(role(a, R_SEG), role(b, R_SEG), lt);
+}
+function elapsed(i) { return ~~(s_now - s_bricks[i].t0) - s_bricks[i].delay; }
+function drawBrick(i) {
+    let x = ~~(~~s_bricks[i].x), y = ~~(~~s_bricks[i].y), w = ~~(~~s_bricks[i].w), h = ~~(~~s_bricks[i].h);
+    let el = ~~(elapsed(i));
+    let flying = s_bricks[i].moving && el >= 0;
+    if (s_bricks[i].moving && el < 0 && !s_bricks[i].retained) return;   
+    if (w < 8 || h < 8) return;
+    if (y + h + 12 < s_bandY || y - 12 >= s_bandY + theme.kBandH) return;
+    if (flying) {
+        
+        tweenRect(i, (el - theme.kEchoLagMs) / +theme.kMoveMs);
+        spr.drawRoundRect(~~s_tx, Y(s_ty), ~~s_tw, ~~s_th, theme.kRadius, theme.kWire);
+        spr.drawRoundRect(x, Y(y), w, h, theme.kRadius, theme.kWireHi);
+        spr.drawFastHLine(x + theme.kPadX, Y(y + theme.kPadY + 4), 26, theme.kWireHi);    
+        spr.fillCircle(x + w - 9, Y(y + 10), 2, theme.kWireHi);                            
+        return;
+    }
+    resolvePalette(i);
+    s_tileY = y; s_tileH = h;
+    tileBody(x, y, w, h, s_cFill, s_cFill2);
+    spr.drawRoundRect(x, Y(y), w, h, theme.kRadius, s_cBorder);
+    if (s_bricks[i].content <= 0.0) return;
+    s_alpha = s_bricks[i].content;
+    let wd = ~~(s_bricks[i].widget);
+    if (!I.live && (wd == W_FUEL || wd == W_POWER || wd == W_TEMPS || wd == W_GEAR || wd == W_ENGINE))
+        s_alpha *= 0.3;                               
+    s_bx = x; s_by = y; s_bw = w; s_bh = h;
+    restoreClip();
+    switch (s_bricks[i].widget) {
+        case W_GEAR:    wGear(x, y, w, h);    break;
+        case W_FUEL:    wFuel(x, y, w, h);    break;
+        case W_GFORCE:  wGForce(x, y, w, h);  break;
+        case W_INCLINE: wIncline(x, y, w, h); break;
+        case W_TEMPS:   wTemps(x, y, w, h);   break;
+        case W_POWER:   wPower(x, y, w, h);   break;
+        case W_NOTES:   wNotes(x, y, w, h);   break;
+        case W_ENGINE:  wEngine(x, y, w, h);  break;
+        case W_REC:     wRec(x, y, w, h);     break;
+        case W_RETUNE:  wRetune(x, y, w, h);  break;
+        default: break;
+    }
+    spr.resetViewport();
+    s_alpha = 1.0;
+}
+function drawExit(i) {
+    let e = clamp01((s_now - s_exitMs) / +theme.kExitMs);
+    let x = ~~(~~s_old[i].x), y = ~~(~~s_old[i].y), w = ~~(~~s_old[i].w), h = ~~(~~s_old[i].h);
+    if (y + h < s_bandY || y >= s_bandY + theme.kBandH) return;
+    let sh = ~~(1 + ~~(e * 3));
+    let fill = ~~(blend(blend(theme.kSurface, theme.kGhost, e), theme.kBg, e * e));
+    s_cFill = fill; s_cFill2 = fill; s_tileY = y; s_tileH = h;
+    tileBody(x, y, w, h, fill, fill);
+    spr.drawRoundRect(x - sh, Y(y), w, h, theme.kRadius, blend(theme.kBg, theme.kSplitR, 1.0 - e));
+    spr.drawRoundRect(x + sh, Y(y), w, h, theme.kRadius, blend(theme.kBg, theme.kSplitA, 1.0 - e));
+    s_alpha = 1.0 - e;
+    txt(widgetLabel(s_old[i].widget), x + theme.kPadX - sh, y + theme.kPadY, TL_DATUM, FONT_LABEL, theme.kSplitR);
+    txt(widgetLabel(s_old[i].widget), x + theme.kPadX + sh, y + theme.kPadY, TL_DATUM, FONT_LABEL, theme.kSplitA);
+    s_alpha = 1.0;
+}
+function brickKey(i) {
+    let k = ~~(mix(0, s_bricks[i].widget));
+    k = mix(k, ~~s_bricks[i].w); k = mix(k, ~~s_bricks[i].h);
+    k = mix(k, q(s_bricks[i].lit, 0.02)); k = mix(k, s_bricks[i].style); k = mix(k, I.live);
+    let bw = ~~(~~s_bricks[i].w), bh = ~~(~~s_bricks[i].h);
+    switch (s_bricks[i].widget) {
+        case W_GEAR:    k = mix(k, s_gearShown); k = mix(k, q(I.gearFit, 0.2));
+                        if (s_now - s_gearSwapMs < ~~theme.kGearSwapMs + 40) k = mix(k, ~~(s_now / 16)); break;
+        case W_GFORCE:  k = mix(k, q(s_v[V_LAT], 0.02)); k = mix(k, q(s_v[V_LONG], 0.02)); k = mix(k, s_gSeq); break;
+        case W_INCLINE: k = mix(k, q(s_v[V_GRADE], 0.15)); k = mix(k, q(D.baroKpa, 0.1)); break;
+        case W_POWER:   k = mix(k, ~~lroundf(s_v[V_HP])); break;
+        case W_NOTES:   k = mix(k, s_noteHash); k = mix(k, s_noteN);
+                        k = mix(k, scrollOffset(s_noteN * notesRowH(bw, bh) - notesBody(bh))); break;
+        case W_TEMPS:   k = mix(k, q(s_v[V_ECT], 1)); k = mix(k, q(s_v[V_IAT], 1)); k = mix(k, q(s_v[V_CAB], 1));
+                        k = mix(k, q(s_v[V_VOLT], 0.1)); k = mix(k, q(I.warmth, 0.125)); break;
+        case W_FUEL:    k = mix(k, q(s_v[V_KMPL], 0.1)); k = mix(k, q(s_v[V_TRIP], 0.1)); k = mix(k, q(s_v[V_LPH], 0.1));
+                        k = mix(k, I.lambda); k = mix(k, q(s_v[V_STFT], 2.5)); k = mix(k, q(s_v[V_LTFT], 2.5)); k = mix(k, s_sparkSeq); break;
+        case W_ENGINE:  k = mix(k, ~~(s_now / 100)); break;
+        case W_REC:     k = mix(k, D.recording); k = mix(k, D.sampleCount / 10); k = mix(k, s_now / (D.recording ? 100 : 1000)); k = mix(k, s_sparkSeq); break;
+        case W_RETUNE:  k = mix(k, ~~(s_now / 120)); break;
+        default: break;
+    }
+    return k;
+}
+function notesCardShown() {
+    for (let i = ~~(0); i < s_brickCount; i++) if (s_bricks[i].widget == W_NOTES) return true;
+    return false;
+}
+function drawInfoBar() {
+    let y0 = ~~(theme.kScreenH - theme.kInfoBarH);
+    if (y0 + theme.kInfoBarH < s_bandY || y0 >= s_bandY + theme.kBandH) return;
+    spr.fillRect(0, Y(y0), theme.kScreenW, theme.kInfoBarH, theme.kBg);
+    s_cFill = theme.kBg; s_cFill2 = theme.kBg; s_tileY = y0; s_tileH = theme.kInfoBarH;
+    s_alpha = 1.0;
+    let cy = ~~(y0 + theme.kInfoBarH / 2);
+    
+    let px = ~~(theme.kScreenW - theme.kMargin - 4);
+    for (let p = ~~(PRESET_COUNT - 1); p >= 0; p--) {
+        let pw = ~~((p == s_preset) ? 12 : 4);
+        px -= pw;
+        spr.fillRoundRect(px, Y(cy - 1), pw, 3, 1, p == s_preset ? theme.kAmber : theme.kWireHi);
+        px -= 4;
+    }
+    if (s_preset == PRESET_DYNAMIC) {                        
+        spr.fillCircle(px - 4, Y(cy), 2, s_smart ? theme.kAmber : theme.kWireHi);
+        px -= 10;
+    }
+    let toastOn = s_toast[0] && (s_now - s_toastMs) < ~~theme.kPresetToastMs;
+    let tx = ~~(theme.kMargin + 2);
+    let onCard = notesCardShown() && I.topMsg < MSG_COUNT && I.topPrio >= 4;
+    if (toastOn) {
+        s_alpha = easeOutCubic((s_now - s_toastMs) / +theme.kInfoSlideMs);
+        txt(s_toast, tx + ~~((1.0 - s_alpha) * 14), cy, ML_DATUM, FONT_LABEL, theme.kAmber);
+    } else if (onCard) {                                     
+        txt("B " + DOT + " ACKNOWLEDGE TOP NOTE", tx, cy, ML_DATUM, FONT_LABEL, theme.kLabel);
+    } else if (I.topMsg < MSG_COUNT) {
+        let e = easeOutCubic((s_now - s_infoMs) / +theme.kInfoSlideMs);
+        let c = ~~(sevColor(I.msgs[I.topMsg].sev));
+        spr.fillRect(tx, Y(cy - 5), 3, 11, blend(theme.kBg, c, e));
+        s_alpha = e;
+        txt(I.msgs[I.topMsg].text, tx + 9 + ~~((1.0 - e) * 14), cy + 1, ML_DATUM, FONT_TEXT,
+            I.msgs[I.topMsg].sev >= SEV_ADV ? c : theme.kAmber);
+        if (I.activeCount > 1) {
+            let b = "";
+            b = __snprintf( (6), "+%d", I.activeCount - 1);
+            txt(b, px - 4, cy, MR_DATUM, FONT_LABEL, theme.kLabel);
+        }
+    } else {
+        txt("ALL NOMINAL", tx, cy, ML_DATUM, FONT_LABEL, theme.kLabel);
+    }
+    s_alpha = 1.0;
+}
+function infoKey() {
+    let k = ~~(mix(I.topMsg, I.activeCount));
+    if (I.topMsg < MSG_COUNT) for (let i = ~~(0); i < 30 && I.msgs[I.topMsg].text.charCodeAt(i); i++) k = mix(k, I.msgs[I.topMsg].text.charCodeAt(i));
+    if (s_now - s_infoMs < ~~theme.kInfoSlideMs + 40) k = mix(k, ~~(s_now / 16));
+    let toastOn = s_toast[0] && (s_now - s_toastMs) < ~~theme.kPresetToastMs;
+    k = mix(k, toastOn); if (toastOn) k = mix(k, ~~(s_now / 16));
+    k = mix(k, s_smart); k = mix(k, s_preset); k = mix(k, notesCardShown());
+    return k;
+}
+function drawSplash() {
+    let t = ~~(~~(s_now - s_splashMs));
+    spr.fillSprite(theme.kBg);
+    let cw = ~~(288), ch = ~~(150);
+    let cx = ~~((theme.kScreenW - cw) / 2);
+    if (t < 160) {                                                    
+        spr.drawRoundRect(cx, Y(95 + ~~(t / 4)), cw, ch, 10, theme.kWire);
+        spr.drawRoundRect(cx, Y(95), cw, ch, 10, theme.kWireHi);
+        return;
+    }
+    let rise = easeOutBack((t - 160) / 650.0);
+    let cy = ~~(45 + ~~((1.0 - rise) * 50));
+    let out = clamp01((t - (theme.kSplashMs - 500)) / 500.0);   
+    let fill = ~~(blend(theme.kCoral, theme.kGhost, out));
+    let fill2 = ~~(blend(theme.kCoralDeep, theme.kGhost, out));
+    let bodyTop = ~~(blend(theme.kBg, fill, 1.0 - out * out));
+    let bodyBot = ~~(blend(theme.kBg, fill2, 1.0 - out * out));
+    if (out > 0.0) {                                                 
+        let sh = ~~(1 + ~~(out * 4));
+        spr.drawRoundRect(cx - sh, Y(cy), cw, ch, 10, blend(theme.kBg, theme.kSplitR, 1.0 - out));
+        spr.drawRoundRect(cx + sh, Y(cy), cw, ch, 10, blend(theme.kBg, theme.kSplitA, 1.0 - out));
+    }
+    tileBody(cx, cy, cw, ch, bodyTop, bodyBot);
+    s_cFill = bodyTop; s_cFill2 = bodyBot; s_tileY = cy; s_tileH = ch;
+    if (out < 0.9) hatch(cx + ~~(cw / 2), cy + 8, ~~(cw / 2) - 8, ch - 16, blend(bodyBot, theme.kCoralDeep, 0.35));
+    s_alpha = (1.0 - out) * clamp01((t - 500) / 300.0);
+    txt("IGNITION " + DOT + " ON", cx + 14, cy + 12, TL_DATUM, FONT_LABEL, theme.kCoralLabel);
+    txt("01/01", cx + cw - 14, cy + 12, TR_DATUM, FONT_LABEL, theme.kCoralLabel);
+    s_alpha = 1.0 - out;
+    
+    let c1 = "";
+    for (let line = ~~(0); line < 2; line++) {
+        let s = line == 0 ? "WELCOME TO" : "HONDA";
+        let x = ~~(cx + 14), y = ~~(cy + (line == 0 ? 58 : 84));
+        for (let i = ~~(0); s[i]; i++) {
+            c1 = String(s[i]);
+            let w = ~~(advance(c1, FONT_TITLE));
+            let ti = ~~(t - 650 - (line * 10 + i) * 70);
+            if (ti > 0 && s[i] != ' ') {
+                if (ti < 120) spr.drawRect(x, Y(y - 18), w - 1, 20, blend(bodyTop, theme.kInk, 0.5 * (1.0 - out)));
+                else {
+                    let keep = s_alpha;
+                    s_alpha = keep * clamp01((ti - 120) / 180.0);
+                    txt(c1, x, y, BL_DATUM, FONT_TITLE, theme.kInk);
+                    s_alpha = keep;
+                }
+            }
+            x += w;
+        }
+    }
+    
+    let air = "AIRLINES";
+    let ax = ~~(cx + 14);
+    for (let i = ~~(0); air[i]; i++) {
+        c1 = String(air[i]);
+        let keep = s_alpha;
+        s_alpha = keep * clamp01((t - 2050 - i * 110) / 300.0);
+        txt(c1, ax, cy + ch - 16, ML_DATUM, FONT_LABEL, theme.kCoralLabel);
+        s_alpha = keep;
+        ax += advance(c1, FONT_LABEL) + 6;
+    }
+    
+    for (let k = ~~(0); k < 4; k++) {
+        let bh = ~~(3 + ((k * 5 + ~~(t / 110)) % 9));
+        spr.fillRect(cx + cw - 30 + k * 4, Y(cy + ch - 12 - bh), 2, bh, blend(bodyBot, theme.kInk, 0.8 * (1.0 - out)));
+    }
+    let gx = [190, 214, 226, 202, 238];
+    let gy = [58, 46, 70, 82, 60];
+    for (let k = ~~(0); k < 5; k++) {
+        if (((~~(t / 170)) + k * 3) % 5 == 0) continue;
+        spr.fillRect(cx + gx[k], Y(cy + gy[k]), 2, 3 + (k % 2) * 3, blend(bodyTop, theme.kInk, 0.45 * (1.0 - out)));
+    }
+    s_alpha = 1.0;
+}
+function backlight(duty) {
+
+    ledcWrite(PIN_TFT_BACKLIGHT, duty);
+
+    ledcWrite(BL_LEDC_CHANNEL, duty);
+
+}
+function begin() {
+    tft.init();
+    tft.setRotation(TFT_ROTATION);
+    tft.fillScreen(theme.kBg);
+
+    ledcAttach(PIN_TFT_BACKLIGHT, BL_LEDC_FREQ_HZ, BL_LEDC_RES_BITS);
+
+    ledcSetup(BL_LEDC_CHANNEL, BL_LEDC_FREQ_HZ, BL_LEDC_RES_BITS);
+    ledcAttachPin(PIN_TFT_BACKLIGHT, BL_LEDC_CHANNEL);
+
+    backlight(BL_DEFAULT_LEVEL);
+    spr.setColorDepth(16);
+    spr.createSprite(theme.kScreenW, theme.kBandH);
+    spr.setCallback(pixelUnder);
+    for (let i = ~~(0); i < V_COUNT; i++) s_v[i] = 0.0;
+    for (let k = ~~(0); k < kGSeg; k++) s_gPeak[k] = 0.0;
+    for (let w = ~~(0); w < W_COUNT; w++) for (let k = ~~(0); k < kSpark; k++) s_spark[w][k] = 0.0;
+    s_on = true;
+    s_preset = PRESET_DYNAMIC;
+    s_brickCount = 0;
+    rebuild(false);
+}
+function startSplash(now) { s_splash = true; s_splashMs = now; }
+function inSplash(now) { return s_splash && (now - s_splashMs) < ~~theme.kSplashMs; }
+function skipSplash(now) { if (s_splash) s_splashMs = now - theme.kSplashMs; }
+function nextPreset(now) {
+    s_now = now;
+    if (s_splash) return;
+    s_preset = (s_preset + 1) % PRESET_COUNT;
+    rebuild(true);
+    toast(presetName(s_preset), now);
+}
+function preset() { return s_preset; }
+function toggleSmart(now) {
+    s_smart = !s_smart;
+    s_now = now;
+    if (s_preset == PRESET_DYNAMIC && !s_splash) rebuild(true);   
+    toast(s_smart ? "SMART ENLARGE " + DOT + " ON" : "SMART ENLARGE " + DOT + " OFF", now);
+}
+function smart() { return s_smart; }
+function setScreenOn(on) {
+    s_on = on;
+    backlight(on ? BL_DEFAULT_LEVEL : 0);
+    if (!on) tft.fillScreen(TFT_BLACK);
+    s_forceFull = true;
+}
+function screenOn() { return s_on; }
+function toast(t, now) {
+    s_toast = __snprintf( (28), "%s", t);
+    s_toastMs = now;
+}
+function prePass() {
+    s_v[V_LAT]   = smoothTo(s_v[V_LAT],   D.latG,     0.08);
+    s_v[V_LONG]  = smoothTo(s_v[V_LONG],  D.longG - I.gradePct / 100.0, 0.08);
+    s_v[V_GRADE] = smoothTo(s_v[V_GRADE], I.gradePct, 0.30);
+    s_v[V_ECT]   = smoothTo(s_v[V_ECT],   D.coolantC, 0.50);
+    s_v[V_IAT]   = smoothTo(s_v[V_IAT],   D.iatC,     0.50);
+    s_v[V_CAB]   = smoothTo(s_v[V_CAB],   D.cabinC,   1.00);
+    s_v[V_VOLT]  = smoothTo(s_v[V_VOLT],  D.batteryV, 0.30);
+    s_v[V_KMPL]  = smoothTo(s_v[V_KMPL],  I.kmplInst, 0.40);
+    s_v[V_TRIP]  = smoothTo(s_v[V_TRIP],  I.kmplTrip, 0.50);
+    s_v[V_LPH]   = smoothTo(s_v[V_LPH],   I.fuelLph,  0.40);
+    s_v[V_STFT]  = smoothTo(s_v[V_STFT],  D.stftPct,  0.20);
+    s_v[V_LTFT]  = smoothTo(s_v[V_LTFT],  D.ltftPct,  0.50);
+    s_v[V_HP]    = smoothTo(s_v[V_HP],    I.engineHp, 0.12);
+
+    if (I.gear != s_gearShown) { s_gearPrev = s_gearShown; s_gearShown = I.gear; s_gearSwapMs = s_now; }
+
+    
+    let lat = s_v[V_LAT], lon = s_v[V_LONG];
+    let mag = sqrtf(lat * lat + lon * lon), ang = atan2f(lat, lon);
+    for (let k = ~~(0); k < kGSeg; k++) {
+        let d = cosf(k * 6.2831853 / kGSeg - ang);
+        let v = d > 0.0 ? mag * d : 0.0;
+        s_gPeak[k] -= s_dt * 0.02;
+        if (s_gPeak[k] < v) s_gPeak[k] = v;
+        if (s_gPeak[k] < 0.0) s_gPeak[k] = 0.0;
+    }
+    if (s_now - s_gMs >= 250) { s_gMs = s_now; s_gSeq++; }
+
+    if (s_now - s_sparkMs >= ~~theme.kSparkSampleMs) {
+        s_sparkMs = s_now;
+        s_spark[W_FUEL][s_sparkHead]    = s_v[V_KMPL] >= 99.0 ? 25.0 : s_v[V_KMPL];
+        s_spark[W_INCLINE][s_sparkHead] = s_v[V_GRADE];
+        s_spark[W_GFORCE][s_sparkHead]  = mag;
+        s_spark[W_TEMPS][s_sparkHead]   = s_v[V_ECT];
+        s_sparkHead = (s_sparkHead + 1) % kSpark;
+        s_sparkSeq++;
+    }
+
+    if (I.topMsg != s_infoShown) { s_infoShown = I.topMsg; s_infoMs = s_now; }
+    if (D.recording && !s_wasRec) s_recStartMs = s_now;
+    s_wasRec = D.recording;
+
+    collectNotes();
+    
+    if (s_preset != PRESET_DYNAMIC && I.topMsg < MSG_COUNT && I.topPrio >= 9) {
+        s_preset = PRESET_DYNAMIC;
+        rebuild(true);
+        toast("ALERT", s_now);
+    }
+    
+    if (s_preset == PRESET_DYNAMIC) {
+        let h = ~~(wantHero());
+        let n = wantNotes();
+        if (h != s_heroW || n != s_notesOn) {
+            let urgent = (h == W_NOTES && s_heroW != W_NOTES) || (n && !s_notesOn && s_notePrio >= 6);
+            let key = ~~(h * 2 + (n ? 1 : 0));
+            if (key != s_pendKey) { s_pendKey = key; s_pendMs = s_now; }
+            if (urgent || ((s_now - s_pendMs) >= ~~theme.kLayoutSettleMs &&
+                           (s_now - s_layoutMs) >= ~~theme.kLayoutDwellMs)) rebuild(true);
+        } else {
+            s_pendKey = -1;
+        }
+    }
+
+    
+    for (let i = ~~(0); i < s_brickCount; i++) {
+        if (s_bricks[i].moving) continue;
+        let want = ~~(wantStyle(i));
+        if (want != s_bricks[i].style) {
+            s_bricks[i].prevStyle = s_bricks[i].lit >= 1.0 ? s_bricks[i].style : s_bricks[i].prevStyle;
+            s_bricks[i].style = want;
+            s_bricks[i].lit = 0.0;
+        }
+        if (s_bricks[i].lit < 1.0) s_bricks[i].lit = clamp01(s_bricks[i].lit + s_dt * 1000.0 / theme.kLitBlendMs);
+    }
+}
+function render(d, ins, now) {
+    D = __clone(d); I = __clone(ins);
+    s_dt = (now - s_lastNow) / 1000.0;
+    if (s_dt > 0.2) s_dt = 0.2;
+    s_lastNow = now; s_now = now;
+    if (I.topMsg < MSG_COUNT && I.topPrio >= 8 &&
+        (I.topMsg != s_wokeMsg || I.msgs[I.topMsg].sinceMs != s_wokeSince)) {
+        s_wokeMsg = I.topMsg; s_wokeSince = I.msgs[I.topMsg].sinceMs;
+        if (!s_on) setScreenOn(true);                  
+    }
+    if (!s_on) return;
+
+    if (s_splash) {
+        if (inSplash(now)) {
+            for (s_bandY = 0; s_bandY < theme.kScreenH; s_bandY += theme.kBandH) {
+                drawSplash();
+                spr.pushSprite(0, s_bandY);
+            }
+            return;
+        }
+        s_splash = false;
+        s_preset = PRESET_DYNAMIC;
+        collectNotes();
+        s_brickCount = 0;                         
+        rebuild(false);
+    }
+
+    prePass();
+
+    let exiting = s_oldCount > 0 && (now - s_exitMs) < ~~theme.kExitMs;
+    if (!exiting) s_oldCount = 0;
+
+    let anyMoving = exiting;
+    for (let i = ~~(0); i < s_brickCount; i++) {
+        let el = ~~(elapsed(i));
+        if (s_bricks[i].moving) {
+            anyMoving = true;
+            if (el < 0) {
+                if (s_bricks[i].retained) {      
+                    let f = 1.0 - clamp01((now - s_transMs) / +theme.kExitMs);
+                    s_bricks[i].light = fminf(s_bricks[i].light, f);
+                    s_bricks[i].content = fminf(s_bricks[i].content, f);
+                }
+                continue;
+            }
+            if (s_bricks[i].retained) {          
+                s_bricks[i].retained = 0;
+                s_bricks[i].style = wantStyle(i);
+                s_bricks[i].prevStyle = s_bricks[i].style;
+                s_bricks[i].lit = 1.0;
+                s_bricks[i].light = 0.0;
+                s_bricks[i].content = 0.0;
+            }
+            let t = el / +theme.kMoveMs;
+            if (t >= 1.0) {
+                s_bricks[i].moving = false;
+                s_bricks[i].x = s_bricks[i].tx; s_bricks[i].y = s_bricks[i].ty;
+                s_bricks[i].w = s_bricks[i].tw; s_bricks[i].h = s_bricks[i].th;
+            } else {
+                tweenRect(i, t);
+                s_bricks[i].x = s_tx; s_bricks[i].y = s_ty; s_bricks[i].w = s_tw; s_bricks[i].h = s_th;
+            }
+        } else if (s_bricks[i].light < 1.0) {
+            s_bricks[i].light = clamp01(s_bricks[i].light + s_dt * 1000.0 / theme.kLightMs);
+        } else if (s_bricks[i].content < 1.0) {
+            s_bricks[i].content = clamp01(s_bricks[i].content + s_dt * 1000.0 / theme.kContentFadeMs);
+        }
+    }
+
+    let full = s_forceFull || anyMoving;
+    for (let i = ~~(0); i < s_brickCount; i++) {
+        let k = ~~(brickKey(i));
+        s_dirty[i] = full || s_bricks[i].light < 1.0 || s_bricks[i].content < 1.0 || s_bricks[i].lit < 1.0 || k != s_bricks[i].key;
+        s_bricks[i].key = k;
+    }
+    let ik = ~~(infoKey());
+    let infoDirty = full || ik != s_infoKey;
+    s_infoKey = ik;
+
+    for (s_bandY = 0; s_bandY < theme.kScreenH; s_bandY += theme.kBandH) {
+        let x0 = ~~(theme.kScreenW), x1 = ~~(0);
+        if (full) { x0 = 0; x1 = theme.kScreenW; }
+        for (let i = ~~(0); i < s_brickCount && !full; i++) {
+            if (!s_dirty[i]) continue;
+            if (s_bricks[i].y < s_bandY + theme.kBandH && s_bricks[i].y + s_bricks[i].h > s_bandY) {
+                if (~~s_bricks[i].x < x0) x0 = ~~s_bricks[i].x;
+                if (~~(s_bricks[i].x + s_bricks[i].w) > x1) x1 = ~~(s_bricks[i].x + s_bricks[i].w);
+            }
+        }
+        if (infoDirty && s_bandY + theme.kBandH > theme.kScreenH - theme.kInfoBarH) { x0 = 0; x1 = theme.kScreenW; }
+        if (x1 <= x0) continue;
+        if (x0 < 0) x0 = 0;
+        if (x1 > theme.kScreenW) x1 = theme.kScreenW;
+        spr.fillSprite(theme.kBg);
+        if (exiting) for (let i = ~~(0); i < s_oldCount; i++) drawExit(i);
+        for (let i = ~~(0); i < s_brickCount; i++) drawBrick(i);
+        drawInfoBar();
+        if (x0 == 0 && x1 == theme.kScreenW) spr.pushSprite(0, s_bandY);
+        else spr.pushSprite(x0, s_bandY, x0, 0, x1 - x0, theme.kBandH);
+    }
+    s_forceFull = anyMoving;
+}
+return { R_BORDER, R_DIM, R_FILL, R_FILL2, R_INK, R_LAB, R_SEG, V_CAB, V_COUNT, V_ECT, V_GRADE, V_HP, V_IAT, V_KMPL, V_LAT, V_LONG, V_LPH, V_LTFT, V_STFT, V_TRIP, V_VOLT, Y, advance, backlight, begin, blend, brickKey, clamp01, clipBox, col, collectNotes, cornerInset, dotRow, drawBrick, drawExit, drawInfoBar, drawSplash, easeInOutSine, easeOutBack, easeOutCubic, ectColor, elapsed, fillAt, gDial, gWord, hatch, header, inSplash, infoKey, lambdaShort, layoutAll, lerpf, mix, nextPreset, notesBody, notesCardShown, notesRowH, pixelUnder, prePass, preset, presetName, q, rebuild, render, resolvePalette, restoreClip, role, screenOn, scrollOffset, segBar, segBarC, setScreenOn, setTarget, sevColor, skipSplash, smart, smoothTo, sparkBars, startSplash, tempRow, tile, tileBody, toast, toggleSmart, tweenRect, txt, txtW, useFont, vrun, wEngine, wFuel, wGForce, wGear, wIncline, wNotes, wPower, wRec, wRetune, wTemps, wantHero, wantList, wantNotes, wantStyle, widgetLabel, __vars: { get D() { return D; }, set D(x) { D = x; }, get I() { return I; }, set I(x) { I = x; }, get kGSeg() { return kGSeg; }, set kGSeg(x) { kGSeg = x; }, get kSpark() { return kSpark; }, set kSpark(x) { kSpark = x; }, get s_alpha() { return s_alpha; }, set s_alpha(x) { s_alpha = x; }, get s_bandY() { return s_bandY; }, set s_bandY(x) { s_bandY = x; }, get s_bh() { return s_bh; }, set s_bh(x) { s_bh = x; }, get s_brickCount() { return s_brickCount; }, set s_brickCount(x) { s_brickCount = x; }, get s_bricks() { return s_bricks; }, set s_bricks(x) { s_bricks = x; }, get s_bw() { return s_bw; }, set s_bw(x) { s_bw = x; }, get s_bx() { return s_bx; }, set s_bx(x) { s_bx = x; }, get s_by() { return s_by; }, set s_by(x) { s_by = x; }, get s_cBorder() { return s_cBorder; }, set s_cBorder(x) { s_cBorder = x; }, get s_cDim() { return s_cDim; }, set s_cDim(x) { s_cDim = x; }, get s_cFill() { return s_cFill; }, set s_cFill(x) { s_cFill = x; }, get s_cFill2() { return s_cFill2; }, set s_cFill2(x) { s_cFill2 = x; }, get s_cInk() { return s_cInk; }, set s_cInk(x) { s_cInk = x; }, get s_cLab() { return s_cLab; }, set s_cLab(x) { s_cLab = x; }, get s_cSeg() { return s_cSeg; }, set s_cSeg(x) { s_cSeg = x; }, get s_dirty() { return s_dirty; }, set s_dirty(x) { s_dirty = x; }, get s_dt() { return s_dt; }, set s_dt(x) { s_dt = x; }, get s_exitMs() { return s_exitMs; }, set s_exitMs(x) { s_exitMs = x; }, get s_font() { return s_font; }, set s_font(x) { s_font = x; }, get s_forceFull() { return s_forceFull; }, set s_forceFull(x) { s_forceFull = x; }, get s_gMs() { return s_gMs; }, set s_gMs(x) { s_gMs = x; }, get s_gPeak() { return s_gPeak; }, set s_gPeak(x) { s_gPeak = x; }, get s_gSeq() { return s_gSeq; }, set s_gSeq(x) { s_gSeq = x; }, get s_gearPrev() { return s_gearPrev; }, set s_gearPrev(x) { s_gearPrev = x; }, get s_gearShown() { return s_gearShown; }, set s_gearShown(x) { s_gearShown = x; }, get s_gearSwapMs() { return s_gearSwapMs; }, set s_gearSwapMs(x) { s_gearSwapMs = x; }, get s_heroW() { return s_heroW; }, set s_heroW(x) { s_heroW = x; }, get s_infoKey() { return s_infoKey; }, set s_infoKey(x) { s_infoKey = x; }, get s_infoMs() { return s_infoMs; }, set s_infoMs(x) { s_infoMs = x; }, get s_infoShown() { return s_infoShown; }, set s_infoShown(x) { s_infoShown = x; }, get s_lastNow() { return s_lastNow; }, set s_lastNow(x) { s_lastNow = x; }, get s_layoutMs() { return s_layoutMs; }, set s_layoutMs(x) { s_layoutMs = x; }, get s_next() { return s_next; }, set s_next(x) { s_next = x; }, get s_noteHash() { return s_noteHash; }, set s_noteHash(x) { s_noteHash = x; }, get s_noteMajor() { return s_noteMajor; }, set s_noteMajor(x) { s_noteMajor = x; }, get s_noteN() { return s_noteN; }, set s_noteN(x) { s_noteN = x; }, get s_notePrio() { return s_notePrio; }, set s_notePrio(x) { s_notePrio = x; }, get s_noteSev() { return s_noteSev; }, set s_noteSev(x) { s_noteSev = x; }, get s_notes() { return s_notes; }, set s_notes(x) { s_notes = x; }, get s_notesOn() { return s_notesOn; }, set s_notesOn(x) { s_notesOn = x; }, get s_notesT0() { return s_notesT0; }, set s_notesT0(x) { s_notesT0 = x; }, get s_now() { return s_now; }, set s_now(x) { s_now = x; }, get s_old() { return s_old; }, set s_old(x) { s_old = x; }, get s_oldCount() { return s_oldCount; }, set s_oldCount(x) { s_oldCount = x; }, get s_on() { return s_on; }, set s_on(x) { s_on = x; }, get s_pendKey() { return s_pendKey; }, set s_pendKey(x) { s_pendKey = x; }, get s_pendMs() { return s_pendMs; }, set s_pendMs(x) { s_pendMs = x; }, get s_preset() { return s_preset; }, set s_preset(x) { s_preset = x; }, get s_recStartMs() { return s_recStartMs; }, set s_recStartMs(x) { s_recStartMs = x; }, get s_smart() { return s_smart; }, set s_smart(x) { s_smart = x; }, get s_spark() { return s_spark; }, set s_spark(x) { s_spark = x; }, get s_sparkHead() { return s_sparkHead; }, set s_sparkHead(x) { s_sparkHead = x; }, get s_sparkMs() { return s_sparkMs; }, set s_sparkMs(x) { s_sparkMs = x; }, get s_sparkSeq() { return s_sparkSeq; }, set s_sparkSeq(x) { s_sparkSeq = x; }, get s_splash() { return s_splash; }, set s_splash(x) { s_splash = x; }, get s_splashMs() { return s_splashMs; }, set s_splashMs(x) { s_splashMs = x; }, get s_th() { return s_th; }, set s_th(x) { s_th = x; }, get s_tileH() { return s_tileH; }, set s_tileH(x) { s_tileH = x; }, get s_tileY() { return s_tileY; }, set s_tileY(x) { s_tileY = x; }, get s_toast() { return s_toast; }, set s_toast(x) { s_toast = x; }, get s_toastMs() { return s_toastMs; }, set s_toastMs(x) { s_toastMs = x; }, get s_trC() { return s_trC; }, set s_trC(x) { s_trC = x; }, get s_trHi() { return s_trHi; }, set s_trHi(x) { s_trHi = x; }, get s_trLab() { return s_trLab; }, set s_trLab(x) { s_trLab = x; }, get s_trLo() { return s_trLo; }, set s_trLo(x) { s_trLo = x; }, get s_trV() { return s_trV; }, set s_trV(x) { s_trV = x; }, get s_transMs() { return s_transMs; }, set s_transMs(x) { s_transMs = x; }, get s_tw() { return s_tw; }, set s_tw(x) { s_tw = x; }, get s_tx() { return s_tx; }, set s_tx(x) { s_tx = x; }, get s_ty() { return s_ty; }, set s_ty(x) { s_ty = x; }, get s_v() { return s_v; }, set s_v(x) { s_v = x; }, get s_want() { return s_want; }, set s_want(x) { s_want = x; }, get s_wantN() { return s_wantN; }, set s_wantN(x) { s_wantN = x; }, get s_wasRec() { return s_wasRec; }, set s_wasRec(x) { s_wasRec = x; }, get s_wokeMsg() { return s_wokeMsg; }, set s_wokeMsg(x) { s_wokeMsg = x; }, get s_wokeSince() { return s_wokeSince; }, set s_wokeSince(x) { s_wokeSince = x; }, get spr() { return spr; }, set spr(x) { spr = x; } } };
+})();
+// ---- demo: transpiled from Demo.cpp ----
+const demo = (function () {
+
+let s_t0 = ~~(0), s_lastMs = ~~(0);
+let s_speed = 0.0, s_ect = 30.0, s_gear = 1;
+function begin(now) { s_t0 = now; s_lastMs = now; s_speed = 0.0; s_ect = 30.0; s_gear = 1; }
+function update(now) {
+    let dt = (now - s_lastMs) / 1000.0;
+    s_lastMs = now;
+    let t = fmodf((now - s_t0) / 1000.0, 120.0);
+
+    let d = TelemetryData();
+    let thr = 12.0, lat = 0.0, grade = 0.0, targetV = 0.0;
+    if (t < 8.0)        { targetV = 0; }                                  
+    else if (t < 30.0)  { targetV = 110; thr = 85; }                      
+    else if (t < 55.0)  { targetV = 55; thr = 40; lat = 0.45 * sinf(t * 1.3); }   
+    else if (t < 75.0)  { targetV = 45; thr = 60; grade = 9.0; }         
+    else if (t < 100.0) { targetV = 80; thr = 22; }                       
+    else if (t < 108.0) { targetV = 0;  thr = 11; }                       
+    else                 { targetV = 0; }                                  
+
+    let a = (targetV - s_speed) / 3.6 * 0.6;              
+    if (a > 3.0) a = 3.0;
+    if (a < -7.0) a = -7.0;
+    s_speed += a * 3.6 * dt;                                  
+    if (s_speed < 0) s_speed = 0;
+
+    
+    let shiftAt = thr > 70 ? vehicle.kShiftFlashRpm + 200 : 2600;
+    if (s_speed < 2.0) s_gear = 1;
+    else if (s_gear < vehicle.kNumGears && s_speed * vehicle.kGearRpmPerKmh[~~s_gear - 1] > shiftAt) s_gear++;
+    else if (s_gear > 1 && s_speed * vehicle.kGearRpmPerKmh[~~s_gear - 1] < 1300) s_gear--;
+    let rpm = s_speed * vehicle.kGearRpmPerKmh[~~s_gear - 1];
+    let floorRpm = (s_gear == 1 && thr > 15.0) ? 1800.0 : 780.0 + 30.0 * sinf(t * 3);  
+    if (rpm < floorRpm) rpm = floorRpm;
+
+    s_ect += ((t > 10 ? 90.0 : 60.0) - s_ect) * dt * 0.03;   
+
+    d.rpm = rpm;  d.speedKmh = s_speed;  d.coolantC = s_ect;  d.iatC = 38;
+    d.throttlePct = thr;  d.loadPct = 20 + thr * 0.7;
+    d.mapKpa = 28 + thr * 0.75;
+    d.timingAdv = s_speed < 2 ? 10 : 30 - thr * 0.15;
+    d.stftPct = 3 * sinf(t * 2.1);  d.ltftPct = 5;
+    d.batteryV = 14.2;  d.o2UpV = 0.45 + 0.4 * sinf(t * 6);  d.o2DownV = 0.68;
+    d.fuelSys = s_ect < 60 ? 1 : (thr > 80 ? 4 : 2);
+    Telemetry.writeEngine(d);
+    Telemetry.writeImu(lat, a / 9.81 + sinf(atanf(grade / 100.0)), lat * 20);
+    Telemetry.writeEnv(31, 96.5, 55);
+    Telemetry.setCanStatus(true, now);
+}
+return { begin, update, __vars: { get s_ect() { return s_ect; }, set s_ect(x) { s_ect = x; }, get s_gear() { return s_gear; }, set s_gear(x) { s_gear = x; }, get s_lastMs() { return s_lastMs; }, set s_lastMs(x) { s_lastMs = x; }, get s_speed() { return s_speed; }, set s_speed(x) { s_speed = x; }, get s_t0() { return s_t0; }, set s_t0(x) { s_t0 = x; } } };
+})();
+return { Telemetry, insights, revled, inputs, ui, demo };
+}

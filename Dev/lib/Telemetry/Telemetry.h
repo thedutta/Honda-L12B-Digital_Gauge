@@ -1,18 +1,16 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  Telemetry — the shared snapshot store.
+//  Telemetry — the shared RAW sensor snapshot store.
 //
-//  Producers (CAN task, IMU task, PowerEstimator) write their own fields; the
-//  render/LED/recorder consumers take a coherent snapshot(). A short portMUX
-//  critical section guarantees consistency without a task-blocking mutex, which
-//  matters on the single-core C3 (no priority inversion stalling the CAN task).
+//  Producers (OBD poller, IMU, BME280, demo source) write their own fields;
+//  consumers take a coherent snapshot(). Everything DERIVED (gear, mileage,
+//  power, grade, alerts, smart-mode focus) lives in Insights, not here.
 //
-//  Unknown / not-yet-read values are NAN (floats) or -1 (ints). Check isCanFresh()
-//  before trusting engine fields.
+//  A short portMUX critical section guarantees consistency without a mutex
+//  (no priority inversion stalling the CAN task on the single-core C3).
 // ─────────────────────────────────────────────────────────────────────────────
 #pragma once
 #include <stdint.h>
 
-// Plain-old-data snapshot passed around by value.
 struct TelemetryData {
     // ── Engine (OBD-II Mode 01) ──
     float rpm         = 0.0f;   // 0x0C
@@ -20,27 +18,29 @@ struct TelemetryData {
     float coolantC    = 0.0f;   // 0x05
     float iatC        = 0.0f;   // 0x0F
     float mapKpa      = 0.0f;   // 0x0B
-    float timingAdv   = 0.0f;   // 0x0E
-    float ltftPct     = 0.0f;   // 0x07
+    float timingAdv   = 0.0f;   // 0x0E  ° BTDC
     float stftPct     = 0.0f;   // 0x06
-    float throttlePct = 0.0f;   // 0x11
+    float ltftPct     = 0.0f;   // 0x07
+    float throttlePct = 0.0f;   // 0x11  raw TPS (L12B idles ~11%)
     float loadPct     = 0.0f;   // 0x04
-    float batteryV    = 0.0f;   // 0x42 (control module voltage)
+    float batteryV    = 0.0f;   // 0x42  control module voltage
+    float o2UpV       = 0.0f;   // 0x14  B1S1 narrowband volts
+    float o2DownV     = 0.0f;   // 0x15  B1S2 volts
+    uint8_t fuelSys   = 0;      // 0x03 A: 1 OL cold, 2 CL, 4 OL load/decel, 8 OL fault, 16 CL fault
+    uint8_t dtcCount  = 0;      // 0x01 A & 0x7F
+    bool    mil       = false;  // 0x01 A bit 7
 
-    // ── Derived ──
-    int8_t gear       = -1;     // 1..5, -1 = neutral/unknown
-    bool   shiftUp    = false;  // rpm >= shift threshold
+    // ── IMU (car frame, after mount-angle calibration) ──
+    // Specific force INCLUDING the gravity component — Insights separates
+    // grade from acceleration using d(speed)/dt.
+    float latG        = 0.0f;   // + = right
+    float longG       = 0.0f;   // + = forward
+    float yawDps      = 0.0f;   // + = turning right
 
-    // ── IMU (g) ──
-    float latG        = 0.0f;
-    float longG       = 0.0f;
-    float peakLatG    = 0.0f;
-    float peakLongG   = 0.0f;
-
-    // ── PowerEstimator ──
-    float powerHp     = 0.0f;
-    float peakPowerHp = 0.0f;
-    float zeroTo100s  = 0.0f;   // last completed 0-100 km/h time, 0 = none
+    // ── Environment (BME280, cabin) ──
+    float cabinC      = 0.0f;
+    float baroKpa     = 101.3f;
+    float humidityPct = 0.0f;
 
     // ── Meta ──
     bool     canOk        = false;
@@ -53,24 +53,18 @@ struct TelemetryData {
 class TelemetryStore {
 public:
     void begin();
-
-    // Coherent snapshot for consumers.
     TelemetryData snapshot() const;
 
-    // Producer-scoped writers (each locks briefly).
-    void writeEngine(const TelemetryData& src);   // copies engine + battery fields
-    void writeDerived(int8_t gear, bool shiftUp);
-    void writeImu(float latG, float longG, float peakLatG, float peakLongG);
-    void writePower(float hp, float peakHp, float zeroTo100s);
+    void writeEngine(const TelemetryData& src);   // engine + OBD status fields
+    void writeImu(float latG, float longG, float yawDps);
+    void writeEnv(float cabinC, float baroKpa, float humidityPct);
     void setCanStatus(bool ok, uint32_t stampMs);
     void setRecording(bool on, uint16_t runNumber, uint32_t sampleCount);
 
-    // True if a CAN update landed within timeoutMs.
     bool isCanFresh(uint32_t nowMs, uint32_t timeoutMs = 1000) const;
 
 private:
     TelemetryData data_;
 };
 
-// Single global instance (defined in Telemetry.cpp).
 extern TelemetryStore Telemetry;

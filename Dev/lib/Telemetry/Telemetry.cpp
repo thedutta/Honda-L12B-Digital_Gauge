@@ -1,7 +1,7 @@
 #include "Telemetry.h"
 #include <Arduino.h>
 
-// One spinlock guarding the store. Critical sections here copy ~80 bytes, so they
+// One spinlock guarding the store. Critical sections here copy ~100 bytes, so they
 // last well under a microsecond — negligible impact on CAN latency.
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -28,35 +28,32 @@ void TelemetryStore::writeEngine(const TelemetryData& s) {
     data_.iatC        = s.iatC;
     data_.mapKpa      = s.mapKpa;
     data_.timingAdv   = s.timingAdv;
-    data_.ltftPct     = s.ltftPct;
     data_.stftPct     = s.stftPct;
+    data_.ltftPct     = s.ltftPct;
     data_.throttlePct = s.throttlePct;
     data_.loadPct     = s.loadPct;
     data_.batteryV    = s.batteryV;
+    data_.o2UpV       = s.o2UpV;
+    data_.o2DownV     = s.o2DownV;
+    data_.fuelSys     = s.fuelSys;
+    data_.dtcCount    = s.dtcCount;
+    data_.mil         = s.mil;
     taskEXIT_CRITICAL(&s_mux);
 }
 
-void TelemetryStore::writeDerived(int8_t gear, bool shiftUp) {
+void TelemetryStore::writeImu(float latG, float longG, float yawDps) {
     taskENTER_CRITICAL(&s_mux);
-    data_.gear    = gear;
-    data_.shiftUp = shiftUp;
+    data_.latG   = latG;
+    data_.longG  = longG;
+    data_.yawDps = yawDps;
     taskEXIT_CRITICAL(&s_mux);
 }
 
-void TelemetryStore::writeImu(float latG, float longG, float peakLatG, float peakLongG) {
+void TelemetryStore::writeEnv(float cabinC, float baroKpa, float humidityPct) {
     taskENTER_CRITICAL(&s_mux);
-    data_.latG      = latG;
-    data_.longG     = longG;
-    data_.peakLatG  = peakLatG;
-    data_.peakLongG = peakLongG;
-    taskEXIT_CRITICAL(&s_mux);
-}
-
-void TelemetryStore::writePower(float hp, float peakHp, float zeroTo100s) {
-    taskENTER_CRITICAL(&s_mux);
-    data_.powerHp     = hp;
-    data_.peakPowerHp = peakHp;
-    data_.zeroTo100s  = zeroTo100s;
+    data_.cabinC      = cabinC;
+    data_.baroKpa     = baroKpa;
+    data_.humidityPct = humidityPct;
     taskEXIT_CRITICAL(&s_mux);
 }
 

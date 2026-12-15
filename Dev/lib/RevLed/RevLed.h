@@ -1,0 +1,35 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  RevLed — the 8 × WS2812 bar under the screen.
+//
+//  Priority (highest wins):
+//    1. STARTUP   warm white fades in → holds → fades out (ignition on = boot)
+//    2. ALERT     critical info message → whole bar breathes red
+//    3. NO-PUSH   first 30 s after engine start → whole bar cool dim blue
+//    4. CALM      no rpm > 3k for 5 min → bar fades away; floor it once to wake
+//    5. NORMAL    1 LED per 1000 rpm from the left, fractional last LED:
+//                   green  < power band (4.2k)
+//                   yellow ≥ power band, always solid
+//                   red    ≥ shift point − 500, always flashing 8 Hz
+//                 + COLD overlay: LED8 blue while far below operating temp,
+//                   and the red flash point drops toward 4k when cold.
+//
+//  All levels are in PERCEIVED brightness (CIE L*), capped at LED_MAX_PERCEIVED,
+//  then converted to linear PWM — see docs/LED_COLOR.md.
+// ─────────────────────────────────────────────────────────────────────────────
+#pragma once
+#include <stdint.h>
+#include "Telemetry.h"
+#include "Insights.h"
+
+enum LedMode : uint8_t { LED_STARTUP = 0, LED_ALERT, LED_NOPUSH, LED_CALM, LED_NORMAL, LED_OFF };
+
+namespace revled {
+
+void begin(uint32_t nowMs);                     // starts the startup sweep
+void compute(const TelemetryData& d, const InsightState& ins, uint32_t nowMs,
+             uint8_t out[][3]);                 // fills 8 × RGB (final PWM values)
+void show(const uint8_t frame[][3]);            // push to the strip (hardware only)
+uint8_t mode();                                 // current LedMode (for the UI / sim)
+bool calm();
+
+}  // namespace revled
