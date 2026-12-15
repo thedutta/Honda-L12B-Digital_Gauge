@@ -26,6 +26,9 @@
 #include "RevLed.h"
 #include "Ui.h"
 #include "Inputs.h"
+#if !FEATURE_DEMO
+#include "Sensors.h"
+#endif
 #if FEATURE_DEMO
 #include "Demo.h"
 #endif
@@ -71,7 +74,14 @@ static void handleInput(InputEvent ev, uint32_t now) {
             }
             break;
         case EV_B_LONG:  ui::setScreenOn(!ui::screenOn()); break;
+#if FEATURE_DEMO
         case EV_BOTH:    ui::toast("MENU  COMING SOON", now); break;
+#else
+        case EV_BOTH:                            // until the menu exists: re-level the IMU
+            sensors::requestLevel();
+            ui::toast("HOLD STILL  LEVELLING", now);
+            break;
+#endif
         default: break;
     }
 }
@@ -102,9 +112,11 @@ void setup() {
     ui::startSplash(now);      // WELCOME TO HONDA / A I R L I N E S
 #if FEATURE_DEMO
     demo::begin(now);
+#else
+    sensors::begin(now);       // GY-521 + GY-BMEP280; prints what it found over USB serial
 #endif
     // TODO(next): canbus::begin(Normal) + OBD Mode 01 poll scheduler (PID list in
-    // docs/DIAGNOSTIC_BRIEF.md), MPU6500 + BME280 drivers, recorder.
+    // docs/DIAGNOSTIC_BRIEF.md), recorder.
 #endif
 }
 
@@ -117,6 +129,14 @@ void loop() {
     uint32_t now = millis();
 #if FEATURE_DEMO
     demo::update(now);
+#else
+    {
+        static bool wasLevelling = false;
+        const InsightState& is = insights::state();
+        sensors::update(now, is.accelG, is.live && Telemetry.snapshot().speedKmh > 5.0f);
+        if (wasLevelling && !sensors::levelPending()) ui::toast("IMU LEVELLED", now);
+        wasLevelling = sensors::levelPending();
+    }
 #endif
     TelemetryData d = Telemetry.snapshot();
     insights::update(d, now);

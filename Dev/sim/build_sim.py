@@ -25,7 +25,7 @@ SRC_THEME = P('include', 'theme.h')
 SRC_FONTS = P('include', 'fonts', 'brio_fonts.h')
 SRC_PIO = P('platformio.ini')
 DIST = os.path.join(HERE, 'dist')
-EXCLUDE_LIBS = {'CanBus'}                       # sniffer-only
+EXCLUDE_LIBS = {'CanBus', 'Sensors'}            # sniffer-only / real I²C hardware
 # module load order (others are appended alphabetically)
 MODULE_ORDER = ['Telemetry', 'Insights', 'RevLed', 'Inputs', 'Ui', 'Demo']
 # extra JS put at the top of a module (hard-coded special cases)

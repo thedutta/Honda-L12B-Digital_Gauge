@@ -11,7 +11,7 @@ nothing that could be pulled low at power-on (a bus line or a button) sits on th
 
 | Signal | GPIO | Notes |
 |---|---|---|
-| I²C SDA | 0 | OLED + MPU6500 (+ reserved ADS1115 header). 4.7 kΩ pull-up → **3.3 V** |
+| I²C SCL / SDA | 0 / 1 | OLED + MPU6500 (+ reserved ADS1115 header). 4.7 kΩ pull-up → **3.3 V** |
 | I²C SCL | 1 | 4.7 kΩ pull-up → 3.3 V |
 | TFT MOSI | 3 | ILI9341 |
 | TFT SCK | 4 | ILI9341 |
@@ -26,7 +26,7 @@ nothing that could be pulled low at power-on (a bus line or a button) sits on th
 | Button RIGHT (act) | 6 | INPUT_PULLUP, non-strapping |
 | BOOT | 9 | **left as BOOT only** — never a button/bus, so it can't force download mode |
 
-`I²C_CLOCK = 400 kHz`. OLED I²C addr `0x3C`, MPU6500 `0x68`.
+`I²C_CLOCK = 400 kHz`. IMU `0x68` (or `0x69`), baro `0x76` (or `0x77`); both addresses are probed. Drivers: `Dev/lib/Sensors`.
 
 ## Power
 
@@ -68,8 +68,8 @@ nothing that could be pulled low at power-on (a bus line or a button) sits on th
 | OLED | 2.42" SSD1309, I²C |
 | TFT | 2.8" ILI9341 240×320, SPI (red board) |
 | CAN transceiver | VP230 / SN65HVD230 (3.3 V) |
-| IMU | MPU6500 6-axis (I²C, 0x68) |
-| Ambient sensor | BME280 temp/pressure/humidity (I²C, 0x76) |
+| IMU | GY-521 (MPU6050 family; clones read WHO_AM_I 0x68/0x70/0x72/0x98, all handled) (I²C, 0x68) |
+| Ambient sensor | GY-BMEP280: chip ID 0x58 = BMP280 (temp/pressure), 0x60 = BME280 (+humidity); detected at boot (I²C, 0x76/0x77) |
 | Shift-light | 8× WS2812B |
 | Buttons | 2× tactile |
 | Power | automotive USB charger board + 470 µF |

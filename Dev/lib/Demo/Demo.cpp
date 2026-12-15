@@ -54,6 +54,7 @@ void update(uint32_t now) {
     Telemetry.writeImu(lat, a / 9.81f + sinf(atanf(grade / 100.0f)), lat * 20);
     Telemetry.writeEnv(31, 96.5f, 55);
     Telemetry.setCanStatus(true, now);
+    Telemetry.setSensorStatus(true, true, true);
 }
 
 }  // namespace demo

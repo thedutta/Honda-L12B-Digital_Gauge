@@ -950,6 +950,7 @@ static void drawBrick(int i) {
     uint8_t wd = s_bricks[i].widget;
     if (!I.live && (wd == W_FUEL || wd == W_POWER || wd == W_TEMPS || wd == W_GEAR || wd == W_ENGINE))
         s_alpha *= 0.3f;                               // ECU data stale: dim, never pretend
+    if (!D.imuOk && (wd == W_GFORCE || wd == W_INCLINE)) s_alpha *= 0.3f;   // IMU missing
     s_bx = x; s_by = y; s_bw = w; s_bh = h;
     restoreClip();
     switch (s_bricks[i].widget) {
@@ -989,7 +990,7 @@ static void drawExit(int i) {
 static uint32_t brickKey(int i) {
     uint32_t k = mix(0, s_bricks[i].widget);
     k = mix(k, (int)s_bricks[i].w); k = mix(k, (int)s_bricks[i].h);
-    k = mix(k, q(s_bricks[i].lit, 0.02f)); k = mix(k, s_bricks[i].style); k = mix(k, I.live);
+    k = mix(k, q(s_bricks[i].lit, 0.02f)); k = mix(k, s_bricks[i].style); k = mix(k, I.live); k = mix(k, D.imuOk);
     int bw = (int)s_bricks[i].w, bh = (int)s_bricks[i].h;
     switch (s_bricks[i].widget) {
         case W_GEAR:    k = mix(k, s_gearShown); k = mix(k, q(I.gearFit, 0.2f));

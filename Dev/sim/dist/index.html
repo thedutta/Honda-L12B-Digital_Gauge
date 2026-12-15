@@ -120,11 +120,17 @@ summary{cursor:pointer}
       <ol class="warns" id="warns"></ol>
       <details><summary class="muted">Transpiled firmware JS</summary><pre>// ---- config.h #defines ----
 var FEATURE_DEMO = 1;   // the sim is the demo build (pio run -e demo)
-var PIN_I2C_SDA; try { PIN_I2C_SDA = (0); } catch (e) { PIN_I2C_SDA = undefined; }
-var PIN_I2C_SCL; try { PIN_I2C_SCL = (1); } catch (e) { PIN_I2C_SCL = undefined; }
+var PIN_I2C_SCL; try { PIN_I2C_SCL = (0); } catch (e) { PIN_I2C_SCL = undefined; }
+var PIN_I2C_SDA; try { PIN_I2C_SDA = (1); } catch (e) { PIN_I2C_SDA = undefined; }
 var I2C_CLOCK_HZ; try { I2C_CLOCK_HZ = (400000); } catch (e) { I2C_CLOCK_HZ = undefined; }
-var MPU6500_I2C_ADDR; try { MPU6500_I2C_ADDR = (0x68); } catch (e) { MPU6500_I2C_ADDR = undefined; }
-var BME280_I2C_ADDR; try { BME280_I2C_ADDR = (0x76); } catch (e) { BME280_I2C_ADDR = undefined; }
+var IMU_I2C_ADDR; try { IMU_I2C_ADDR = (0x68); } catch (e) { IMU_I2C_ADDR = undefined; }
+var IMU_I2C_ADDR_ALT; try { IMU_I2C_ADDR_ALT = (0x69); } catch (e) { IMU_I2C_ADDR_ALT = undefined; }
+var BARO_I2C_ADDR; try { BARO_I2C_ADDR = (0x76); } catch (e) { BARO_I2C_ADDR = undefined; }
+var BARO_I2C_ADDR_ALT; try { BARO_I2C_ADDR_ALT = (0x77); } catch (e) { BARO_I2C_ADDR_ALT = undefined; }
+var IMU_DEFAULT_FWD_AXIS; try { IMU_DEFAULT_FWD_AXIS = (0); } catch (e) { IMU_DEFAULT_FWD_AXIS = undefined; }
+var IMU_DEFAULT_FWD_SIGN; try { IMU_DEFAULT_FWD_SIGN = (1); } catch (e) { IMU_DEFAULT_FWD_SIGN = undefined; }
+var IMU_DEFAULT_UP_AXIS; try { IMU_DEFAULT_UP_AXIS = (2); } catch (e) { IMU_DEFAULT_UP_AXIS = undefined; }
+var IMU_DEFAULT_UP_SIGN; try { IMU_DEFAULT_UP_SIGN = (1); } catch (e) { IMU_DEFAULT_UP_SIGN = undefined; }
 var PIN_TFT_MOSI; try { PIN_TFT_MOSI = (3); } catch (e) { PIN_TFT_MOSI = undefined; }
 var PIN_TFT_SCK; try { PIN_TFT_SCK = (4); } catch (e) { PIN_TFT_SCK = undefined; }
 var PIN_TFT_CS; try { PIN_TFT_CS = (2); } catch (e) { PIN_TFT_CS = undefined; }
@@ -413,12 +419,15 @@ function TelemetryData() {
 
     
     let canOk = false;
+    let imuOk = false;  
+    let baroOk = false;
+    let hasHumidity = false;  
     let lastCanMs = ~~(0);
     let recording = false;
     let runNumber = ~~(0);
     let sampleCount = ~~(0);
 
-return { rpm, speedKmh, coolantC, iatC, mapKpa, timingAdv, stftPct, ltftPct, throttlePct, loadPct, batteryV, o2UpV, o2DownV, fuelSys, dtcCount, mil, latG, longG, yawDps, cabinC, baroKpa, humidityPct, canOk, lastCanMs, recording, runNumber, sampleCount };
+return { rpm, speedKmh, coolantC, iatC, mapKpa, timingAdv, stftPct, ltftPct, throttlePct, loadPct, batteryV, o2UpV, o2DownV, fuelSys, dtcCount, mil, latG, longG, yawDps, cabinC, baroKpa, humidityPct, canOk, imuOk, baroOk, hasHumidity, lastCanMs, recording, runNumber, sampleCount };
 }
 
 /* skipped: extern TelemetryStore Telemetry; */
@@ -647,6 +656,13 @@ function writeEnv(cabinC, baroKpa, humidityPct) {
     data_.humidityPct = humidityPct;
     
 }
+function setSensorStatus(imuOk, baroOk, hasHumidity) {
+    
+    data_.imuOk       = imuOk;
+    data_.baroOk      = baroOk;
+    data_.hasHumidity = hasHumidity;
+    
+}
 function setCanStatus(ok, stampMs) {
     
     data_.canOk     = ok;
@@ -666,7 +682,7 @@ function isCanFresh(nowMs, timeoutMs) {
     
     return ok;
 }
-return { begin, isCanFresh, setCanStatus, setRecording, snapshot, writeEngine, writeEnv, writeImu, __vars: {  } };
+return { begin, isCanFresh, setCanStatus, setRecording, setSensorStatus, snapshot, writeEngine, writeEnv, writeImu, __vars: {  } };
 })();
 // ---- insights: transpiled from Insights.cpp ----
 const insights = (function () {
@@ -808,7 +824,7 @@ function updateDynamics(d, dt, now) {
 
     
     
-    s_longEma = ema(s_longEma, d.longG, dt, 0.35);
+    s_longEma = ema(s_longEma, d.imuOk ? d.longG : s.accelG, dt, 0.35);   
     let sinT = s_longEma - s.accelG;
     if (sinT > 0.5) sinT = 0.5;
     if (sinT &lt; -0.5) sinT = -0.5;
@@ -2073,6 +2089,7 @@ function drawBrick(i) {
     let wd = ~~(s_bricks[i].widget);
     if (!I.live &amp;&amp; (wd == W_FUEL || wd == W_POWER || wd == W_TEMPS || wd == W_GEAR || wd == W_ENGINE))
         s_alpha *= 0.3;                               
+    if (!D.imuOk &amp;&amp; (wd == W_GFORCE || wd == W_INCLINE)) s_alpha *= 0.3;   
     s_bx = x; s_by = y; s_bw = w; s_bh = h;
     restoreClip();
     switch (s_bricks[i].widget) {
@@ -2109,7 +2126,7 @@ function drawExit(i) {
 function brickKey(i) {
     let k = ~~(mix(0, s_bricks[i].widget));
     k = mix(k, ~~s_bricks[i].w); k = mix(k, ~~s_bricks[i].h);
-    k = mix(k, q(s_bricks[i].lit, 0.02)); k = mix(k, s_bricks[i].style); k = mix(k, I.live);
+    k = mix(k, q(s_bricks[i].lit, 0.02)); k = mix(k, s_bricks[i].style); k = mix(k, I.live); k = mix(k, D.imuOk);
     let bw = ~~(~~s_bricks[i].w), bh = ~~(~~s_bricks[i].h);
     switch (s_bricks[i].widget) {
         case W_GEAR:    k = mix(k, s_gearShown); k = mix(k, q(I.gearFit, 0.2));
@@ -2549,6 +2566,7 @@ function update(now) {
     Telemetry.writeImu(lat, a / 9.81 + sinf(atanf(grade / 100.0)), lat * 20);
     Telemetry.writeEnv(31, 96.5, 55);
     Telemetry.setCanStatus(true, now);
+    Telemetry.setSensorStatus(true, true, true);
 }
 return { begin, update, __vars: { get s_ect() { return s_ect; }, set s_ect(x) { s_ect = x; }, get s_gear() { return s_gear; }, set s_gear(x) { s_gear = x; }, get s_lastMs() { return s_lastMs; }, set s_lastMs(x) { s_lastMs = x; }, get s_speed() { return s_speed; }, set s_speed(x) { s_speed = x; }, get s_t0() { return s_t0; }, set s_t0(x) { s_t0 = x; } } };
 })();
@@ -2574,7 +2592,7 @@ return { Telemetry, insights, revled, inputs, ui, demo };
 </script>
 <script>
 // ---- build info ----
-const SIM_BUILD = {"spiHz": 27000000, "builtAt": "2026-12-15 03:13", "srcHash": "22490945", "warnings": ["Ui.cpp: preprocessor conditional ignored (both branches kept): #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3", "Ui.cpp: preprocessor conditional ignored (both branches kept): #else", "ui: unknown namespace/object \"text\" stubbed (returns 0)"], "telemetryFields": [{"name": "rpm", "type": "float"}, {"name": "speedKmh", "type": "float"}, {"name": "coolantC", "type": "float"}, {"name": "iatC", "type": "float"}, {"name": "mapKpa", "type": "float"}, {"name": "timingAdv", "type": "float"}, {"name": "stftPct", "type": "float"}, {"name": "ltftPct", "type": "float"}, {"name": "throttlePct", "type": "float"}, {"name": "loadPct", "type": "float"}, {"name": "batteryV", "type": "float"}, {"name": "o2UpV", "type": "float"}, {"name": "o2DownV", "type": "float"}, {"name": "fuelSys", "type": "uint8_t"}, {"name": "dtcCount", "type": "uint8_t"}, {"name": "mil", "type": "bool"}, {"name": "latG", "type": "float"}, {"name": "longG", "type": "float"}, {"name": "yawDps", "type": "float"}, {"name": "cabinC", "type": "float"}, {"name": "baroKpa", "type": "float"}, {"name": "humidityPct", "type": "float"}, {"name": "canOk", "type": "bool"}, {"name": "lastCanMs", "type": "uint32_t"}, {"name": "recording", "type": "bool"}, {"name": "runNumber", "type": "uint16_t"}, {"name": "sampleCount", "type": "uint32_t"}], "modules": ["Telemetry", "insights", "revled", "inputs", "ui", "demo"]};
+const SIM_BUILD = {"spiHz": 27000000, "builtAt": "2026-12-15 12:57", "srcHash": "dcbb4084", "warnings": ["Ui.cpp: preprocessor conditional ignored (both branches kept): #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3", "Ui.cpp: preprocessor conditional ignored (both branches kept): #else", "ui: unknown namespace/object \"text\" stubbed (returns 0)"], "telemetryFields": [{"name": "rpm", "type": "float"}, {"name": "speedKmh", "type": "float"}, {"name": "coolantC", "type": "float"}, {"name": "iatC", "type": "float"}, {"name": "mapKpa", "type": "float"}, {"name": "timingAdv", "type": "float"}, {"name": "stftPct", "type": "float"}, {"name": "ltftPct", "type": "float"}, {"name": "throttlePct", "type": "float"}, {"name": "loadPct", "type": "float"}, {"name": "batteryV", "type": "float"}, {"name": "o2UpV", "type": "float"}, {"name": "o2DownV", "type": "float"}, {"name": "fuelSys", "type": "uint8_t"}, {"name": "dtcCount", "type": "uint8_t"}, {"name": "mil", "type": "bool"}, {"name": "latG", "type": "float"}, {"name": "longG", "type": "float"}, {"name": "yawDps", "type": "float"}, {"name": "cabinC", "type": "float"}, {"name": "baroKpa", "type": "float"}, {"name": "humidityPct", "type": "float"}, {"name": "canOk", "type": "bool"}, {"name": "imuOk", "type": "bool"}, {"name": "baroOk", "type": "bool"}, {"name": "hasHumidity", "type": "bool"}, {"name": "lastCanMs", "type": "uint32_t"}, {"name": "recording", "type": "bool"}, {"name": "runNumber", "type": "uint16_t"}, {"name": "sampleCount", "type": "uint32_t"}], "modules": ["Telemetry", "insights", "revled", "inputs", "ui", "demo"]};
 // ─────────────────────────────────────────────────────────────────────────────
 //  shim.js — crude TFT_eSPI / Arduino stand-ins for the browser sim.
 //  Inlined into dist/index.html by build_sim.py. Works in node too (no canvas
@@ -2999,11 +3017,17 @@ if (typeof module !== 'undefined') module.exports = { makeTft, sprintf, c565 };
 
 // ---- config.h #defines ----
 var FEATURE_DEMO = 1;   // the sim is the demo build (pio run -e demo)
-var PIN_I2C_SDA; try { PIN_I2C_SDA = (0); } catch (e) { PIN_I2C_SDA = undefined; }
-var PIN_I2C_SCL; try { PIN_I2C_SCL = (1); } catch (e) { PIN_I2C_SCL = undefined; }
+var PIN_I2C_SCL; try { PIN_I2C_SCL = (0); } catch (e) { PIN_I2C_SCL = undefined; }
+var PIN_I2C_SDA; try { PIN_I2C_SDA = (1); } catch (e) { PIN_I2C_SDA = undefined; }
 var I2C_CLOCK_HZ; try { I2C_CLOCK_HZ = (400000); } catch (e) { I2C_CLOCK_HZ = undefined; }
-var MPU6500_I2C_ADDR; try { MPU6500_I2C_ADDR = (0x68); } catch (e) { MPU6500_I2C_ADDR = undefined; }
-var BME280_I2C_ADDR; try { BME280_I2C_ADDR = (0x76); } catch (e) { BME280_I2C_ADDR = undefined; }
+var IMU_I2C_ADDR; try { IMU_I2C_ADDR = (0x68); } catch (e) { IMU_I2C_ADDR = undefined; }
+var IMU_I2C_ADDR_ALT; try { IMU_I2C_ADDR_ALT = (0x69); } catch (e) { IMU_I2C_ADDR_ALT = undefined; }
+var BARO_I2C_ADDR; try { BARO_I2C_ADDR = (0x76); } catch (e) { BARO_I2C_ADDR = undefined; }
+var BARO_I2C_ADDR_ALT; try { BARO_I2C_ADDR_ALT = (0x77); } catch (e) { BARO_I2C_ADDR_ALT = undefined; }
+var IMU_DEFAULT_FWD_AXIS; try { IMU_DEFAULT_FWD_AXIS = (0); } catch (e) { IMU_DEFAULT_FWD_AXIS = undefined; }
+var IMU_DEFAULT_FWD_SIGN; try { IMU_DEFAULT_FWD_SIGN = (1); } catch (e) { IMU_DEFAULT_FWD_SIGN = undefined; }
+var IMU_DEFAULT_UP_AXIS; try { IMU_DEFAULT_UP_AXIS = (2); } catch (e) { IMU_DEFAULT_UP_AXIS = undefined; }
+var IMU_DEFAULT_UP_SIGN; try { IMU_DEFAULT_UP_SIGN = (1); } catch (e) { IMU_DEFAULT_UP_SIGN = undefined; }
 var PIN_TFT_MOSI; try { PIN_TFT_MOSI = (3); } catch (e) { PIN_TFT_MOSI = undefined; }
 var PIN_TFT_SCK; try { PIN_TFT_SCK = (4); } catch (e) { PIN_TFT_SCK = undefined; }
 var PIN_TFT_CS; try { PIN_TFT_CS = (2); } catch (e) { PIN_TFT_CS = undefined; }
@@ -3292,12 +3316,15 @@ function TelemetryData() {
 
     
     let canOk = false;
+    let imuOk = false;  
+    let baroOk = false;
+    let hasHumidity = false;  
     let lastCanMs = ~~(0);
     let recording = false;
     let runNumber = ~~(0);
     let sampleCount = ~~(0);
 
-return { rpm, speedKmh, coolantC, iatC, mapKpa, timingAdv, stftPct, ltftPct, throttlePct, loadPct, batteryV, o2UpV, o2DownV, fuelSys, dtcCount, mil, latG, longG, yawDps, cabinC, baroKpa, humidityPct, canOk, lastCanMs, recording, runNumber, sampleCount };
+return { rpm, speedKmh, coolantC, iatC, mapKpa, timingAdv, stftPct, ltftPct, throttlePct, loadPct, batteryV, o2UpV, o2DownV, fuelSys, dtcCount, mil, latG, longG, yawDps, cabinC, baroKpa, humidityPct, canOk, imuOk, baroOk, hasHumidity, lastCanMs, recording, runNumber, sampleCount };
 }
 
 /* skipped: extern TelemetryStore Telemetry; */
@@ -3529,6 +3556,13 @@ function writeEnv(cabinC, baroKpa, humidityPct) {
     data_.humidityPct = humidityPct;
     
 }
+function setSensorStatus(imuOk, baroOk, hasHumidity) {
+    
+    data_.imuOk       = imuOk;
+    data_.baroOk      = baroOk;
+    data_.hasHumidity = hasHumidity;
+    
+}
 function setCanStatus(ok, stampMs) {
     
     data_.canOk     = ok;
@@ -3548,7 +3582,7 @@ function isCanFresh(nowMs, timeoutMs) {
     
     return ok;
 }
-return { begin, isCanFresh, setCanStatus, setRecording, snapshot, writeEngine, writeEnv, writeImu, __vars: {  } };
+return { begin, isCanFresh, setCanStatus, setRecording, setSensorStatus, snapshot, writeEngine, writeEnv, writeImu, __vars: {  } };
 })();
 // ---- insights: transpiled from Insights.cpp ----
 const insights = (function () {
@@ -3690,7 +3724,7 @@ function updateDynamics(d, dt, now) {
 
     
     
-    s_longEma = ema(s_longEma, d.longG, dt, 0.35);
+    s_longEma = ema(s_longEma, d.imuOk ? d.longG : s.accelG, dt, 0.35);   
     let sinT = s_longEma - s.accelG;
     if (sinT > 0.5) sinT = 0.5;
     if (sinT < -0.5) sinT = -0.5;
@@ -4955,6 +4989,7 @@ function drawBrick(i) {
     let wd = ~~(s_bricks[i].widget);
     if (!I.live && (wd == W_FUEL || wd == W_POWER || wd == W_TEMPS || wd == W_GEAR || wd == W_ENGINE))
         s_alpha *= 0.3;                               
+    if (!D.imuOk && (wd == W_GFORCE || wd == W_INCLINE)) s_alpha *= 0.3;   
     s_bx = x; s_by = y; s_bw = w; s_bh = h;
     restoreClip();
     switch (s_bricks[i].widget) {
@@ -4991,7 +5026,7 @@ function drawExit(i) {
 function brickKey(i) {
     let k = ~~(mix(0, s_bricks[i].widget));
     k = mix(k, ~~s_bricks[i].w); k = mix(k, ~~s_bricks[i].h);
-    k = mix(k, q(s_bricks[i].lit, 0.02)); k = mix(k, s_bricks[i].style); k = mix(k, I.live);
+    k = mix(k, q(s_bricks[i].lit, 0.02)); k = mix(k, s_bricks[i].style); k = mix(k, I.live); k = mix(k, D.imuOk);
     let bw = ~~(~~s_bricks[i].w), bh = ~~(~~s_bricks[i].h);
     switch (s_bricks[i].widget) {
         case W_GEAR:    k = mix(k, s_gearShown); k = mix(k, q(I.gearFit, 0.2));
@@ -5431,6 +5466,7 @@ function update(now) {
     Telemetry.writeImu(lat, a / 9.81 + sinf(atanf(grade / 100.0)), lat * 20);
     Telemetry.writeEnv(31, 96.5, 55);
     Telemetry.setCanStatus(true, now);
+    Telemetry.setSensorStatus(true, true, true);
 }
 return { begin, update, __vars: { get s_ect() { return s_ect; }, set s_ect(x) { s_ect = x; }, get s_gear() { return s_gear; }, set s_gear(x) { s_gear = x; }, get s_lastMs() { return s_lastMs; }, set s_lastMs(x) { s_lastMs = x; }, get s_speed() { return s_speed; }, set s_speed(x) { s_speed = x; }, get s_t0() { return s_t0; }, set s_t0(x) { s_t0 = x; } } };
 })();
@@ -5545,6 +5581,7 @@ const Sim = (() => {
     Telemetry.writeEngine(d);
     Telemetry.writeImu(m.latG, m.longG, m.yawDps);
     Telemetry.writeEnv(m.cabinC, m.baroKpa, m.humidityPct);
+    Telemetry.setSensorStatus(true, true, true);
     Telemetry.setCanStatus(m.canOk, m.canOk ? now : 0);
   }
 

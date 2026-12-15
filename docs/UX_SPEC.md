@@ -229,12 +229,12 @@ These fail the build if broken:
   - Accelerometer dyno: m·a_imu·v + aero drag + rolling resistance, divided by drivetrain efficiency.
   - Only in gear, at more than 40 % throttle.
   - Tracks peak hp and the 0–100 time.
-- **Grade and altitude:** grade from the IMU and speed; altitude from the BME280 barometer.
+- **Grade and altitude:** grade from the IMU and speed; altitude from the BMP280/BME280 barometer.
 - **Diagnostic-brief rules, running live:** valve lash or cat (idle MAP), knock (timing retard), thermostat, fuel trims, drag, and fuel burn.
 
 ## Known gaps / next
 - **OBD poller:** Mode 01 scheduler at 5–10 Hz, plus Mode 03 and 07 DTC reads.
-- **Sensors:** MPU6500 driver and mount-angle calibration; BME280 driver.
+- **Sensors:** done (`lib/Sensors`): the IMU's "up" is levelled from gravity (automatically on first boot, or A+B while there's no menu), and "forward" is learned from straight-line acceleration and braking. Both are stored in NVS. A missing IMU dims G and GRADE.
 - **Recorder:** writes to LittleFS.
 - **Menu:** the A+B menu isn't built yet. It will use the reel's list style: coral rows like `01 BRIGHTNESS` with a subtitle, each row a little darker than the last, with hatch texture.
 - **Hardware check:** the glyph-blend callback (`readPixel`) and the per-column level/power fills are untested on the real panel. Watch the frame time on the GRADE hero (about 200 columns × ~14 runs).

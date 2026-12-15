@@ -17,8 +17,8 @@ strapping pin (GPIO2/8/9), and CAN TX idles recessive.
 
 | GPIO | Connects to | Device | Function check |
 |---|---|---|---|
-| **0** | SDA | OLED + MPU6500 (+ future ADS1115) | general GPIO (ADC1), not strapping — I²C data, pull-up→3V3 ✓ |
-| **1** | SCL | OLED + MPU6500 (+ future ADS1115) | general GPIO (ADC1), not strapping — I²C clock, pull-up→3V3 ✓ |
+| **0** | SCL | IMU + baro (+ future ADS1115) | general GPIO (ADC1), not strapping — I²C clock, pull-up→3V3 ✓ |
+| **1** | SDA | IMU + baro (+ future ADS1115) | general GPIO (ADC1), not strapping — I²C data, pull-up→3V3 ✓ |
 | **3** | MOSI | TFT (ILI9341) | general GPIO (ADC1) — SPI data ✓ |
 | **4** | SCK | TFT | general GPIO (ADC1) — SPI clock ✓ |
 | **2** | CS | TFT | **strapping** — idles HIGH = deselected → boot-safe ✓ |
@@ -30,7 +30,7 @@ strapping pin (GPIO2/8/9), and CAN TX idles recessive.
 | **6** | leg → GND | Button RIGHT (act) | general GPIO, not strapping — INPUT_PULLUP ✓ |
 | **21** | LED/BLK | TFT backlight | UART0-TX — LEDC PWM (brief harmless boot-log flicker) ✓ |
 | **9** | — | **BOOT — leave unconnected** | strapping/boot-select — never wire ✓ |
-| **EN** | RST | TFT **and** OLED reset | chip reset — both display resets tie here ✓ |
+| **3V3** | RST | TFT reset | held high; firmware sends a software reset (EN pad was hard to reach) ✓ |
 | — | — | GPIO18/19 | **native USB D-/D+** — used internally, not on headers ✓ |
 
 Power: **3V3** → OLED, MPU6500, VP230, TFT logic (VCC=3V3, →5V if dim). **5V** → WS2812,
@@ -81,8 +81,8 @@ TFT backlight. **One common GND** for everything incl. the charger 5V return and
 | 1 | IO4 | TFT **SCK** |
 | 2 | IO3 | TFT **MOSI** |
 | 3 | IO2 | TFT **CS** |
-| 4 | IO1 | I²C **SCL** (OLED + MPU6500) |
-| 5 | IO0 | I²C **SDA** (OLED + MPU6500) |
+| 4 | IO1 | I²C **SDA** (IMU + baro) |
+| 5 | IO0 | I²C **SCL** (IMU + baro) |
 | 6 | 3V3 | **3.3 V rail** → OLED, MPU6500, VP230, TFT VCC |
 | 7 | GND | **common ground** |
 | 8 | 5V | **5 V rail** → WS2812, TFT backlight |

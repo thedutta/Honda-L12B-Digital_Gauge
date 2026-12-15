@@ -57,6 +57,14 @@ void TelemetryStore::writeEnv(float cabinC, float baroKpa, float humidityPct) {
     taskEXIT_CRITICAL(&s_mux);
 }
 
+void TelemetryStore::setSensorStatus(bool imuOk, bool baroOk, bool hasHumidity) {
+    taskENTER_CRITICAL(&s_mux);
+    data_.imuOk       = imuOk;
+    data_.baroOk      = baroOk;
+    data_.hasHumidity = hasHumidity;
+    taskEXIT_CRITICAL(&s_mux);
+}
+
 void TelemetryStore::setCanStatus(bool ok, uint32_t stampMs) {
     taskENTER_CRITICAL(&s_mux);
     data_.canOk     = ok;

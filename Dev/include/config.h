@@ -5,23 +5,36 @@
 // ─────────────────────────────────────────────────────────────────────────────
 #pragma once
 
-// ── I²C bus (MPU6500 + BME280, and a reserved header for a future ADS1115) ────────
+// ── I²C bus (GY-521 MPU6050 + GY-BMEP280, and a reserved header for a future ADS1115) ──
 // (The 2.42" OLED was dropped from the build — the TFT carries everything now.)
 // SDA/SCL on GPIO0/1 (swapped with the buttons) so the I²C block sits next to the
 // 3V3/GND power cluster on the board. Both pairs are non-strapping, so the swap is
 // electrically free.
-#define PIN_I2C_SDA        0
-#define PIN_I2C_SCL        1
+// As built: SCL on GPIO0, SDA on GPIO1.
+#define PIN_I2C_SCL        0
+#define PIN_I2C_SDA        1
 #define I2C_CLOCK_HZ       400000
-#define MPU6500_I2C_ADDR   0x68   // MPU6500 (AD0=low); 0x69 if AD0 high
-#define BME280_I2C_ADDR    0x76   // BME280 (SDO=low); 0x77 if SDO high
+#define IMU_I2C_ADDR       0x68   // GY-521 (AD0 low)   — both addresses are probed
+#define IMU_I2C_ADDR_ALT   0x69   //          AD0 high
+#define BARO_I2C_ADDR      0x76   // GY-BMEP280 (SDO low) — both addresses are probed
+#define BARO_I2C_ADDR_ALT  0x77   //            SDO high
+
+// IMU mount: only a starting guess. "Up" is levelled from gravity (first boot /
+// A+B) and "forward" is learned from straight-line accel and braking; both are
+// stored in NVS. Axis 0 = X, 1 = Y, 2 = Z (the arrows printed on the GY-521).
+#define IMU_DEFAULT_FWD_AXIS  0
+#define IMU_DEFAULT_FWD_SIGN  1
+#define IMU_DEFAULT_UP_AXIS   2
+#define IMU_DEFAULT_UP_SIGN   1
 
 // ── TFT SPI (pins also declared to TFT_eSPI via platformio build flags) ───────
 #define PIN_TFT_MOSI       3
 #define PIN_TFT_SCK        4
 #define PIN_TFT_CS         2        // strapping: idles HIGH = deselected. Safe.
 #define PIN_TFT_DC         8        // strapping: high-Z load, CS-gated. Safe.
-// TFT RST -> EN (chip reset), no GPIO.
+// TFT RST -> 3V3 (held high), no GPIO: every header GPIO is taken except GPIO9 (BOOT,
+// unsafe: the panel's reset RC can pull it low at power-on → download mode).
+// TFT_eSPI sends a software reset (0x01) in init() when TFT_RST = -1.
 #define TFT_ROTATION       1        // landscape 320x240 (3 = landscape flipped 180°)
 
 // ── CAN (VP230 / SN65HVD230) ──────────────────────────────────────────────────

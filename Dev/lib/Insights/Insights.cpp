@@ -164,7 +164,7 @@ static void updateDynamics(const TelemetryData& d, float dt, uint32_t now) {
 
     // IMU sees accel + g·sin(grade); subtract the speed-derived accel → gravity.
     // Both sides get the same smoothing, otherwise braking lag reads as a hill.
-    s_longEma = ema(s_longEma, d.longG, dt, 0.35f);
+    s_longEma = ema(s_longEma, d.imuOk ? d.longG : s.accelG, dt, 0.35f);   // no IMU → grade settles to 0
     float sinT = s_longEma - s.accelG;
     if (sinT > 0.5f) sinT = 0.5f;
     if (sinT < -0.5f) sinT = -0.5f;

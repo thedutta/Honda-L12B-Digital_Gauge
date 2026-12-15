@@ -104,6 +104,7 @@ const Sim = (() => {
     Telemetry.writeEngine(d);
     Telemetry.writeImu(m.latG, m.longG, m.yawDps);
     Telemetry.writeEnv(m.cabinC, m.baroKpa, m.humidityPct);
+    Telemetry.setSensorStatus(true, true, true);
     Telemetry.setCanStatus(m.canOk, m.canOk ? now : 0);
   }
 

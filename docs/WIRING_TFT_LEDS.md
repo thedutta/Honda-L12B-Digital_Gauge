@@ -1,6 +1,6 @@
 # Wiring: TFT screen + WS2812B bar (the last two)
 
-Everything else (buttons, CAN, MPU6500, BME280) is already on the board. This sheet is just the
+Everything else is already on the board: buttons A/B on GPIO5/6 (pull-up in software, active low), CAN CTX/CRX on GPIO7/20, I²C SCL/SDA on GPIO0/1. This sheet is just the
 display and the LED bar. Pin numbers match [`config.h`](../Dev/include/config.h) and
 [`platformio.ini`](../Dev/platformio.ini). **Match by the GPIO number printed on the SuperMini,
 not by physical position.**
@@ -19,7 +19,7 @@ own regulator).
 | **VCC** | **3V3** | See "Which rail" below. |
 | **GND** | GND | |
 | **CS** | **GPIO2** | Strapping pin, but it idles high (deselected), so boot is safe. |
-| **RESET** | **EN** (the SuperMini's reset pad) | The panel resets with the chip. Firmware has `TFT_RST=-1` and also sends a software reset. |
+| **RESET** | **3V3**, or see "RESET and 5V" below | Held high. Firmware has `TFT_RST=-1` and sends a software reset at every boot. Don't use GPIO9, the only free GPIO: it's the BOOT pin, and the panel's reset circuit can pull it low at power-on so the ESP starts in download mode. |
 | **DC / RS** | **GPIO8** | Strapping pin + the onboard blue LED; boot-safe because CS gates it. |
 | **SDI (MOSI)** | **GPIO3** | |
 | **SCK** | **GPIO4** | |
@@ -34,13 +34,19 @@ TFT                SuperMini
 VCC   ───────────  3V3
 GND   ───────────  GND
 CS    ───────────  GPIO2
-RESET ───────────  EN
+RESET ───────────  3V3
 DC    ───────────  GPIO8
 SDI   ───────────  GPIO3
 SCK   ───────────  GPIO4
 LED   ───────────  GPIO21
 T_CS  ───────────  3V3   (optional)
 ```
+
+### RESET and 5V
+Don't wire RESET straight to 5V unless step 1 below says it's safe. The ILI9341 is a 3.3 V chip (inputs are rated to about 3.8 V). Many red boards connect their header pins straight to it, so 5 V on RESET can damage the panel. With the board powered and RESET disconnected, measure RESET to GND:
+1. **About 5 V:** the board pulls RESET up to 5 V itself, so its RESET input already takes 5 V. Tie it to 5V, or just leave it open.
+2. **About 3.3 V:** there's an onboard pull-up. **Leave RESET unconnected.** Nothing to solder.
+3. **0 V or wandering:** use a divider from the 5V pad, which is easy to reach: **5V → 10 kΩ → RESET → 22 kΩ → GND** (about 3.4 V).
 
 ### Which rail for VCC
 - **Start on 3V3.** The board's logic pins then sit at the same 3.3 V as the ESP, so the

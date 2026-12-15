@@ -37,13 +37,16 @@ struct TelemetryData {
     float longG       = 0.0f;   // + = forward
     float yawDps      = 0.0f;   // + = turning right
 
-    // ── Environment (BME280, cabin) ──
+    // ── Environment (GY-BMEP280: BMP280 or BME280, cabin) ──
     float cabinC      = 0.0f;
     float baroKpa     = 101.3f;
     float humidityPct = 0.0f;
 
     // ── Meta ──
     bool     canOk        = false;
+    bool     imuOk        = false;  // IMU answering (G / GRADE dim when false)
+    bool     baroOk       = false;
+    bool     hasHumidity  = false;  // BME280 die; a BMP280 has no humidity (humidityPct stays 0)
     uint32_t lastCanMs    = 0;
     bool     recording    = false;
     uint16_t runNumber    = 0;
@@ -59,6 +62,7 @@ public:
     void writeImu(float latG, float longG, float yawDps);
     void writeEnv(float cabinC, float baroKpa, float humidityPct);
     void setCanStatus(bool ok, uint32_t stampMs);
+    void setSensorStatus(bool imuOk, bool baroOk, bool hasHumidity);
     void setRecording(bool on, uint16_t runNumber, uint32_t sampleCount);
 
     bool isCanFresh(uint32_t nowMs, uint32_t timeoutMs = 1000) const;
