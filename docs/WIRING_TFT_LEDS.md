@@ -1,0 +1,156 @@
+# Wiring: TFT screen + WS2812B bar (the last two)
+
+Everything else (buttons, CAN, MPU6500, BME280) is already on the board. This sheet is just the
+display and the LED bar. Pin numbers match [`config.h`](../Dev/include/config.h) and
+[`platformio.ini`](../Dev/platformio.ini). **Match by the GPIO number printed on the SuperMini,
+not by physical position.**
+
+Rails available: **5V** (from the car USB charger board) and **3V3** (from the SuperMini's
+own regulator).
+
+---
+
+## 1. TFT: 2.8" red ILI9341 SPI board (no touch used)
+
+### Header pins, left to right on the board (14-pin header)
+
+| TFT pin | Goes to | Notes |
+|---|---|---|
+| **VCC** | **3V3** | See "Which rail" below. |
+| **GND** | GND | |
+| **CS** | **GPIO2** | Strapping pin, but it idles high (deselected), so boot is safe. |
+| **RESET** | **EN** (the SuperMini's reset pad) | The panel resets with the chip. Firmware has `TFT_RST=-1` and also sends a software reset. |
+| **DC / RS** | **GPIO8** | Strapping pin + the onboard blue LED; boot-safe because CS gates it. |
+| **SDI (MOSI)** | **GPIO3** | |
+| **SCK** | **GPIO4** | |
+| **LED** | **GPIO21** | Backlight PWM (5 kHz). Read the check below first. |
+| **SDO (MISO)** | — leave open | The firmware never reads the panel. |
+| T_CLK, T_DIN, T_DO, T_IRQ | — leave open | Touch layer unused. |
+| **T_CS** | **3V3** | Optional; keeps the touch chip deselected and quiet. |
+| SD_* (side header) | — leave open | |
+
+```
+TFT                SuperMini
+VCC   ───────────  3V3
+GND   ───────────  GND
+CS    ───────────  GPIO2
+RESET ───────────  EN
+DC    ───────────  GPIO8
+SDI   ───────────  GPIO3
+SCK   ───────────  GPIO4
+LED   ───────────  GPIO21
+T_CS  ───────────  3V3   (optional)
+```
+
+### Which rail for VCC
+- **Start on 3V3.** The board's logic pins then sit at the same 3.3 V as the ESP, so the
+  ESP's highs are read cleanly, whatever the board has between the header and the panel.
+- **Current budget on the ESP's 3V3 regulator** (WiFi/BT off):
+
+  | Load | Current |
+  |---|---|
+  | ESP32-C3 | ~25 mA |
+  | TFT logic | ~10 mA |
+  | Backlight, full | ~60–80 mA |
+  | VP230 | ~10 mA |
+  | MPU6500 + BME280 | ~5 mA |
+  | **Total** | **~130 mA** |
+
+  The SuperMini's regulator is rated about 500 mA, and the heat is around 0.2 W. It's fine.
+- **If the screen is dim or the backlight barely lights on 3V3**, move **VCC to 5V** and change
+  nothing else. The board's own regulator makes 3.3 V for the panel.
+- **Jumper J1** (a pair of pads near the regulator, if your board has them): leave it **open**.
+  Bridging it bypasses the regulator, and after that the board must **never** see 5 V.
+
+### Backlight check (before you solder LED to GPIO21)
+A GPIO can safely source about 20 mA. The backlight needs 60–80 mA.
+
+1. Look next to the LED pin for a small 3-legged SOT-23 part (often marked **J3Y**, an S8050
+   transistor). Most of these red boards have it. Then the LED pin only feeds that
+   transistor's base, a few mA, and **GPIO21 straight to LED is correct.**
+2. To confirm, power the board, put a multimeter (mA range) between **3V3 and LED**, and read
+   it. Under ~10 mA: wire it direct. Over ~20 mA: there's no transistor, so add one. The pin
+   then feeds the backlight directly, so it needs a high-side switch:
+   - **Driver:** an NPN (2N3904/S8050) takes GPIO21 through a 1 kΩ base resistor; its
+     emitter goes to GND.
+   - **Switch:** its collector pulls the gate of a P-MOSFET (AO3401) low; a 10 kΩ resistor
+     pulls the gate up to the rail.
+   - **Connections:** the MOSFET's source goes to the rail and its drain to the LED pin.
+   - **Firmware:** this inverts nothing (GPIO high = on).
+
+### SPI notes
+- The firmware runs SPI at 27 MHz. Keep the five SPI/control wires **under ~15 cm** and
+  bundled with a GND wire.
+- If you see speckles or shifted colours, drop `SPI_FREQUENCY` to `20000000` in
+  `platformio.ini`.
+
+---
+
+## 2. WS2812B bar (8 LEDs)
+
+### Power: 5V only
+Run the strip from **5V, never from the ESP's 3V3**:
+- Blue and green need about 3.0–3.4 V across them, plus the driver's own headroom, so at
+  3.3 V they sag and colours go wrong.
+- The bar would also load the ESP's regulator.
+
+How much 5V current to expect:
+- **Normally ~50–60 mA.** The firmware caps brightness at 40 % perceived, which is about
+  11 % of the electrical maximum, so 8 LEDs at full white draw about 55 mA.
+- **Firmware fault ceiling: 480 mA.** That's 8 × 60 mA, with all LEDs full white uncapped.
+  Size the wire and the charger for it.
+
+### The data-level problem (3.3 V data into a 5 V LED)
+At 5 V supply, the WS2812B wants a data "high" of at least **0.7 × VDD = 3.5 V**. The C3 gives
+3.3 V. It often works on the bench, then glitches when hot (the first LED shows the wrong colour,
+and the error ripples down the bar). Pick one fix:
+
+| Option | How | Verdict |
+|---|---|---|
+| **A. Diode in the strip's 5V feed** (no new chip) | A **1N4007** (or 1N4001) in series with the strip's +5V, stripe toward the LEDs. It drops about 0.7 V, so the strip runs at ~4.3 V and wants ≥ 3.0 V: 3.3 V data is clearly a high. | **Recommended.** One part, nothing to configure. 4.3 V is inside the WS2812B's range, and the colour tuning in `docs/LED_COLOR.md` already assumes ~4.4 V. A Schottky (1N5817) only drops ~0.3 V, which is too marginal. |
+| B. Level shifter | **74AHCT125** (or SN74AHCT1G125) on 5V: GPIO10 → its input, its output → 330 Ω → DIN. Tie its OE pin to GND. | Best signal. Use it if you have one. Then skip the diode. |
+| C. Nothing | Direct | Don't. It's the hot-car failure. |
+
+### Connections (option A)
+```
+5V ──►|── 1N4007 ──┬──────────── strip +5V / VDD
+                   │
+                 470 µF (+ to this side)   + 100 nF ceramic, both at the strip
+                   │
+GND ───────────────┴──────────── strip GND     (same GND as the ESP)
+
+GPIO10 ──── 330 Ω ───────────── strip DIN      (resistor at the strip end)
+```
+
+| Strip pad | Goes to |
+|---|---|
+| **+5V / VDD** | 5V through the 1N4007 (option A) or straight to 5V (option B) |
+| **GND** | GND, common with the ESP |
+| **DIN** | GPIO10 through **330 Ω**, mounted close to the first LED |
+| **DOUT** (far end) | — leave open |
+
+Rules that keep it reliable:
+- **Arrow direction:** the strip's printed arrows must point away from DIN.
+- **Ground wire:** run GND right next to the data wire (twist them if the run is longer than
+  10 cm). The data signal returns through that ground.
+- **Capacitor:** 470 µF electrolytic, at least 6.3 V, across +5V/GND at the strip. Optional
+  but cheap: 100 nF ceramic across the same pins. A 1000 µF capacitor also works, but it's
+  more than 8 LEDs need.
+- **Power order:** never feed the strip data while its 5V is off. Both come from the same
+  ignition-switched charger, so they power up together.
+
+---
+
+## 3. First power-on check
+1. Flash the demo: `pio run -e demo -t upload` (from `Dev/`).
+2. **Within 1 s:** the LEDs sweep warm white left to right and fade. The screen shows WELCOME
+   TO HONDA / A I R L I N E S for 4.2 s.
+3. Then the gauge cycles through the demo drive. Check:
+
+| Check | If it's wrong |
+|---|---|
+| Text edges look smooth, not boxy | Report back. The glyph blend reads pixels from the sprite, which has never run on the real panel. |
+| No speckles or shifted colours on the screen | Lower `SPI_FREQUENCY`. |
+| The bar's first LED matches the rest, even after 10 min in the sun | Data level: fit option A or B. |
+| Backlight is steady (a short flicker at boot is the boot log on GPIO21, which is normal) | Do the backlight check in section 1. |
+| The image is upside down | Set `TFT_ROTATION` to `3` in `config.h`. |

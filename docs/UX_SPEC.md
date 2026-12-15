@@ -1,0 +1,240 @@
+# UX spec: screen, LED bar, buttons
+
+The firmware implements this spec. All the numbers live in `Dev/include/vehicle_profile.h` (car-specific) and `Dev/include/theme.h` (look and motion).
+
+## Hardware surface
+- **TFT:** 2.8" ILI9341, **320×240 landscape**. This is the only screen; the OLED was dropped.
+- **LED bar:** 8 × WS2812 **below** the screen.
+- **Buttons:** two compliant printed buttons, **A** (left, nav) and **B** (right, act).
+
+## LED bar
+Brightness is always in *perceived* units (CIE L*), capped at **40 %** perceived. Warm white is 5000 K = (255, 220, 143), from `docs/LED_COLOR.md`.
+
+The highest-priority mode that applies wins:
+
+| # | Mode | Trigger | Look |
+|---|---|---|---|
+| 1 | Startup | Power on (gauge runs off switched ignition) | Warm white sweeps in left→right (700 ms, 50 ms stagger), holds 200 ms, fades out over 800 ms |
+| 2 | Alert | A priority-9 message is active (see the priority ladder) | Whole bar breathes red at 1.5 Hz |
+| 3 | No-push | First 30 s after the engine starts | All 8 LEDs a pale teal-blue (80, 190, 220), dim |
+| 4 | Calm | rpm stayed ≤ 3000 for 5 min | Bar fades away. Wakes on throttle ≥ 70 % or rpm ≥ 4000 ("floor it once"). |
+| 5 | Normal | Otherwise | See the normal-mode rules below |
+
+**Normal mode:**
+- **Fill:** 1 LED per 1000 rpm from the left, with a fractional last LED. At 1500 rpm, LED 1 is full and LED 2 is half.
+- **Green** below 4200 rpm, the power band. The L12B's i-VTEC is the economy type, so there is no sporty cam switch to mark.
+- **Yellow** from 4200 rpm, **always solid**.
+- **Red** from the shift point, **always flashing at 8 Hz**. The shift point is the best shift rpm minus 500 = 5900. When the engine is cold, the red flash point drops toward 4000 rpm. It scales with warmth: 40 °C counts as cold and 80 °C as warm.
+- **Cold overlay:** LED 8 is pale teal-blue while coolant is below 60 °C, and fades out by 75 °C. This also shows in calm mode.
+
+## Screen
+
+### Design language
+Structure, spacing and motion come from the reference reel (`inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
+
+- **Canvas and cards:** warm black `#0D0C0C`, with charcoal cards `#1A1818`. Cards have a hairline border, a 7 px radius, and 5 px margins and gaps.
+- **Hero card:** a lighter dark-grey card `#242121` with **bold red visuals** `#E8302A`. It replaces the reel's lit tile.
+  - DYNAMIC: ECONOMY is the hero card in the bento layout. When something takes the hero slot, that card becomes the hero card.
+  - RECORD: READY is a hero card. Recording turns the card **coral** `#E5805F` with diagonal hatching.
+- **Ink:**
+  - Amber numerals `#F28C3C` on dark cards, with warm-grey labels.
+  - Orange segment bars.
+  - Cold is shown in ash grey, not blue.
+  - Severity colours: grey, pale amber, amber, orange, red.
+- **Red visuals:**
+  - The GRADE level line and its dusk gradient.
+  - The POWER fill and its hot leading edge.
+  - The G ring ticks, the g vector and the grip envelope.
+- **Type:**
+  - Orbitron Black for gear, hero numbers and titles.
+  - Orbitron Bold for values.
+  - Space Grotesk for labels and messages.
+  - All are smooth fonts. Glyph edges blend against the real pixels underneath (TFT_eSPI `setCallback` → `readPixel`), so text sits cleanly on gradients.
+- **Card anatomy:**
+  - Top-left: tiny tracked-caps label with a ` · ` status.
+  - Top-right: status dot.
+  - Bottom-left: the main number.
+  - Bottom-right: live micro-bars on hero sizes.
+
+### Motion
+Everything except the splash runs at **half the reel's timings**.
+
+| Moment | What happens |
+|---|---|
+| **Enter** | Cards fly in as bare outlines with easeOutBack (190 ms). They are staggered 20 ms in diagonal order, and an echo outline trails 35 ms behind. The fill then lights up (90 ms) and the content fades in (80 ms). |
+| **Exit** | Cards that leave **glitch out** over 75 ms: maroon fill, with the outline and label split into red and amber. |
+| **Kept cards** | When a card exists both before and after a change (smart enlarge, NOTES appearing or growing), it **blanks in place, re-sizes to its new rect as a wireframe, and rematerialises**. |
+| **Gear change** | The old digit rises out with a red/amber split, and the new digit rises in (120 ms). |
+| **Splash (4.2 s)** | A wireframe and its echo appear first. Then the coral card rises, `IGNITION · ON` fades in, and **WELCOME TO / HONDA** arrives letter by letter through wireframe cells. **A I R L I N E S**, micro-bars and pixel glyphs follow, and the card glitches out (500 ms). |
+
+### Rendering
+- The screen is drawn through one 320×40 strip sprite.
+- Only cards whose content hash changed are redrawn, and only their x-span is pushed.
+- Tweens redraw every strip at about 20 fps, so a 190 ms flight takes about 4 frames.
+
+### Presets (A short cycles them; the info bar shows the name)
+DYNAMIC is the daily view: as calm, informative and useful as possible. The other presets exist for granular detail.
+
+| Preset | Cards |
+|---|---|
+| **DYNAMIC** (default) | NOTES (only when something is of note) · TEMPS · ECONOMY · GRADE · G · BHP · GEAR. There is no rpm or speed, because the LED bar and the car's own cluster already show them. |
+| **ENGINE** | One 4×4 table of all values: RPM, KM/H, MAP, LOAD, TPS, TIMING, STFT, LTFT, O2 up/down, ECT, IAT, VOLTS, λ~, FUEL L/H, POWER BHP |
+| **RECORD** | Recorder card (REC/READY, mm:ss, run, samples, 0-100, dyno peak) + G + GEAR |
+| **RETUNE** | Placeholder: a wireframe fuel map with a scanning column. "Live ECU maps over OBD — not yet, coming with the L swap." |
+
+**DYNAMIC layouts** (W 310 × H 210). **NOTES and the four-gauge TEMPS strip always sit on top, full width.**
+```
+bento                          smart hero (no notes)          NOTES hero (P8+, or 3+ at P5+)
+[NOTES 310×44]  (if any)       TEMPS 310×58                   NOTES 310×92
+TEMPS 310×58                   HERO 200×147 | col 105 ×4      TEMPS 310×58
+ECONOMY 150 | GRADE | G        (G / GRADE / ECONOMY)| GEAR    ECONOMY 150 | BHP | GEAR
+  (tall)    | BHP   | GEAR
+```
+- **GEAR always lands in the bottom-right corner.**
+- When a note appears, the cards below slide down to make room; GRADE and G shrink to small tiles (number only, plus the level or dial).
+- **Notes outrank smart enlarge:** while any note is on screen, no context card is enlarged.
+- When TEMPS is the smart hero, it shows its tall four-row form on the left instead of the strip.
+- During a NOTES hero, GRADE and G are dropped; only what matters in an alert stays (temps, economy, power, gear).
+
+### DYNAMIC cards
+- **GRADE:**
+  - The whole card is a level, with dark-grey ground below the tilt line and a grey-to-dark-red dusk above it.
+  - The red line is drawn at 2.5× the true angle (clamped to ±29°) so 3° reads at a glance.
+  - The number is in **degrees**, e.g. `+4.9°`.
+  - The header reads CLIMB, DESCENT or FLAT (±2°). Above 6° the number turns amber.
+  - The hero size adds the barometric altitude.
+- **BHP (power):**
+  - A small card with one number: live **bhp from calculated load** (load × L12B torque curve × rpm / 7121).
+  - The fill bar and session peak were dropped, because power tracks rpm almost 1:1 and the LED bar already shows that.
+  - The IMU dyno is still used for the RECORD "dyno peak".
+- **G:**
+  - A friction circle with 32 bold ring ticks that glow red toward the push.
+  - A red vector runs to the g dot.
+  - The dim red outline is your **grip envelope**: the peak per direction, fading over about 40 s.
+  - The danger ring is drawn at `kDangerRingG`.
+  - The hero size adds the magnitude, a direction word (ACCEL / BRAKE / LEFT / RIGHT / STEADY), the peak, and lat/lon.
+- **NOTES:**
+  - Lists the active, unacknowledged notes at priority 4 or higher, highest first, each with its colour tick. An acknowledged P9 stays listed, dimmed.
+  - Appears only when there is something to note, as a full-width strip on top (two rows visible; it scrolls if there are more).
+  - **Becomes the hero instantly for a P8 or P9 note, or with 3+ notes at P5 or higher**, even with smart enlarge off. The rules are in the priority ladder below.
+  - When the list overflows, it **scrolls gently**: hold 2.5 s, ease down at 14 px/s, hold, then ease back up. A pip shows the position.
+  - While NOTES is shown, the info dock just says `B · ACKNOWLEDGE TOP NOTE`, so nothing is duplicated. P3 and below (WARMING UP) stay in the dock.
+
+### DYNAMIC: smart enlarge (A long toggles it on and off)
+Insights scores each context from 0 to 1. The strongest score above 0.6 makes its card the **hero**. NOTES pre-empts this, as described above.
+- **Hold and release:** the hero stays at least 4 s. It is released after its score stays below 0.35 for 3 s.
+- **Takeover:** a different context takes over only when its score beats the current one by 0.25.
+
+| Context | Signal | Hero |
+|---|---|---|
+| Twisties | Sustained \|lat g\| plus frequent left/right flips, at speed > 15 km/h | G |
+| Hill | \|grade\| above 4–8 %. Grade = IMU long g − d(speed)/dt, so it works at any mount angle. | GRADE |
+| Thermal | ECT near the warning level, hot intake air, or a thermostat suspicion. **Wins ties.** | TEMPS |
+| Economy | High-fuel-burn or drag message active | ECONOMY |
+
+### Gear
+- Gear is the best fit of rpm ÷ speed against `kGearRpmPerKmh`, within ±8 %.
+- It is **shown only after the candidate has held for 500 ms**. A stale gear is hidden within 150 ms, so it never lies during a shift or with the clutch in.
+- The card always sits bottom-right. The big RECORD size adds five dots for fit quality.
+
+### Info dock: one line, highest priority first
+Colours follow the priority (red P9, orange P7–8, amber P5–6, pale amber P3–4, warm grey below). "+N" means more messages are active, and ALL NOMINAL means none are. On the right: the preset pager pills, plus a smart-enlarge dot on DYNAMIC (amber when on).
+
+### Priority ladder (9 = stop now … 0 = never interrupts)
+Every message has a **priority**, and the priority sets everything about it: where it shows, whether it can take over the screen, and its colour. A rule has to hold for its set time before it fires, and a message clears 2 s after its condition goes false. Rules that read ECU data only run while that data is live.
+
+| P | Meaning | Message — condition (hold) | What it gets |
+|---|---|---|---|
+| **9** | Stop now; damage in minutes | **COOLANT nnnC PULL OVER**: ECT ≥ 110 °C (1 s) | Red. Forces DYNAMIC from any preset, NOTES becomes the hero, the LED bar breathes red, and a dark screen wakes. B acknowledges it, but it stays listed (dimmed) until it clears. |
+| **8** | Act soon (this trip) | **COOLANT RISING FAST**: running, ECT 90–110 °C and climbing ≥ 5 °C in 10 s (2 s), e.g. a dead fan or coolant loss<br>**CHECK ENGINE n DTC**: MIL on (0.5 s)<br>**NOT CHARGING**: running > 10 s, battery < 12.2 V (5 s) | Orange-red. NOTES becomes the hero **instantly**, even with smart enlarge off. A dark screen wakes once per new event. |
+| **7** | Warning | **COOLANT HIGH**: 105–110 °C (3 s)<br>**TIMING RETARD**: warm, 1.5–3k rpm, load > 60 %, advance < 5° (1 s)<br>**OVERVOLTAGE**: > 15 V (3 s)<br>**ECU DATA LOST**: data was live and stopped (1.5 s) | Orange. The NOTES card appears **instantly**. |
+| **6** | Fault logged | **CHARGING LOW**: running > 10 s, 12.2–13.0 V (5 s)<br>**n DTC STORED**: codes stored, MIL off (0.5 s)<br>**O2 LOOP FAULT**: fuel system reports a loop fault (5 s)<br>**FUEL TRIM** beyond ±20 % (20 s) | Amber-orange. NOTES appears instantly. |
+| **5** | Advisory (check soon) | **FUEL TRIM** beyond ±12 % (20 s)<br>**IDLE MAP HIGH**: warm idle MAP > 35 kPa (10 s)<br>**THERMOSTAT?**: > 10 min run, > 70 km/h, ECT < 75 °C (60 s)<br>**INTAKE HOT**: IAT > 60 °C (5 s) | Amber. NOTES appears through the settle rule (below). Three or more notes at P5+ make NOTES the hero. |
+| **4** | Tip | **HIGH CRUISE LOAD**: flat, steady 80 km/h, load > 50 % (20 s)<br>**HIGH FUEL BURN**: warm idle > 1.2 L/h, or flat cruise < 11 km/L (30 s)<br>**FOG RISK**: cabin RH > 85 % (10 s) | Pale amber. Listed on NOTES; never makes it the hero. |
+| **3** | Status | **WARMING UP nnC**: running, not yet warm | Info dock only. |
+| **2** | Waiting | **WAITING FOR ECU**: no data yet, 3 s after boot | Info dock only. |
+| **1** | Ambient (reserved) | Trip done, recording saved | Dock, only when nothing else is active. |
+| **0** | Redundant | Anything the cards already show (gear, temps in range, ALL NOMINAL) | Never a message. |
+
+- **NOTES card:** P4 and above, highest first, stable order within a priority.
+- **Info dock:** shows the top message. When NOTES is on screen and the top message is P4 or above, the dock says `B · ACKNOWLEDGE TOP NOTE` instead of repeating it.
+- **Acknowledging (B short):** hides the top message until it clears and fires again. If a message **escalates** (e.g. FUEL TRIM moves from P5 to P6), its acknowledgement is cancelled.
+- **LED alert:** any active P9, acknowledged or not.
+- **Queued:** Mode 03 code text (P0420 …) on NOTES once the OBD poller exists; misfire counters (P8) on the L-series.
+
+## Buttons
+| | Short | Long (fires while held) |
+|---|---|---|
+| **A** (nav) | Next preset (during the splash, any button just skips it) | Smart enlarge on/off |
+| **B** (act) | RECORD preset: start/stop. Elsewhere: acknowledge the top message. | Screen off/on (a new P8/P9 wakes it once) |
+| **A+B** held 0.8 s | Menu: brightness, units, fill-up calibration, trip reset (not built yet) | |
+
+## State machine and reliability
+The aim: **user actions are instant, urgent information is instant, and everything else settles** so the screen never flickers, thrashes or lies.
+
+### States
+```
+POWER ON ─► SPLASH (4.2 s; any button skips it) ─► GAUGE
+GAUGE = preset (DYNAMIC | ENGINE | RECORD | RETUNE) × layout (bento | hero:X, ± NOTES) × screen (on | off)
+DATA  = WAITING (never had ECU) ─► LIVE ◄─► LOST (had it, stopped)
+RUN   = STOPPED ◄─► RUNNING   (a restart within 5 s continues the same run)
+```
+
+### Who may change the layout, and how fast
+| Cause | Latency | Why |
+|---|---|---|
+| Button (preset, smart toggle, ack, screen) | **Same loop pass**: input → insights → redraw, without waiting for the next 33 ms frame | The driver asked for it. |
+| P9 note | Instant. Forces DYNAMIC, and wakes the screen | Must be seen. |
+| P8 note, or 3+ notes at P5+ | Instant NOTES hero | Act soon. |
+| P6–P7 note | NOTES card appears instantly | |
+| Everything else (smart enlarge, P4–P5 card, a card leaving) | The wish must hold **600 ms**, and the last layout must have stood **2.5 s** | No thrash. In a 4-min mixed sim drive this gave 10 changes, at least 12 s apart. |
+
+A button during the splash only skips it: it never also changes the preset.
+
+### Data you can't trust is never shown
+- **ECU data stale** (`canOk` false):
+  - Gear blanks at once; the trip fuel stops integrating; power reads 0; λ reads unknown.
+  - The ECONOMY, POWER, TEMPS, GEAR and ENGINE cards dim to 30 %, instead of freezing on old numbers.
+  - **ECU DATA LOST** (P7) after 1.5 s.
+  - IMU cards (G, GRADE) keep working.
+- **Short dropouts don't look like a stall:**
+  - "Running" holds for 3 s without data.
+  - A restart within 5 s continues the run, so the 30 s cold LED sequence doesn't replay after a CAN blip or a quick stall-restart.
+- **NaN/inf samples** (a bad sensor read) are ignored by the UI smoothing, so a single bad value can't make a card disappear.
+- **Watchdog:** the loop watchdog is on. A hung loop resets the gauge in about 5 s, instead of freezing on a stale frame with the LEDs stuck.
+
+### Transitions can't glitch
+- Each layout change snapshots the old cards by value.
+- A card that was queued but never drawn flies in fresh, instead of "retaining" an outline that was never visible.
+- Every rebuild resets the pending layout wish, so two rebuilds can't fire back-to-back.
+
+### Self-test (runs on every sim build: `Dev/sim/selftest.js` §5)
+These fail the build if broken:
+- the splash skip;
+- a 2 s CAN dropout (gear 0, ECU LOST raised, run not restarted, no cold-LED replay);
+- no layout change inside the dwell time over a 4-min drive;
+- P9 forcing DYNAMIC and waking the screen once (it stays off if the driver turns it off again);
+- a NaN/inf IMU sample (zero bad UI values).
+
+## What's inferred (Insights)
+- **Gear**, as above.
+- **Warmth** (0–1) and the cold-adjusted shift point.
+- **Fuel:**
+  - Fuel flow is a speed-density estimate: MAP, rpm, IAT, VE 0.85, E20 stoichiometric 13.6, adjusted by the trims and enrichment.
+  - Fuel cut is detected from a closed throttle at rpm above 1400.
+  - From that: instant and trip km/L, and L/h.
+  - `kFuelCal` is set against tank-to-tank fill-ups.
+- **λ state** (honest about the narrowband sensor): closed loop, warm-up rich, power rich, fuel cut, loop fault. A true AFR number needs a wideband sensor (the ADS1115 path).
+- **Power:**
+  - Accelerometer dyno: m·a_imu·v + aero drag + rolling resistance, divided by drivetrain efficiency.
+  - Only in gear, at more than 40 % throttle.
+  - Tracks peak hp and the 0–100 time.
+- **Grade and altitude:** grade from the IMU and speed; altitude from the BME280 barometer.
+- **Diagnostic-brief rules, running live:** valve lash or cat (idle MAP), knock (timing retard), thermostat, fuel trims, drag, and fuel burn.
+
+## Known gaps / next
+- **OBD poller:** Mode 01 scheduler at 5–10 Hz, plus Mode 03 and 07 DTC reads.
+- **Sensors:** MPU6500 driver and mount-angle calibration; BME280 driver.
+- **Recorder:** writes to LittleFS.
+- **Menu:** the A+B menu isn't built yet. It will use the reel's list style: coral rows like `01 BRIGHTNESS` with a subtitle, each row a little darker than the last, with hatch texture.
+- **Hardware check:** the glyph-blend callback (`readPixel`) and the per-column level/power fills are untested on the real panel. Watch the frame time on the GRADE hero (about 200 columns × ~14 runs).
