@@ -100,7 +100,7 @@
       $('spi').title = `Average over the last ${fr.length} UI frames. Only strips actually pushed (320x40 each) and fillScreen count. UI frame budget is ${UI_FRAME_MS} ms.`;
     }
     $('clock').textContent = `millis() ${(now / 1000).toFixed(1)} s · screen ${FW.ui.screenOn() ? 'on' : 'off'} · backlight ${__simBacklight}/255${FW.ui.inSplash(now) ? ' · splash' : ''}`;
-    $('phase').textContent = Sim.h.source === 'demo' ? `Demo t = ${Sim.demoT().toFixed(1)} s of 120 · ${Sim.demoPhase(Sim.demoT())}` : 'Manual sliders → Telemetry.writeEngine/Imu/Env each loop';
+    $('phase').textContent = Sim.h.source === 'demo' ? `Demo t = ${Sim.demoT().toFixed(1)} s of 106 · ${Sim.demoPhase(Sim.demoT())}` : 'Manual sliders → Telemetry.writeEngine/Imu/Env each loop';
     // scores
     const hero = ename(__enum_Focus, I.focus);
     $('scores').innerHTML = [['twisty', 'FOCUS_GFORCE'], ['hill', 'FOCUS_INCLINE'], ['thermal', 'FOCUS_TEMPS'], ['econ', 'FOCUS_FUEL']].map(([k, f]) =>

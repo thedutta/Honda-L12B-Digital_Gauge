@@ -84,6 +84,23 @@ A GPIO can safely source about 20 mA. The backlight needs 60–80 mA.
    - **Connections:** the MOSFET's source goes to the rail and its drain to the LED pin.
    - **Firmware:** this inverts nothing (GPIO high = on).
 
+### No white flash at power-on: swap LED and SDI
+GPIO21 is also the ESP32-C3's UART0 TX. For the first ~0.2 s after power-on, before any
+firmware runs, the boot ROM holds it **high**, which turns the backlight on over a panel
+that hasn't been initialised yet: a white flash. Firmware can't reach that phase, so the
+fix is to trade two of the screen's own wires:
+
+| TFT pin | From | To |
+|---|---|---|
+| **LED** (backlight) | GPIO21 | **GPIO3** |
+| **SDI (MOSI)** | GPIO3 | **GPIO21** |
+
+Then set `-D BL_MOSI_SWAPPED=1` in `Dev/platformio.ini` and flash. If the two settings disagree, the build stops with an error.
+- **Why GPIO3:** it's not a strapping pin and is undriven at reset, so the backlight stays dark until the firmware fades it in.
+- **Why MOSI can take GPIO21:** the ROM's boot chatter lands on the data line while SCK is idle, so nothing is clocked into the panel. The firmware software-resets the panel anyway.
+- **Why not the other screen wires:** CS (GPIO2) and DC (GPIO8) are strapping pins, and DC also shares the onboard LED. SCK would clock junk into the panel.
+- **If a faint glow remains** before the splash: add a 100 kΩ resistor from the LED wire to GND.
+
 ### SPI notes
 - The firmware runs SPI at 27 MHz. Keep the five SPI/control wires **under ~15 cm** and
   bundled with a GND wire.

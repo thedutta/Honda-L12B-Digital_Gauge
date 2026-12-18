@@ -1,5 +1,5 @@
 // selftest.js — run the transpiled firmware + sim_main.js in node against a stub canvas.
-// Exercises: full 120 s demo loop, every preset (A short), smart toggle (A long), ack (B short),
+// Exercises: full 106 s demo loop, every preset (A short), smart toggle (A long), ack (B short),
 // screen off/on (B long), chord, every scenario jump, every fault. Exit 1 on any JS error.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dist = path.join(__dirname, 'dist');
@@ -43,10 +43,11 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
 
   // 2) presets: A short x4 cycles DYNAMIC>ENGINE>RECORD>RETUNE>DYNAMIC
   const seen = [];
-  for (let k = 0; k < 4; k++) { press('aDown', 120); step(2500); seen.push(name(__enum_Preset, Sim.FW.ui.preset())); }
-  log.push('A short x4 -> ' + seen.join(' > '));
+  for (let k = 0; k < 5; k++) { press('aDown', 120); step(2500); seen.push(name(__enum_Preset, Sim.FW.ui.preset())); }
+  log.push('A short x5 -> ' + seen.join(' > '));
+  if (seen.join() !== 'PRESET_MORE,PRESET_ENGINE,PRESET_RECORD,PRESET_RETUNE,PRESET_DYNAMIC') fail('preset cycle wrong: ' + seen.join());
   // RECORD: B short toggles recording
-  press('aDown', 120); press('aDown', 120); step(500);
+  press('aDown', 120); press('aDown', 120); press('aDown', 120); step(500);
   const pr = name(__enum_Preset, Sim.FW.ui.preset());
   press('bDown', 120); step(3000); const rec1 = Sim.FW.Telemetry.snapshot().recording;
   press('bDown', 120); step(300); const rec2 = Sim.FW.Telemetry.snapshot().recording;
@@ -69,7 +70,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   // 4) faults: fresh power-on, warm cruise, inject, wait
   const expect = { ect108: 'MSG_ECT_HIGH', ect112: 'MSG_ECT_CRIT', knock: 'MSG_KNOCK', ltft15: 'MSG_TRIM', volt122: 'MSG_VOLT_LOW', dtc2: 'MSG_DTC', hum90: 'MSG_FOG' };
   for (const f of Object.keys(Sim.FAULTS)) {
-    Sim.setup(); step(40000); Sim.jump(f === 'knock' ? 'hill' : 'cruise'); step(3000);
+    Sim.setup(); step(40000); Sim.jump(f === 'knock' ? 'climb' : 'cruise'); step(3000);
     Sim.h.faults = new Set([f]);
     let firedAt = -1, ledAlert = false, heroTemps = false;
     for (let t = 0; t < 40000; t += 100) {
@@ -142,6 +143,57 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   if (bad) fail(bad + ' UI values went NaN/inf');
   Object.assign(Sim.h.manual, { latG: 0, longG: 0 }); Sim.h.source = 'demo';
   log.push('reliability: NaN/inf IMU sample -> ' + bad + ' bad UI values');
+  step(1000);
+  if (!Number.isFinite(I().gradePct) || !Number.isFinite(I().powerHp)) fail('Insights filters poisoned by a NaN/inf sample');
+  log.push('reliability: Insights after NaN/inf -> grade ' + I().gradePct.toFixed(2) + '%');
+
+  // 5g) menu: A+B opens, A moves, B on BRIGHTNESS steps, A+B closes, idle closes, cards fly back
+  Sim.setup(); step(6000);
+  const both = (ms) => { Sim.io.aDown = true; Sim.io.bDown = true; step(ms); Sim.io.aDown = false; Sim.io.bDown = false; step(80); };
+  both(900);
+  if (!Sim.FW.ui.menuOpen()) fail('A+B did not open the menu');
+  const b0 = Sim.FW.ui.brightnessStep();
+  press('bDown', 120);
+  if (Sim.FW.ui.brightnessStep() === b0) fail('menu BRIGHTNESS select did nothing');
+  press('aDown', 120); press('aDown', 120);
+  if (U().s_menuSel !== 2) fail('menu A did not advance (sel ' + U().s_menuSel + ')');
+  both(900);
+  if (Sim.FW.ui.menuOpen()) fail('A+B did not close the menu');
+  step(800);
+  const cards = U().s_brickCount;
+  both(900); step(16000);
+  if (Sim.FW.ui.menuOpen()) fail('menu did not close after 15 s idle');
+  log.push('reliability: menu open/next/select/close/idle-close ok, ' + cards + ' cards back');
+
+  // 5h) dark screen: a short press only wakes (no preset change)
+  press('bDown', 800); step(200);
+  const p0 = Sim.FW.ui.preset();
+  press('aDown', 120); step(100);
+  if (!Sim.FW.ui.screenOn()) fail('short press did not wake the screen');
+  if (Sim.FW.ui.preset() !== p0) fail('short press while dark changed the preset');
+  log.push('reliability: dark + A short -> woke, preset unchanged');
+
+  // 5i) P9 active: A does not leave DYNAMIC (no double rebuild)
+  Sim.setup(); step(45000); Sim.jump('cruise'); step(3000);
+  Sim.h.faults = new Set(['ect112']); step(3000);
+  press('aDown', 120); step(200);
+  if (Sim.FW.ui.preset() !== PRESET_DYNAMIC) fail('preset changed during an unacknowledged P9');
+  Sim.h.faults = new Set();
+  log.push('reliability: P9 unacked + A -> stays DYNAMIC');
+
+  // 5j) ranking: pushing takes ECONOMY off slide 1 (it lands on MORE); a climb makes GRADE the hero
+  Sim.setup(); step(30000); Sim.jump('launch'); step(8000);
+  const Uv = Sim.FW.ui.__vars;
+  const onSlide1 = (w) => Uv.s_heroW === w || [...Array(Uv.s_colN).keys()].some((j) => Uv.s_colW[j] === w);
+  if (onSlide1(W_FUEL)) fail('ECONOMY still on slide 1 during a full-throttle launch');
+  if (Uv.s_heroW !== W_GFORCE) fail('launch hero is ' + name(__enum_Widget, Uv.s_heroW) + ', expected G');
+  press('aDown', 120); step(800);
+  const moreHasFuel = Sim.FW.ui.preset() === PRESET_MORE && [...Array(Uv.s_moreN).keys()].some((j) => Uv.s_moreW[j] === W_FUEL);
+  if (!moreHasFuel) fail('ECONOMY not on the MORE slide while pushing');
+  press('aDown', 120); press('aDown', 120); press('aDown', 120); press('aDown', 120); step(500);   // back to DYNAMIC
+  Sim.jump('climb'); step(9000);
+  if (Uv.s_heroW !== W_INCLINE) fail('climb hero is ' + name(__enum_Widget, Uv.s_heroW) + ', expected GRADE');
+  log.push('reliability: ranking -> launch hero G, economy on MORE; climb hero GRADE');
   return { log, errs, warnings: __simWarnings };
 })()`;
 let r;

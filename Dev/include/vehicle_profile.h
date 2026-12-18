@@ -21,7 +21,9 @@ constexpr int   kFuelCutRpm     = 6800;
 constexpr float kDisplacementL  = 1.198f;
 
 // ── Rev bar (8 × WS2812, 1 LED per 1000 rpm, fractional last LED) ─────────────
-constexpr int   kRpmPerLed      = 1000;   // 1500 rpm = LED1 full + LED2 half
+constexpr int   kLedBarFromRpm  = 3000;   // bar is dark below this: commuting never lights it
+constexpr int   kLedBarToRpm    = 7000;   // 3k–7k spread over the first kLedBarLeds LEDs (LED8 = cold)
+constexpr int   kLedBarLeds     = 7;      // 4000 rpm / 7 ≈ 571 rpm per LED, fractional last LED
 constexpr int   kPowerBandRpm   = 4200;   // green below, solid yellow from here
 constexpr int   kBestShiftRpm   = 6400;   // max-accel shift point. TODO(calibrate) from power curve
 constexpr int   kShiftFlashRpm  = kBestShiftRpm - 500;  // red 8 Hz flash from here

@@ -10,6 +10,7 @@ static uint32_t s_lastMs      = 0;
 static uint32_t s_bootMs      = 0;
 static uint32_t s_startMs     = 0;
 static uint32_t s_stopMs      = 0;
+static bool     s_trimHigh    = false;
 static bool     s_hadRun      = false;
 static uint32_t s_lastLiveMs  = 0;
 static bool     s_everLive    = false;     // had ECU data at some point this power-on
@@ -25,6 +26,7 @@ static float    s_prevSpeed   = 0.0f;
 static float    s_latAbsEma   = 0.0f;
 static float    s_longEma     = 0.0f;   // IMU long g smoothed with the SAME tau as accelG
 static float    s_flipEma     = 0.0f;
+static float    s_pushEma     = 0.0f;   // fast attack, slow release: holds through shifts and braking zones
 static int8_t   s_latSign     = 0;
 static uint32_t s_launchMs    = 0;
 // smart focus
@@ -42,7 +44,7 @@ static float smoothstep(float a, float b, float x) {
 }
 // exponential smoothing toward target with time constant tau (seconds)
 static float ema(float cur, float target, float dt, float tau) {
-    return cur + (target - cur) * clamp01(dt / tau);
+    return cur + (target - cur) * (1.0f - expf(-dt / tau));   // exponential: frame-rate independent
 }
 
 // Raise/clear one message with debounce. holdMs = condition must persist this long.
@@ -81,6 +83,7 @@ static void rule(int id, bool cond, uint32_t holdMs, uint8_t prio, const char* t
 
 void begin(uint32_t nowMs) {
     s = InsightState{};
+    s_pushEma = 0.0f;
     s_bootMs = nowMs;
     s_lastMs = nowMs;
     for (int i = 0; i < MSG_COUNT; i++) { s_condOnMs[i] = 0; s_condOffMs[i] = 0; }
@@ -138,7 +141,6 @@ static void updateFuel(const TelemetryData& d, float dt) {
     s.tripKm    += d.speedKmh * dt / 3600.0f;
     s.tripFuelL += lph * dt / 3600.0f;
     s.kmplTrip   = s.tripFuelL > 0.05f ? s.tripKm / s.tripFuelL : 0.0f;
-    s.econ       = 0.0f;   // set by focus logic when cruising
 }
 
 // ── lambda: what the narrowband loop can honestly tell us ───────────────────
@@ -164,7 +166,8 @@ static void updateDynamics(const TelemetryData& d, float dt, uint32_t now) {
 
     // IMU sees accel + g·sin(grade); subtract the speed-derived accel → gravity.
     // Both sides get the same smoothing, otherwise braking lag reads as a hill.
-    s_longEma = ema(s_longEma, d.imuOk ? d.longG : s.accelG, dt, 0.35f);   // no IMU → grade settles to 0
+    bool imu = d.imuOk && isfinite(d.longG) && isfinite(d.latG);          // a bad sample never poisons a filter
+    s_longEma = ema(s_longEma, imu ? d.longG : s.accelG, dt, 0.35f);   // no IMU → grade settles to 0
     float sinT = s_longEma - s.accelG;
     if (sinT > 0.5f) sinT = 0.5f;
     if (sinT < -0.5f) sinT = -0.5f;
@@ -218,6 +221,20 @@ static void updateDynamics(const TelemetryData& d, float dt, uint32_t now) {
     if (sign != 0 && s_latSign != 0 && sign != s_latSign) flip = 1.0f;
     if (sign != 0) s_latSign = sign;
     s_flipEma = ema(s_flipEma, dt > 0.0f ? flip / dt : 0.0f, dt, 8.0f);
+
+    // pushing: any one of these says "driving it hard"; ECU terms only while the data is live
+    float inst = 0.0f;
+    if (s.live && s.running && d.speedKmh > 2.0f) {
+        // throttle up a slope is the hill, not the driver: discount it by the grade
+        float thr = smoothstep(55.0f, 85.0f, d.throttlePct) * (1.0f - smoothstep(3.0f, 7.0f, s.gradePct));
+        inst = fmaxf(thr, smoothstep(4200.0f, 5400.0f, d.rpm));
+    }
+    if (d.imuOk && d.speedKmh > 5.0f) {
+        inst = fmaxf(inst, smoothstep(0.18f, 0.35f, fabsf(d.longG - s.gradePct / 100.0f)));   // accel/brake, minus the hill
+        inst = fmaxf(inst, smoothstep(0.25f, 0.45f, fabsf(d.latG)));
+    }
+    s_pushEma = ema(s_pushEma, inst, dt, inst > s_pushEma ? 0.4f : 5.0f);
+    s.push = s_pushEma;
 }
 
 // ── smart mode: relevance scores → which brick gets enlarged ────────────────
@@ -225,8 +242,8 @@ static void updateFocus(const TelemetryData& d, uint32_t now) {
     bool moving = d.speedKmh > 15.0f;
     s.twisty  = moving ? smoothstep(0.10f, 0.28f, s_latAbsEma) * smoothstep(0.03f, 0.15f, s_flipEma) : 0.0f;
     s.hill    = smoothstep(4.0f, 8.0f, fabsf(s.gradePct));
-    s.thermal = fmaxf(smoothstep(vehicle::kCoolantWarnC - 8.0f, vehicle::kCoolantWarnC, d.coolantC),
-                      smoothstep(vehicle::kIatWarnC - 10.0f, vehicle::kIatWarnC, d.iatC));
+    s.thermal = !s.live ? 0.0f : fmaxf(smoothstep(vehicle::kCoolantWarnC - 8.0f, vehicle::kCoolantWarnC, d.coolantC),
+                                       smoothstep(vehicle::kIatWarnC - 10.0f, vehicle::kIatWarnC, d.iatC));
     if (s.msgs[MSG_THERMO].active) s.thermal = fmaxf(s.thermal, 0.7f);
     s.econ    = (s.msgs[MSG_FUEL_BURN].active || s.msgs[MSG_DRAG].active) ? 0.7f : 0.0f;
 
@@ -276,7 +293,8 @@ static void updateMessages(const TelemetryData& d, uint32_t now) {
     rule(MSG_ECT_RISE, live && s.running && d.coolantC >= vehicle::kEctRiseMinC && d.coolantC < vehicle::kCoolantCritC &&
                        ectRate >= vehicle::kEctRiseCPerS, 2000, 8, t, now);
 
-    snprintf(t, sizeof(t), "CHECK ENGINE  %d DTC", (int)d.dtcCount);
+    if (d.dtcCodes[0]) snprintf(t, sizeof(t), "CHECK ENGINE %s", d.dtcCodes);
+    else               snprintf(t, sizeof(t), "CHECK ENGINE  %d DTC", (int)d.dtcCount);
     rule(MSG_MIL, live && d.mil, 500, 8, t, now);
 
     snprintf(t, sizeof(t), "NOT CHARGING %.1fV", d.batteryV);
@@ -299,15 +317,18 @@ static void updateMessages(const TelemetryData& d, uint32_t now) {
     rule(MSG_VOLT_LOW, live && s.running && s.runSeconds > 10.0f && d.batteryV >= vehicle::kVoltFailRunning &&
                        d.batteryV < vehicle::kVoltLowRunning, 5000, 6, t, now);
 
-    snprintf(t, sizeof(t), "%d DTC STORED", (int)d.dtcCount);
+    if (d.dtcCodes[0]) snprintf(t, sizeof(t), "DTC %s", d.dtcCodes);
+    else               snprintf(t, sizeof(t), "%d DTC STORED", (int)d.dtcCount);
     rule(MSG_DTC, live && d.dtcCount > 0 && !d.mil, 500, 6, t, now);
 
     rule(MSG_O2_FAULT, live && s.running && (d.fuelSys & (8 | 16)), 5000, 6, "O2 LOOP FAULT", now);
 
     float trim = d.stftPct + d.ltftPct;
     snprintf(t, sizeof(t), "FUEL TRIM %+d%%", (int)trim);
+    if (fabsf(trim) > 20.0f) s_trimHigh = true;            // hysteresis: no P5/P6 flapping near 20 %
+    else if (fabsf(trim) < 17.0f) s_trimHigh = false;
     rule(MSG_TRIM, live && warm && s.lambda == LAM_CLOSED && fabsf(trim) > vehicle::kFuelTrimWarnPct, 20000,
-         fabsf(trim) > 20.0f ? 6 : 5, t, now);
+         s_trimHigh ? 6 : 5, t, now);
 
     snprintf(t, sizeof(t), "IDLE MAP HIGH %dkPa", (int)d.mapKpa);
     rule(MSG_IDLE_MAP, live && warm && idle && d.mapKpa > vehicle::kIdleMapHighKpa, 10000, 5, t, now);
@@ -347,7 +368,12 @@ static void updateMessages(const TelemetryData& d, uint32_t now) {
     }
 }
 
-void update(const TelemetryData& d, uint32_t now) {
+static float fin(float v) { return isfinite(v) ? v : 0.0f; }
+
+void update(const TelemetryData& din, uint32_t now) {
+    TelemetryData d = din;                               // sanitise: a NaN/inf reading never enters a filter
+    d.latG = fin(d.latG); d.longG = fin(d.longG); d.yawDps = fin(d.yawDps);
+    d.cabinC = fin(d.cabinC); d.baroKpa = fin(d.baroKpa); d.humidityPct = fin(d.humidityPct);
     float dt = (now - s_lastMs) / 1000.0f;
     if (dt > 0.5f) dt = 0.5f;
     s_lastMs = now;

@@ -28,7 +28,15 @@
 #define IMU_DEFAULT_UP_SIGN   1
 
 // ── TFT SPI (pins also declared to TFT_eSPI via platformio build flags) ───────
-#define PIN_TFT_MOSI       3
+// BL_MOSI_SWAPPED comes from platformio.ini (TFT_eSPI needs it there too). GPIO21
+// is UART0 TX: the boot ROM holds it HIGH for ~0.2 s before any firmware runs, which
+// lit the backlight over the blank (white) panel. Swapped, the backlight sits on
+// GPIO3 (undriven at reset: dark), and MOSI takes GPIO21, where the ROM's chatter is
+// harmless: SCK is idle, so nothing is clocked into the panel.
+#ifndef BL_MOSI_SWAPPED
+#define BL_MOSI_SWAPPED    0
+#endif
+#define PIN_TFT_MOSI       (BL_MOSI_SWAPPED ? 21 : 3)
 #define PIN_TFT_SCK        4
 #define PIN_TFT_CS         2        // strapping: idles HIGH = deselected. Safe.
 #define PIN_TFT_DC         8        // strapping: high-Z load, CS-gated. Safe.
@@ -44,8 +52,8 @@
 // ── WS2812 revmeter / shift-light ─────────────────────────────────────────────
 #define PIN_WS2812_DIN     10
 #define WS2812_COUNT       8
-#define LED_MAX_PERCEIVED  0.40f    // cap: 40% perceived (L*) brightness — these get bright
-#define LED_FRAME_MS       10       // 100 Hz LED update (smooth fades, clean 8 Hz flash)
+#define LED_MAX_PERCEIVED  0.20f    // cap: 20% perceived (L*) brightness, half of the old 40%
+#define LED_FRAME_MS       16       // ~60 Hz LED frames from their own task (real time, not tied to the UI)
 
 // ── Buttons (INPUT_PULLUP, non-strapping — safe to pull low at boot) ──────────
 // On GPIO5/6 (swapped with I²C). Route both ground legs to the GND rail.
@@ -53,36 +61,22 @@
 #define PIN_BTN_RIGHT      6        // B "act":  short = context (ack / record), long = screen off
 #define BTN_DEBOUNCE_MS    25
 #define BTN_LONG_MS        600
-#define BTN_BOTH_MS        800      // both held → menu (future)
+#define BTN_BOTH_MS        800      // both held → A+B menu
 
 // ── Backlight (LEDC PWM on GPIO21; configurable brightness) ───────────────────
-#define PIN_TFT_BACKLIGHT  21
+#define PIN_TFT_BACKLIGHT  (BL_MOSI_SWAPPED ? 3 : 21)
 #define BL_LEDC_CHANNEL    0
 #define BL_LEDC_FREQ_HZ    5000
 #define BL_LEDC_RES_BITS   8         // 0..255 duty
-#define BL_DEFAULT_LEVEL   200       // startup brightness (of 255)
-#define BL_MIN_LEVEL       10        // never fully off via brightness (use display-off)
-#define BL_LEVEL_STEPS     5         // discrete steps cycled in the menu
+#define BL_DEFAULT_LEVEL   190       // first-boot brightness; the menu's 5 steps are stored in NVS
 
-// ── Feature flags ─────────────────────────────────────────────────────────────
-#define FEATURE_RECORDER   1
-#define FEATURE_IMU        1
-#define FEATURE_POWER_EST  1
-// Future drop-in: analog senders via ADS1115 on the reserved I²C header.
-#define FEATURE_ADS1115    0
+// ── Build mode ────────────────────────────────────────────────────────────────
 // Bench mode: synthesize a scripted drive instead of reading CAN (pio run -e demo).
 #ifndef FEATURE_DEMO
 #define FEATURE_DEMO       0
 #endif
 #define UI_FRAME_MS        33       // ~30 fps UI tick (dirty strips only when static)
 
-// ── FreeRTOS task priorities (single-core C3; higher = more urgent) ───────────
-#define PRIO_CAN           5
-#define PRIO_IMU           4
-#define PRIO_INPUT         4
-#define PRIO_RENDER        2
-#define PRIO_REVLED        2
-
 // ── Firmware identity ─────────────────────────────────────────────────────────
 #define FW_NAME            "Brio Gauge"
-#define FW_VERSION         "0.1.0-dev"
+#define FW_VERSION         "1.0.0"

@@ -72,3 +72,17 @@ All single-frame (no ISO-TP multiframe needed). Request on `0x7DF`, response on 
   Treat as a bonus to discover empirically, not a foundation.
 - **Multi-PID requests** (J1979 allows ≤ 6 PIDs per Mode 01 request) — many Hondas honour
   them, collapsing the whole dashboard into ~2 round-trips. Test this in Phase 1.
+
+
+## Live gauge (brio_gauge build): first drive
+Flash with `pio run -e brio_gauge -t upload` (from `Dev/`). With a laptop on USB, `pio device monitor` shows:
+```
+I2C: IMU ok (WHO_AM_I 0x68 @0x68), baro ok (ID 0x58 @0x76, no humidity), level pending, fwd default axis
+OBD: ECU found @ 500000 bps, PIDs BE3EB811 ...
+```
+- **No laptop needed.** The gauge connects on its own every time the ignition comes on.
+- **Bitrate:** it listens before it transmits, so a wrong bitrate is never sent onto the bus. The bitrate that worked is stored.
+- **Until the ECU answers:** the gauge shows WAITING FOR ECU and keeps retrying every 1–5 s (e.g. key at ACC, or the ECU still booting).
+- **If the ECU stops answering mid-drive:** ECU DATA LOST shows, its cards dim, and the gauge reconnects on its own.
+- **First start:** park on level ground and leave the car still for 2 s; the IMU levels itself. Forward is learned during the first few straight accelerations and stops; until then the G direction may be wrong.
+- **Anything a PID map omits** (e.g. module voltage 0x42 on some ECUs) is simply not requested, and its reading stays at 0.

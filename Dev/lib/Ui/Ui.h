@@ -5,14 +5,12 @@
 //  Presets (button A cycles): DYNAMIC (default) → ENGINE → RECORD → RETUNE.
 //
 //  DYNAMIC is the daily view: calm, informative, nothing redundant with the LED
-//  bar or the car's own cluster:
-//      ECONOMY · GRADE (level, degrees) · G (grip envelope) · POWER (bhp bar)
-//      · TEMPS (+volts) · NOTES (warnings/codes, only when something is of note)
-//      · GEAR (only when sure, always bottom-right)
-//  The card that matters right now becomes the HERO (big, dark-grey card, red
-//  visuals); the rest re-flow into a column. NOTES grows to hero when 3+
-//  things are of note or anything is critical. The other presets are for
-//  granular detail.
+//  bar or the car's own cluster. NOTES (only when something is of note) and the
+//  four-gauge TEMPS strip sit on top; below: ECONOMY · GRADE · G · BHP · GEAR
+//  (gear only when sure, always bottom-right). Smart enlarge makes the card that
+//  matters right now the HERO; NOTES takes over for P8+ or 3+ notes at P5+.
+//  Layout changes: user actions and urgent notes are instant, everything else
+//  settles (theme::kLayoutSettleMs / kLayoutDwellMs). The A+B menu overlays it all.
 //
 //  Look: theme.h and docs/UX_SPEC.md. Rendering: 40 px strips through one
 //  320×40 sprite; while static only changed cards are pushed.
@@ -22,7 +20,8 @@
 #include "Telemetry.h"
 #include "Insights.h"
 
-enum Preset : uint8_t { PRESET_DYNAMIC = 0, PRESET_ENGINE, PRESET_RECORD, PRESET_RETUNE, PRESET_COUNT };
+enum Preset : uint8_t { PRESET_DYNAMIC = 0, PRESET_MORE, PRESET_ENGINE, PRESET_RECORD, PRESET_RETUNE, PRESET_COUNT };
+// PRESET_MORE = DYNAMIC's second slide: the cards that ranked out of slide 1 (smart mode only)
 
 enum Widget : uint8_t { W_GEAR = 0, W_FUEL, W_GFORCE, W_INCLINE, W_TEMPS, W_POWER, W_NOTES,
                         W_ENGINE, W_REC, W_RETUNE, W_COUNT };
@@ -48,12 +47,46 @@ struct Brick {
 
 enum TileStyle : uint8_t { STYLE_DARK = 0, STYLE_HERO, STYLE_CORAL };
 
+// A+B menu: actions the UI can't do itself (main.cpp performs them)
+enum MenuAction : uint8_t { MENU_NONE = 0, MENU_BRIGHTNESS, MENU_LEVEL, MENU_TRIP, MENU_EXIT };
+
+// Recorder state for the RECORD card (filled by main.cpp from the Recorder)
+struct RunView {
+    bool     active     = false;
+    bool     fsOk       = false;
+    uint16_t run        = 0;     // current, or last finished (0 = none yet)
+    uint32_t samples    = 0;
+    uint32_t freeKB     = 0;
+    float    durationS  = 0.0f;
+    float    distanceKm = 0.0f;
+    float    avgKmh     = 0.0f;
+    float    peakKmh    = 0.0f;
+    float    peakLatG   = 0.0f;
+    float    peakAccelG = 0.0f;
+    float    peakBrakeG = 0.0f;
+    float    peakHp     = 0.0f;
+    float    best0100   = 0.0f;
+};
+
+// System status shown in the menu (filled by main.cpp; the UI stays hardware-free)
+struct SysStatus {
+    uint32_t canBitrate = 0;    // 0 = ECU not found yet
+    uint16_t canReqId   = 0;
+    uint8_t  imuId      = 0;    // WHO_AM_I, 0 = missing
+    uint8_t  baroId     = 0;    // chip ID, 0 = missing
+    bool     fwdLearned = false;
+    bool     fsOk       = false;
+    uint16_t runs       = 0;
+    uint32_t freeKB     = 0;
+};
+
 namespace ui {
 
 void begin();
 void startSplash(uint32_t nowMs);
 bool inSplash(uint32_t nowMs);
 void skipSplash(uint32_t nowMs);               // any button press during the splash
+void interrupt();   // any task: abandon the frame being drawn (a button event is waiting); next frame is full
 void render(const TelemetryData& d, const InsightState& ins, uint32_t nowMs);
 
 void nextPreset(uint32_t nowMs);
@@ -63,5 +96,15 @@ bool smart();
 void setScreenOn(bool on);
 bool screenOn();
 void toast(const char* text, uint32_t nowMs);   // short message in the info dock
+
+// A+B menu (A next row · B select · A long or A+B close · closes itself after 15 s idle)
+void    menuToggle(uint32_t nowMs);
+bool    menuOpen();
+void    menuNext(uint32_t nowMs);
+uint8_t menuSelect(uint32_t nowMs);              // returns a MenuAction for main.cpp
+void    setStatus(const SysStatus& s);
+void    setRun(const RunView& r);
+uint8_t brightnessStep();                       // 0 … 4
+void    setBrightnessStep(uint8_t step);
 
 }  // namespace ui

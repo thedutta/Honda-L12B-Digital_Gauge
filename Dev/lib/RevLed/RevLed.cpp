@@ -18,7 +18,7 @@ static const uint8_t kBlue[3]   = {80, 190, 220};   // cold: pale teal-blue (was
 static const int kDelayMs = 150, kInMs = 700, kHoldMs = 200, kOutMs = 800, kLedStaggerMs = 50;
 
 static Adafruit_NeoPixel strip(WS2812_COUNT, PIN_WS2812_DIN, NEO_GRB + NEO_KHZ800);
-static uint32_t s_bootMs = 0, s_lastMs = 0, s_lastSpiritedMs = 0;
+static uint32_t s_bootMs = 0, s_lastMs = 0, s_lastSpiritedMs = 0, s_testUntil = 0;
 static bool     s_calm = false;
 static uint8_t  s_mode = LED_STARTUP;
 static float    s_cur[WS2812_COUNT][3];   // smoothed linear output 0..255
@@ -54,6 +54,16 @@ void begin(uint32_t nowMs) {
     for (int i = 0; i < WS2812_COUNT; i++) for (int c = 0; c < 3; c++) { s_cur[i][c] = 0; s_tgt[i][c] = 0; }
 }
 
+void test(uint32_t nowMs) { s_testUntil = nowMs + 8000; }
+
+void mark(int n) {
+    static bool started = false;
+    if (!started) { strip.begin(); started = true; }
+    strip.clear();
+    for (int i = 0; i < n && i < WS2812_COUNT; i++) strip.setPixelColor(i, 30, 0, 30);
+    strip.show();
+}
+
 uint8_t mode() { return s_mode; }
 bool calm() { return s_calm; }
 
@@ -73,6 +83,11 @@ static bool startup(uint32_t now) {
     return true;
 }
 
+// 1 = fully cold (LED8 teal) … 0 = warm
+static float coldness(const TelemetryData& d) {
+    return 1.0f - clamp01((d.coolantC - vehicle::kColdBlueFullC) / (vehicle::kColdBlueOffC - vehicle::kColdBlueFullC));
+}
+
 static void normalBar(const TelemetryData& d, const InsightState& ins, uint32_t now) {
     const uint8_t* col = kGreen;
     bool flash = false;
@@ -80,21 +95,21 @@ static void normalBar(const TelemetryData& d, const InsightState& ins, uint32_t 
     else if (d.rpm >= vehicle::kPowerBandRpm)     col = kYellow;
 
     // 8 Hz square flash: on for the first half of each period
-    float periodMs = 1000.0f / vehicle::kShiftFlashHz;
-    bool flashOn = fmodf((float)now, periodMs) < periodMs * 0.5f;
+    uint32_t periodMs = (uint32_t)(1000.0f / vehicle::kShiftFlashHz);
+    bool flashOn = (now % periodMs) < periodMs / 2;       // integer phase: exact after any uptime
 
-    float lit = d.rpm / (float)vehicle::kRpmPerLed;   // 1.5k rpm → 1.5 LEDs
-    for (int i = 0; i < WS2812_COUNT; i++) {
+    // 3k→7k over LEDs 1–7; nothing below 3k (no idle glow), LED8 is left for "cold"
+    float lit = (d.rpm - vehicle::kLedBarFromRpm) * vehicle::kLedBarLeds /
+                (float)(vehicle::kLedBarToRpm - vehicle::kLedBarFromRpm);
+    for (int i = 0; i < vehicle::kLedBarLeds; i++) {
         float p = clamp01(lit - i);
         if (flash && !flashOn) p = 0.0f;
         put(i, col, p);
     }
 
-    // cold overlay on LED8 (unless revs genuinely reach it)
-    float blue = 1.0f - clamp01((d.coolantC - vehicle::kColdBlueFullC) /
-                                (vehicle::kColdBlueOffC - vehicle::kColdBlueFullC));
-    int last = WS2812_COUNT - 1;
-    if (ins.running && blue > 0.0f && lit - last <= 0.0f) put(last, kBlue, 0.6f * blue);
+    // cold overlay on LED8 (the bar never reaches it)
+    float blue = coldness(d);
+    if (ins.running && blue > 0.0f) put(WS2812_COUNT - 1, kBlue, 0.6f * blue);
 }
 
 void compute(const TelemetryData& d, const InsightState& ins, uint32_t now, uint8_t out[][3]) {
@@ -110,21 +125,26 @@ void compute(const TelemetryData& d, const InsightState& ins, uint32_t now, uint
         s_calm = false; s_lastSpiritedMs = now;
     }
 
-    if (startup(now)) {
+    if ((int32_t)(s_testUntil - now) > 0) {   // bench test: 2 s each of R, G, B, W on every LED
+        static const uint8_t kTest[4][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}};
+        int phase = (int)((8000 - (s_testUntil - now)) / 2000);
+        if (phase > 3) phase = 3;
+        for (int i = 0; i < WS2812_COUNT; i++) put(i, kTest[phase], 0.8f);
+        s_mode = LED_STARTUP;   // unsmoothed
+    } else if (startup(now)) {
         s_mode = LED_STARTUP;
     } else if (ins.critActive) {   // ack hides the text, not the alert
         s_mode = LED_ALERT;
         float p = 0.25f + 0.75f * (0.5f + 0.5f * sinf(now * 0.001f * 2.0f * PI * 1.5f));
         for (int i = 0; i < WS2812_COUNT; i++) put(i, kRed, p);
-    } else if (!ins.running) {
+    } else if (!ins.running || !ins.live) {   // stale ECU data: the bar never shows old rpm
         s_mode = LED_OFF;
     } else if (ins.runSeconds < vehicle::kNoPushSeconds) {
         s_mode = LED_NOPUSH;
         for (int i = 0; i < WS2812_COUNT; i++) put(i, kBlue, 0.5f);
     } else if (s_calm) {
         s_mode = LED_CALM;   // bar fades away; LED8 still says "cold" if it is
-        float blue = 1.0f - clamp01((d.coolantC - vehicle::kColdBlueFullC) /
-                                    (vehicle::kColdBlueOffC - vehicle::kColdBlueFullC));
+        float blue = coldness(d);
         if (blue > 0.0f) put(WS2812_COUNT - 1, kBlue, 0.6f * blue);
     } else {
         s_mode = LED_NORMAL;

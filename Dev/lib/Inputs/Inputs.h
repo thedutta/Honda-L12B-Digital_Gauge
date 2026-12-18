@@ -13,8 +13,8 @@ enum InputEvent : uint8_t { EV_NONE = 0, EV_A_SHORT, EV_A_LONG, EV_B_SHORT, EV_B
 namespace inputs {
 
 void begin();
-InputEvent poll(uint32_t nowMs);   // call every loop; returns at most one event
 // For the sim / tests: feed raw pressed states instead of reading GPIO.
-InputEvent pollRaw(bool aDown, bool bDown, uint32_t nowMs);
+InputEvent pollRaw(bool aDown, bool bDown, uint32_t nowMs);   // levels in → at most one event out
+bool anyDown();                    // a debounced button is held (long-press/chord timers running)
 
 }  // namespace inputs

@@ -6,8 +6,7 @@ namespace inputs {
 
 // per-button debounced state
 static bool     s_aDown = false, s_bDown = false;     // debounced
-static bool     s_aRaw = false, s_bRaw = false;
-static uint32_t s_aRawMs = 0, s_bRawMs = 0;            // last raw change
+static uint32_t s_aEdgeMs = 0, s_bEdgeMs = 0;          // last ACCEPTED change (debounce lockout)
 static uint32_t s_aDownMs = 0, s_bDownMs = 0;          // press start
 static bool     s_aLongFired = false, s_bLongFired = false;
 static bool     s_bothFired = false, s_bothArmed = false;
@@ -15,21 +14,25 @@ static bool     s_bothFired = false, s_bothArmed = false;
 void begin() {
     pinMode(PIN_BTN_LEFT, INPUT_PULLUP);
     pinMode(PIN_BTN_RIGHT, INPUT_PULLUP);
+    delayMicroseconds(50);
+    // A button already held at power-on (or a shorted one) produces nothing until released.
+    s_aDown = digitalRead(PIN_BTN_LEFT) == LOW;
+    s_bDown = digitalRead(PIN_BTN_RIGHT) == LOW;
+    s_aLongFired = s_aDown;
+    s_bLongFired = s_bDown;
 }
 
-InputEvent poll(uint32_t now) {
-    return pollRaw(digitalRead(PIN_BTN_LEFT) == LOW, digitalRead(PIN_BTN_RIGHT) == LOW, now);
-}
+bool anyDown() { return s_aDown || s_bDown; }
 
 InputEvent pollRaw(bool aRaw, bool bRaw, uint32_t now) {
     InputEvent ev = EV_NONE;
 
-    // debounce
-    if (aRaw != s_aRaw) { s_aRaw = aRaw; s_aRawMs = now; }
-    if (bRaw != s_bRaw) { s_bRaw = bRaw; s_bRawMs = now; }
+    // leading-edge debounce: a change counts at once, then the pin is ignored for
+    // BTN_DEBOUNCE_MS so contact bounce can't double it (zero added latency).
+    // The hardware front end (lib/Buttons) has already filtered sub-2 ms glitches.
     bool aPrev = s_aDown, bPrev = s_bDown;
-    if (now - s_aRawMs >= BTN_DEBOUNCE_MS) s_aDown = s_aRaw;
-    if (now - s_bRawMs >= BTN_DEBOUNCE_MS) s_bDown = s_bRaw;
+    if (aRaw != s_aDown && now - s_aEdgeMs >= BTN_DEBOUNCE_MS) { s_aDown = aRaw; s_aEdgeMs = now; }
+    if (bRaw != s_bDown && now - s_bEdgeMs >= BTN_DEBOUNCE_MS) { s_bDown = bRaw; s_bEdgeMs = now; }
 
     if (s_aDown && !aPrev) { s_aDownMs = now; s_aLongFired = false; }
     if (s_bDown && !bPrev) { s_bDownMs = now; s_bLongFired = false; }
@@ -42,8 +45,8 @@ InputEvent pollRaw(bool aRaw, bool bRaw, uint32_t now) {
     }
 
     if (!s_bothArmed) {
-        if (s_aDown && !s_aLongFired && now - s_aDownMs >= BTN_LONG_MS) { s_aLongFired = true; ev = EV_A_LONG; }
-        if (s_bDown && !s_bLongFired && now - s_bDownMs >= BTN_LONG_MS) { s_bLongFired = true; ev = EV_B_LONG; }
+        if (s_aDown && !s_bDown && !s_aLongFired && now - s_aDownMs >= BTN_LONG_MS) { s_aLongFired = true; ev = EV_A_LONG; }
+        if (s_bDown && !s_aDown && !s_bLongFired && now - s_bDownMs >= BTN_LONG_MS) { s_bLongFired = true; ev = EV_B_LONG; }
         if (!s_aDown && aPrev && !s_aLongFired) ev = EV_A_SHORT;
         if (!s_bDown && bPrev && !s_bLongFired) ev = EV_B_SHORT;
     }

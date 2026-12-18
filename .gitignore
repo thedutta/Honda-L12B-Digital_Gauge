@@ -13,6 +13,8 @@ CMakeListsPrivate.txt
 *.elf
 *.hex
 *.map
+# the v1.0 deliverable images are kept
+!Dev/release/*.bin
 
 # ─── OS cruft ───
 Thumbs.db

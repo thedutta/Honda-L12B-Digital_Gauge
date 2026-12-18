@@ -74,6 +74,7 @@ struct InsightState {
     float    hill        = 0.0f;
     float    thermal     = 0.0f;
     float    econ        = 0.0f;
+    float    push        = 0.0f;   // 0..1 "driving it hard": throttle, revs, accel/brake/cornering g (fast on, slow off)
     uint8_t  focus       = FOCUS_NONE;
     // messages
     InfoMsg  msgs[MSG_COUNT];

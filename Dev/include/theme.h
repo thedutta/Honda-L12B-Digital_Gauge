@@ -25,17 +25,17 @@ namespace theme {
 
 // ── Canvas & tiles ────────────────────────────────────────────────────────────
 constexpr uint16_t kBg        = 0x0861;  // #0D0C0C  warm black canvas
-constexpr uint16_t kSurface   = 0x18C3;  // #1A1818  tile
-constexpr uint16_t kSurfaceHi = 0x2104;  // #242121  hero tile (dark grey card)
-constexpr uint16_t kSurfaceLo = 0x1082;  // #141212  ground under the level line
-constexpr uint16_t kWire      = 0x3165;  // #332D2C  hairline borders, grids
-constexpr uint16_t kWireHi    = 0x5269;  // #574C4A  wireframe while flying
-constexpr uint16_t kDotOff    = 0x2945;  // #2E2928  empty dot / segment
+constexpr uint16_t kSurface   = 0x2903;  // #28201A  tile
+constexpr uint16_t kSurfaceHi = 0x3144;  // #302922  hero tile (dark grey card)
+constexpr uint16_t kSurfaceLo = 0x20C2;  // #201812  ground under the level line
+constexpr uint16_t kWire      = 0x41C6;  // #433A32  hairline borders, grids
+constexpr uint16_t kWireHi    = 0x6AEA;  // #6A5C50  wireframe while flying
+constexpr uint16_t kDotOff    = 0x39A5;  // #3D342C  empty dot / segment
 
 // ── Ink ──────────────────────────────────────────────────────────────────────
 constexpr uint16_t kAmber     = 0xF467;  // #F28C3C  values / numerals on dark tiles
 constexpr uint16_t kAmberDim  = 0x7A45;  // #7A4A2A  secondary values, micro-bars
-constexpr uint16_t kLabel     = 0x83CE;  // #847874  tiny tracked labels (warm grey)
+constexpr uint16_t kLabel     = 0x9C6F;  // #9C8C7C  tiny tracked labels (warm grey)
 constexpr uint16_t kRed       = 0xE985;  // #E8302A  hero visuals, level line, power
 constexpr uint16_t kRedHot    = 0xFA46;  // #FF4A36  leading edges, the g dot
 constexpr uint16_t kRedDim    = 0x8924;  // #8A2420  hero secondary
@@ -49,13 +49,13 @@ constexpr uint16_t kInk        = 0x18A2; // #1A1414  heavy text on coral
 
 // ── Accents ───────────────────────────────────────────────────────────────────
 constexpr uint16_t kOrange    = 0xEC08;  // #EE8344  segment bars, icon ticks
-constexpr uint16_t kCold      = 0x6B0B;  // #6A605C  cold engine: ash grey (no blue)
+constexpr uint16_t kCold      = 0x838B;  // #80705F  cold engine: ash grey (no blue)
 constexpr uint16_t kGhost     = 0x4904;  // #4A2026  maroon exit-glitch tint
 constexpr uint16_t kSplitR    = 0xEA8B;  // #E8505A  chromatic split, red channel
 constexpr uint16_t kSplitA    = 0xF507;  // #F2A03C  chromatic split, amber channel
 
 // ── Severity (info dock tick, notes card, tile status dot) ───────────────────
-constexpr uint16_t kSevInfo   = 0x83CE;  // #847874  warm grey
+constexpr uint16_t kSevInfo   = 0x9C6F;  // #9C8C7C  warm grey
 constexpr uint16_t kSevTip    = 0xDD4F;  // #D9A878  pale amber
 constexpr uint16_t kSevAdv    = 0xED89;  // #E8B04A  amber
 constexpr uint16_t kSevWarn   = 0xF3C7;  // #F07A3A  orange

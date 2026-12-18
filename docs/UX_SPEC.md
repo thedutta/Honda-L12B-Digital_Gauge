@@ -8,7 +8,7 @@ The firmware implements this spec. All the numbers live in `Dev/include/vehicle_
 - **Buttons:** two compliant printed buttons, **A** (left, nav) and **B** (right, act).
 
 ## LED bar
-Brightness is always in *perceived* units (CIE L*), capped at **40 %** perceived. Warm white is 5000 K = (255, 220, 143), from `docs/LED_COLOR.md`.
+Brightness is always in *perceived* units (CIE L*), capped at **20 %** perceived (halved from 40 % on 2026-12-18 for night commuting). Warm white is 5000 K = (255, 220, 143), from `docs/LED_COLOR.md`.
 
 The highest-priority mode that applies wins:
 
@@ -21,7 +21,7 @@ The highest-priority mode that applies wins:
 | 5 | Normal | Otherwise | See the normal-mode rules below |
 
 **Normal mode:**
-- **Fill:** 1 LED per 1000 rpm from the left, with a fractional last LED. At 1500 rpm, LED 1 is full and LED 2 is half.
+- **Fill:** dark below 3000 rpm, so commuting never lights it. 3000–7000 rpm fills LEDs 1–7 from the left (~570 rpm each), with a fractional last LED. LED 8 is reserved for the cold-engine teal.
 - **Green** below 4200 rpm, the power band. The L12B's i-VTEC is the economy type, so there is no sporty cam switch to mark.
 - **Yellow** from 4200 rpm, **always solid**.
 - **Red** from the shift point, **always flashing at 8 Hz**. The shift point is the best shift rpm minus 500 = 5900. When the engine is cold, the red flash point drops toward 4000 rpm. It scales with warmth: 40 °C counts as cold and 80 °C as warm.
@@ -79,22 +79,23 @@ DYNAMIC is the daily view: as calm, informative and useful as possible. The othe
 |---|---|
 | **DYNAMIC** (default) | NOTES (only when something is of note) · TEMPS · ECONOMY · GRADE · G · BHP · GEAR. There is no rpm or speed, because the LED bar and the car's own cluster already show them. |
 | **ENGINE** | One 4×4 table of all values: RPM, KM/H, MAP, LOAD, TPS, TIMING, STFT, LTFT, O2 up/down, ECT, IAT, VOLTS, λ~, FUEL L/H, POWER BHP |
-| **RECORD** | Recorder card (REC/READY, mm:ss, run, samples, 0-100, dyno peak) + G + GEAR |
+| **RECORD** | Recorder card: REC/READY and the run clock, then top and average speed, distance, peak bhp, peak cornering g, 0–100, peak accel and brake g. Live while recording; shows the last run when idle. Plus G and GEAR. Runs are exported over USB (docs/RECORDING.md). |
 | **RETUNE** | Placeholder: a wireframe fuel map with a scanning column. "Live ECU maps over OBD — not yet, coming with the L swap." |
 
 **DYNAMIC layouts** (W 310 × H 210). **NOTES and the four-gauge TEMPS strip always sit on top, full width.**
 ```
-bento                          smart hero (no notes)          NOTES hero (P8+, or 3+ at P5+)
-[NOTES 310×44]  (if any)       TEMPS 310×58                   NOTES 310×92
-TEMPS 310×58                   HERO 200×147 | col 105 ×4      TEMPS 310×58
-ECONOMY 150 | GRADE | G        (G / GRADE / ECONOMY)| GEAR    ECONOMY 150 | BHP | GEAR
-  (tall)    | BHP   | GEAR
+ranked (smart ON, default)            fixed bento (smart OFF)        NOTES hero (P8+, or 3+ at P5+)
+[NOTES 310×44]  (if any)              [NOTES 310×44]  (if any)       NOTES 310×92
+TEMPS 310×58                          TEMPS 310×58                   TEMPS 310×58
+HERO 200 × rest | rank 2  (by score)  ECONOMY 150 | GRADE | G        ECONOMY 150 | BHP | GEAR
+                | rank 3                (tall)    | BHP   | GEAR
+                | GEAR
+MORE (slide 2): first ranked-out card 200 wide | the rest + GEAR
 ```
-- **GEAR always lands in the bottom-right corner.**
-- When a note appears, the cards below slide down to make room; GRADE and G shrink to small tiles (number only, plus the level or dial).
-- **Notes outrank smart enlarge:** while any note is on screen, no context card is enlarged.
-- When TEMPS is the smart hero, it shows its tall four-row form on the left instead of the strip.
-- During a NOTES hero, GRADE and G are dropped; only what matters in an alert stays (temps, economy, power, gear).
+- **GEAR always lands in the bottom-right corner,** on both slides.
+- **With a NOTES strip,** the column holds only rank 2 + GEAR (there's no room for three), and rank 3 moves to MORE.
+- **When TEMPS is the hero** (heat building), it shows its tall four-row form on the left instead of the strip.
+- **During a NOTES hero,** GRADE and G are dropped (they go to MORE); only what matters in an alert stays.
 
 ### DYNAMIC cards
 - **GRADE:**
@@ -120,17 +121,21 @@ ECONOMY 150 | GRADE | G        (G / GRADE / ECONOMY)| GEAR    ECONOMY 150 | BHP 
   - When the list overflows, it **scrolls gently**: hold 2.5 s, ease down at 14 px/s, hold, then ease back up. A pip shows the position.
   - While NOTES is shown, the info dock just says `B · ACKNOWLEDGE TOP NOTE`, so nothing is duplicated. P3 and below (WARMING UP) stay in the dock.
 
-### DYNAMIC: smart enlarge (A long toggles it on and off)
-Insights scores each context from 0 to 1. The strongest score above 0.6 makes its card the **hero**. NOTES pre-empts this, as described above.
-- **Hold and release:** the hero stays at least 4 s. It is released after its score stays below 0.35 for 3 s.
-- **Takeover:** a different context takes over only when its score beats the current one by 0.25.
+### DYNAMIC: smart ranking (A long toggles it on and off)
+Every DYNAMIC card has a live importance score (0–1), smoothed over ~1 s. The top card is the **hero**, the next two fill the right-hand column, sized by their scores, and everything else moves to slide 2 (**MORE**, one A press from DYNAMIC). NOTES pre-empts the ranking for P8+ alerts, as above.
 
-| Context | Signal | Hero |
+| Card | Score | Is the hero when |
 |---|---|---|
-| Twisties | Sustained \|lat g\| plus frequent left/right flips, at speed > 15 km/h | G |
-| Hill | \|grade\| above 4–8 %. Grade = IMU long g − d(speed)/dt, so it works at any mount angle. | GRADE |
-| Thermal | ECT near the warning level, hot intake air, or a thermostat suspicion. **Wins ties.** | TEMPS |
-| Economy | High-fuel-burn or drag message active | ECONOMY |
+| G | 0.25 + 0.75 × max(twisty, push) | cornering, launching, braking hard |
+| GRADE | 0.20 + 0.80 × hill | on a slope of 4–8 % or more |
+| ECONOMY | 0.45 × (1 − push) + 0.5 × economy-message | cruising / commuting (drops to MORE while pushing) |
+| BHP | 0.15 + 0.45 × push | rarely; it joins the column while pushing |
+| TEMPS | 0.30 + 0.70 × thermal; hero only once thermal > 0.6 | heat building (**wins ties**) |
+
+- **Push** (Insights) = the strongest of: throttle 55–85 % (discounted on slopes, where throttle is just the hill), rpm 4200–5400, accel/brake g 0.18–0.35 (grade removed), cornering g 0.25–0.45. It rises in ~0.4 s and decays over ~5 s, so it holds through shifts and braking zones.
+- **Twisty** = sustained |lat g| plus frequent left/right flips, above 15 km/h. **Hill** = |grade| above 4–8 %. **Thermal** = ECT near the warning level, hot intake air, or a thermostat suspicion.
+- **No thrash:** a card already on screen gets a bonus (+0.12 as hero, +0.08 in the column), and two column cards only trade places when the lower one leads by 0.15. Every change still goes through the arbiter (600 ms settle, 2.5 s dwell).
+- **Smart OFF** gives the fixed bento, and the MORE slide is skipped.
 
 ### Gear
 - Gear is the best fit of rpm ÷ speed against `kGearRpmPerKmh`, within ±8 %.
@@ -165,9 +170,29 @@ Every message has a **priority**, and the priority sets everything about it: whe
 ## Buttons
 | | Short | Long (fires while held) |
 |---|---|---|
-| **A** (nav) | Next preset (during the splash, any button just skips it) | Smart enlarge on/off |
-| **B** (act) | RECORD preset: start/stop. Elsewhere: acknowledge the top message. | Screen off/on (a new P8/P9 wakes it once) |
-| **A+B** held 0.8 s | Menu: brightness, units, fill-up calibration, trip reset (not built yet) | |
+| **A** (nav) | Next preset: DYNAMIC → MORE → ENGINE → RECORD → RETUNE. Refused (with a toast) while a P9 is unacknowledged. | Smart ranking on/off (stored) |
+| **B** (act) | RECORD preset: start/stop. Elsewhere: acknowledge the top message. | Screen off (a new P8/P9 wakes it once) |
+| **A+B** held 0.8 s | Menu, below | |
+
+- **During the splash:** any button skips it and does nothing else.
+- **Screen dark:** any press only wakes it.
+- **Interrupt-driven:** an edge on either pin wakes a high-priority task within ~2 ms (that 2 ms is a glitch filter against ignition spikes). The event cuts the frame being drawn short, so the screen responds in a few ms however heavy the frame is (`lib/Buttons`).
+- **Debounce:** leading-edge with a 25 ms lockout, so no added latency.
+- **Long press:** 600 ms, fires while held.
+- **Chord:** 0.8 s with both held, and it suppresses the single presses.
+- **LEDs:** their own task at a steady 60 Hz, independent of screen load.
+- **Held at power-on:** a held (or shorted) button is ignored until released.
+
+**Menu (A+B):** the reel's list style, numbered rows with the selected one coral. **A** next row · **B** select · **A long** or **A+B** close · closes itself after 15 s idle, or instantly for a P9.
+
+| Row | Shows | B does |
+|---|---|---|
+| 01 BRIGHTNESS | step n / 5 | next step (stored) |
+| 02 LEVEL IMU | PARK FLAT, plus whether forward is learned | re-levels at the next 2 s of stillness |
+| 03 RESET TRIP | trip km/L | resets the trip economy |
+| 04 RECORDINGS | runs, free KB | — (export over USB) |
+| 05 SYSTEM | firmware version, ECU bitrate and request ID | — |
+| 06 EXIT | | closes |
 
 ## State machine and reliability
 The aim: **user actions are instant, urgent information is instant, and everything else settles** so the screen never flickers, thrashes or lies.
@@ -187,7 +212,7 @@ RUN   = STOPPED ◄─► RUNNING   (a restart within 5 s continues the same run
 | P9 note | Instant. Forces DYNAMIC, and wakes the screen | Must be seen. |
 | P8 note, or 3+ notes at P5+ | Instant NOTES hero | Act soon. |
 | P6–P7 note | NOTES card appears instantly | |
-| Everything else (smart enlarge, P4–P5 card, a card leaving) | The wish must hold **600 ms**, and the last layout must have stood **2.5 s** | No thrash. In a 4-min mixed sim drive this gave 10 changes, at least 12 s apart. |
+| Everything else (ranking changes, P4–P5 card, a card leaving) | The wish must hold **600 ms**, and the last layout must have stood **2.5 s** | No thrash. In a 4-min mixed sim drive this gave 10 changes, at least 12 s apart. |
 
 A button during the splash only skips it: it never also changes the preset.
 
@@ -233,8 +258,8 @@ These fail the build if broken:
 - **Diagnostic-brief rules, running live:** valve lash or cat (idle MAP), knock (timing retard), thermostat, fuel trims, drag, and fuel burn.
 
 ## Known gaps / next
-- **OBD poller:** Mode 01 scheduler at 5–10 Hz, plus Mode 03 and 07 DTC reads.
-- **Sensors:** done (`lib/Sensors`): the IMU's "up" is levelled from gravity (automatically on first boot, or A+B while there's no menu), and "forward" is learned from straight-line acceleration and braking. Both are stored in NVS. A missing IMU dims G and GRADE.
-- **Recorder:** writes to LittleFS.
-- **Menu:** the A+B menu isn't built yet. It will use the reel's list style: coral rows like `01 BRIGHTNESS` with a subtitle, each row a little darker than the last, with hatch texture.
+- **OBD poller:** done (`lib/Obd`, its own task). It finds the bitrate by listening first and remembers it. It falls back to physical addressing (0x7E0) if the ECU ignores functional requests, reads the supported-PID maps, and polls the fast set at ~8–10 Hz. Mode 03 stored codes are read over ISO-TP and shown in NOTES (e.g. `CHECK ENGINE P0420`). Still to do: Mode 07 (pending codes).
+- **Sensors:** done (`lib/Sensors`): the IMU's "up" is levelled from gravity (automatically on first boot, or from the menu), and "forward" is learned from straight-line acceleration and braking. Both are stored in NVS. A missing IMU dims G and GRADE.
+- **Recorder:** done (`lib/Recorder`, `lib/Console`, `tools/brio_export.py`; docs/RECORDING.md).
+- **Menu:** done (above). Next: units, and a fill-up calibration for `kFuelCal`.
 - **Hardware check:** the glyph-blend callback (`readPixel`) and the per-column level/power fills are untested on the real panel. Watch the frame time on the GRADE hero (about 200 columns × ~14 runs).

@@ -29,6 +29,7 @@ struct TelemetryData {
     uint8_t fuelSys   = 0;      // 0x03 A: 1 OL cold, 2 CL, 4 OL load/decel, 8 OL fault, 16 CL fault
     uint8_t dtcCount  = 0;      // 0x01 A & 0x7F
     bool    mil       = false;  // 0x01 A bit 7
+    char    dtcCodes[24] = {0}; // Mode 03 stored codes, e.g. "P0420 P0171" (first few)
 
     // ── IMU (car frame, after mount-angle calibration) ──
     // Specific force INCLUDING the gravity component — Insights separates

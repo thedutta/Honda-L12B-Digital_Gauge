@@ -20,13 +20,15 @@ enum class Mode { ListenOnly, Normal };
 
 // Install + start the TWAI driver on the configured pins with an accept-all
 // filter. bitrate: 500000 or 250000. Returns false if the driver won't install.
-bool begin(Mode mode, uint32_t bitrate = 500000);
+// obdOnly: hardware filter that only accepts OBD replies 0x7E8–0x7EF (live poller),
+// so the car's broadcast traffic never reaches the CPU.
+bool begin(Mode mode, uint32_t bitrate = 500000, bool obdOnly = false);
 
 // Stop + uninstall (safe to call when not running).
 void stop();
 
 // Convenience: stop() then begin() with new settings.
-bool reconfigure(Mode mode, uint32_t bitrate);
+bool reconfigure(Mode mode, uint32_t bitrate, bool obdOnly = false);
 
 // True once begin() has succeeded.
 bool isRunning();
@@ -53,12 +55,28 @@ void serviceConsole(Stream& io);
 
 // ── Low-level request/response (shared with Phase 2) ─────────────────────────
 
-// Send a single-frame OBD-II request (functional 0x7DF): mode + optional pid.
+// Request ID: 0x7DF functional (default) or 0x7E0 physical (engine ECU). Some
+// Hondas are reported to ignore functional requests; the poller falls back.
+void setRequestId(uint32_t id);
+uint32_t requestId();
+
+// Raw 8-byte frame send / receive (ISO-TP flow control + multi-frame replies).
+bool sendFrame(uint32_t id, const uint8_t* data8);
+int  receiveFrame(uint32_t* id, uint8_t* data8, uint32_t timeoutMs);
+
+// Send a single-frame OBD-II request: mode + optional pid.
 bool sendObdRequest(uint8_t mode, uint8_t pid, bool hasPid = true);
 
 // Wait up to timeoutMs for an OBD response (0x7E8..0x7EF) matching mode|0x40.
 // On success fills up to 8 payload bytes into buf and returns the byte count.
 int receiveObdResponse(uint8_t expectMode, uint8_t expectPid,
                        uint8_t* buf, uint32_t timeoutMs = 100);
+
+// Count frames received within ms (any ID), draining the queue. In ListenOnly this
+// is a zero-risk bitrate probe: a wrong bitrate receives nothing and sends nothing.
+int countTraffic(uint32_t ms);
+
+// True if the controller has gone bus-off / is not running (caller should restart).
+bool needsRestart();
 
 }  // namespace canbus

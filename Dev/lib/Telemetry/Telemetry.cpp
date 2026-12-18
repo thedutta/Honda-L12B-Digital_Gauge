@@ -1,5 +1,6 @@
 #include "Telemetry.h"
 #include <Arduino.h>
+#include <stdio.h>
 
 // One spinlock guarding the store. Critical sections here copy ~100 bytes, so they
 // last well under a microsecond — negligible impact on CAN latency.
@@ -38,6 +39,7 @@ void TelemetryStore::writeEngine(const TelemetryData& s) {
     data_.fuelSys     = s.fuelSys;
     data_.dtcCount    = s.dtcCount;
     data_.mil         = s.mil;
+    snprintf(data_.dtcCodes, sizeof(data_.dtcCodes), "%s", s.dtcCodes);
     taskEXIT_CRITICAL(&s_mux);
 }
 

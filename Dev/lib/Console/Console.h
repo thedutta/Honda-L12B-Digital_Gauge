@@ -1,0 +1,26 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  Console — USB-CDC line protocol for pulling recorded runs off the gauge.
+//
+//  Host tool: tools/brio_export.py. Protocol (docs/RECORDING.md):
+//    hello        → {"brio":1,"fw":"…","runs":N,"freeKB":N,"recording":false,…}
+//    ls           → [{"run":N,"bytes":N,"complete":true,"busy":false},…]
+//    sum N        → the run's summary JSON text, then a line "END"
+//    bin N        → "BIN <len>", <len> raw bytes, "END <crc32 hex>"
+//    rm N / rmall → "OK …"           df → {"totalKB":…,"usedKB":…,"freeKB":…,"runs":N}
+//    anything else / failures → "ERR <reason>"
+//
+//  Non-blocking: service() is called every loop. Output is staged and only as
+//  many bytes as the USB TX ring has room for are written per call (≤ ~2 KB /
+//  ~3 ms), so a long "bin" transfer streams over many loops while the gauge
+//  keeps rendering. Nothing ever waits on the host; if it vanishes mid-transfer
+//  the transfer is abandoned.
+// ─────────────────────────────────────────────────────────────────────────────
+#pragma once
+#include <stdint.h>
+
+namespace console {
+
+void service(uint32_t nowMs);
+bool busy();          // a response / transfer is in flight
+
+}  // namespace console

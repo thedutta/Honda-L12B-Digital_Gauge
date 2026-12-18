@@ -29,6 +29,8 @@ void begin(uint32_t nowMs);                     // starts the startup sweep
 void compute(const TelemetryData& d, const InsightState& ins, uint32_t nowMs,
              uint8_t out[][3]);                 // fills 8 × RGB (final PWM values)
 void show(const uint8_t frame[][3]);            // push to the strip (hardware only)
+void test(uint32_t nowMs);                      // bench check: 8 s of red/green/blue/white, whatever the ECU state
+void mark(int n);                               // boot-stage trace: LEDs 1..n dim magenta (usable before begin())
 uint8_t mode();                                 // current LedMode (for the UI / sim)
 bool calm();
 

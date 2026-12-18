@@ -35,7 +35,7 @@ static IdEntry* findOrAdd(uint32_t id) {
 }
 
 // ── Driver lifecycle ─────────────────────────────────────────────────────────
-bool begin(Mode mode, uint32_t bitrate) {
+bool begin(Mode mode, uint32_t bitrate, bool obdOnly) {
     if (s_running) stop();
 
     twai_mode_t tmode = (mode == Mode::ListenOnly) ? TWAI_MODE_LISTEN_ONLY
@@ -53,6 +53,11 @@ bool begin(Mode mode, uint32_t bitrate) {
         t = t250;
     }
     twai_filter_config_t f = TWAI_FILTER_CONFIG_ACCEPT_ALL();
+    if (obdOnly) {                           // single filter, 11-bit: ID 0x7E8 with the low 3 bits don't-care
+        f.acceptance_code = 0x7E8u << 21;
+        f.acceptance_mask = (0x007u << 21) | 0x1FFFFFu;
+        f.single_filter = true;
+    }
 
     if (twai_driver_install(&g, &t, &f) != ESP_OK) return false;
     if (twai_start() != ESP_OK) { twai_driver_uninstall(); return false; }
@@ -68,7 +73,7 @@ void stop() {
     s_running = false;
 }
 
-bool reconfigure(Mode mode, uint32_t bitrate) { stop(); return begin(mode, bitrate); }
+bool reconfigure(Mode mode, uint32_t bitrate, bool obdOnly) { stop(); return begin(mode, bitrate, obdOnly); }
 bool isRunning() { return s_running; }
 
 // ── Phase 1 sniffer ──────────────────────────────────────────────────────────
@@ -112,16 +117,40 @@ void printIdTable(Stream& out) {
 }
 
 // ── Low-level OBD request/response ───────────────────────────────────────────
+static uint32_t s_reqId = 0x7DF;
+void setRequestId(uint32_t id) { s_reqId = id; }
+uint32_t requestId() { return s_reqId; }
+
+bool sendFrame(uint32_t id, const uint8_t* d) {
+    if (!s_running) return false;
+    twai_message_t m = {};
+    m.identifier = id;
+    m.data_length_code = 8;
+    for (int i = 0; i < 8; ++i) m.data[i] = d[i];
+    m.ss = 1;
+    return twai_transmit(&m, pdMS_TO_TICKS(50)) == ESP_OK;
+}
+
+int receiveFrame(uint32_t* id, uint8_t* d, uint32_t timeoutMs) {
+    if (!s_running) return -1;
+    twai_message_t msg;
+    if (twai_receive(&msg, pdMS_TO_TICKS(timeoutMs)) != ESP_OK) return 0;
+    *id = msg.identifier;
+    for (int i = 0; i < 8; ++i) d[i] = i < msg.data_length_code ? msg.data[i] : 0;
+    return msg.data_length_code;
+}
+
 bool sendObdRequest(uint8_t mode, uint8_t pid, bool hasPid) {
     if (!s_running) return false;
     twai_message_t m = {};
-    m.identifier = 0x7DF;          // functional broadcast request
+    m.identifier = s_reqId;        // 0x7DF functional, or 0x7E0 physical
     m.extd = 0;                    // 11-bit
     m.data_length_code = 8;
     m.data[0] = hasPid ? 0x02 : 0x01;  // # of additional bytes
     m.data[1] = mode;
     m.data[2] = hasPid ? pid : 0x55;   // 0x55 = ISO padding
     for (int i = 3; i < 8; ++i) m.data[i] = 0x55;
+    m.ss = 1;                      // single shot: no endless retransmits onto a silent bus
     return twai_transmit(&m, pdMS_TO_TICKS(50)) == ESP_OK;
 }
 
@@ -141,6 +170,24 @@ int receiveObdResponse(uint8_t expectMode, uint8_t expectPid, uint8_t* buf, uint
         return len;
     }
     return 0;  // timeout
+}
+
+int countTraffic(uint32_t ms) {
+    if (!s_running) return 0;
+    int n = 0;
+    uint32_t deadline = millis() + ms;
+    twai_message_t msg;
+    while ((int32_t)(deadline - millis()) > 0) {
+        if (twai_receive(&msg, pdMS_TO_TICKS(10)) == ESP_OK) n++;
+    }
+    return n;
+}
+
+bool needsRestart() {
+    if (!s_running) return true;
+    twai_status_info_t st;
+    if (twai_get_status_info(&st) != ESP_OK) return true;
+    return st.state == TWAI_STATE_BUS_OFF || st.state == TWAI_STATE_STOPPED;
 }
 
 // ── Supported-PID enumeration (the "scanner" replacement) ────────────────────

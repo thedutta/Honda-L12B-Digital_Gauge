@@ -50,6 +50,20 @@ static uint8_t  s_preset = PRESET_DYNAMIC;
 static bool     s_smart = true;
 static uint8_t  s_heroW = W_COUNT;    // applied hero card (W_COUNT = none)
 static bool     s_notesOn = false;    // applied: NOTES card in the layout
+// ── importance ranking (smart mode) ──
+// Every DYNAMIC card has a live, smoothed importance score. Slide 1 = the top card as
+// hero + the next ones in the column (sized by score) + GEAR; the rest go to MORE.
+// "wish" = what the ranking wants now; "applied" = what's on screen. The layout
+// arbiter moves wish → applied only after it settles (no thrash).
+static const int kPoolN = 4;
+static const uint8_t kPool[kPoolN] = { W_FUEL, W_INCLINE, W_GFORCE, W_POWER };
+static float    s_score[W_COUNT];
+static uint8_t  s_wHero = W_FUEL, s_wCol[2], s_wMore[kPoolN];
+static int      s_wColN = 0, s_wMoreN = 0;
+static uint8_t  s_colW[2], s_moreW[kPoolN];
+static int      s_colN = 0, s_moreN = 0;
+static float    s_colWt[3];           // column weights, frozen at rebuild
+static uint32_t s_appliedKey = 0, s_pendKeyU = 0;
 static bool     s_on = true;
 static bool     s_forceFull = true;
 static bool     s_splash = false;
@@ -85,7 +99,6 @@ static uint32_t s_noteHash = 0, s_notesT0 = 0;
 
 // layout arbiter
 static uint32_t s_layoutMs = 0;       // last rebuild
-static int      s_pendKey = -1;       // pending non-urgent layout wish
 static uint32_t s_pendMs = 0;
 static uint8_t  s_wokeMsg = MSG_COUNT;
 static uint32_t s_wokeSince = 0;
@@ -94,12 +107,18 @@ static uint32_t s_wokeSince = 0;
 static uint8_t  s_infoShown = MSG_COUNT;
 static uint32_t s_infoMs = 0;
 static char     s_toast[28] = {0};
+// menu
+static bool     s_menu = false;
+static int      s_menuSel = 0, s_menuPrevSel = 0;
+static uint32_t s_menuMs = 0, s_menuSelMs = 0, s_menuKey = 0;
+static SysStatus S;
+static uint8_t  s_brightStep = 3;
+static const uint8_t kBrightDuty[5] = { 24, 60, 120, 190, 255 };
 static uint32_t s_toastMs = 0;
 static uint32_t s_infoKey = 0;
 
 // recording clock
-static bool     s_wasRec = false;
-static uint32_t s_recStartMs = 0;
+static RunView  R;
 
 // ── math ─────────────────────────────────────────────────────────────────────
 static float clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
@@ -115,9 +134,9 @@ static float lerpf(float a, float b, float t) { return a + (b - a) * t; }
 static float smoothTo(float cur, float target, float tau) {     // NaN/inf-proof: a bad sample is ignored
     if (!isfinite(target)) return isfinite(cur) ? cur : 0.0f;
     if (!isfinite(cur)) return target;
-    return cur + (target - cur) * clamp01(s_dt / tau);
+    return cur + (target - cur) * (1.0f - expf(-s_dt / tau));   // exponential: same feel at any frame rate
 }
-static uint32_t mix(uint32_t h, int32_t v) { return h * 31u + (uint32_t)v; }
+static uint32_t mix(uint32_t h, int32_t v) { return (uint32_t)(h * 31u + (uint32_t)v); }   // explicit wrap (sim has no uint32 overflow)
 static int q(float v, float step) { return (int)lroundf(v / step); }
 
 // ── colour ───────────────────────────────────────────────────────────────────
@@ -294,18 +313,73 @@ static int notesBody(int h) { return h >= 56 ? h - 26 : h - 8; }
 static int notesRowH(int w, int h) { return (w > 180 && h > 120) ? 20 : 15; }
 
 // ── layout ───────────────────────────────────────────────────────────────────
+static float scoreTarget(uint8_t w) {
+    switch (w) {
+        case W_GFORCE:  return 0.25f + 0.75f * fmaxf(I.twisty, I.push);        // corners, launches, braking
+        case W_INCLINE: return 0.20f + 0.80f * I.hill;
+        case W_FUEL:    return 0.45f * (1.0f - I.push) + 0.50f * I.econ;       // cruising yes, pushing no
+        case W_POWER:   return 0.15f + 0.45f * I.push;
+        case W_TEMPS:   return 0.30f + 0.70f * I.thermal;
+        default:        return 0.0f;
+    }
+}
+static void updateScores() {
+    float k = 1.0f - expf(-s_dt / 1.0f);                     // ~1 s smoothing
+    for (int w = 0; w < W_COUNT; w++) s_score[w] += (scoreTarget(w) - s_score[w]) * k;
+}
+static bool inColApplied(uint8_t w) { for (int i = 0; i < s_colN; i++) if (s_colW[i] == w) return true; return false; }
+static bool wantNotes();
+// the ranking → s_wHero / s_wCol / s_wMore. Cards on screen get a bonus (hysteresis).
+static void computeWish() {
+    float best = -1.0f;
+    s_wHero = W_FUEL;
+    for (int i = 0; i <= kPoolN; i++) {
+        uint8_t c = i < kPoolN ? kPool[i] : W_TEMPS;
+        if (c == W_TEMPS && I.thermal < 0.6f) continue;      // TEMPS is the strip unless heat builds
+        float sc = s_score[c] + (c == s_heroW ? 0.12f : 0.0f);
+        if (sc > best) { best = sc; s_wHero = c; }
+    }
+    uint8_t order[kPoolN];
+    float key[kPoolN];
+    int n = 0;
+    for (int i = 0; i < kPoolN; i++) {
+        if (kPool[i] == s_wHero) continue;
+        order[n] = kPool[i];
+        key[n] = s_score[kPool[i]] + (inColApplied(kPool[i]) ? 0.08f : 0.0f);
+        n++;
+    }
+    for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++)
+        if (key[b] > key[a]) { float tk = key[a]; key[a] = key[b]; key[b] = tk; uint8_t to = order[a]; order[a] = order[b]; order[b] = to; }
+    // room: with a NOTES strip on top the column only fits one card above GEAR
+    int colMax = wantNotes() ? 1 : 2;
+    s_wColN = 0; s_wMoreN = 0;
+    for (int i = 0; i < n; i++) {
+        if (s_wColN < colMax) { s_wCol[s_wColN] = order[i]; s_wColN++; }
+        else { s_wMore[s_wMoreN] = order[i]; s_wMoreN++; }
+    }
+    // two cards already in the column keep their order unless the lower one clearly leads
+    if (s_wColN == 2 && s_colN == 2 && s_wCol[0] == s_colW[1] && s_wCol[1] == s_colW[0] &&
+        s_score[s_wCol[0]] - s_score[s_wCol[1]] < 0.15f) {
+        uint8_t t = s_wCol[0]; s_wCol[0] = s_wCol[1]; s_wCol[1] = t;
+    }
+}
+static bool ranked() { return s_smart; }
+static uint8_t wantHero();
+static uint32_t wishKey() {                                   // call after computeWish()
+    uint8_t h = wantHero();
+    uint32_t k = mix(mix(mix(1, s_preset), h), wantNotes());
+    if (s_preset == PRESET_DYNAMIC && h != W_COUNT && h != W_NOTES)
+        for (int i = 0; i < s_wColN; i++) k = mix(k, s_wCol[i] + 1);
+    if (s_preset == PRESET_MORE)
+        for (int i = 0; i < s_wMoreN; i++) k = mix(k, s_wMore[i] + 1);
+    return k;
+}
+
 static uint8_t wantHero() {
     if (s_preset != PRESET_DYNAMIC) return W_COUNT;
     if (s_notePrio >= 8 || s_noteMajor >= 3) return W_NOTES;     // act-now, or a lot to note: always
-    if (!s_smart) return W_COUNT;
-    if (s_noteN > 0) return W_COUNT;                             // notes on top outrank smart enlarge
-    switch (I.focus) {
-        case FOCUS_GFORCE:  return W_GFORCE;
-        case FOCUS_INCLINE: return W_INCLINE;
-        case FOCUS_TEMPS:   return W_TEMPS;
-        case FOCUS_FUEL:    return W_FUEL;
-        default:            return W_COUNT;
-    }
+    if (!ranked()) return W_COUNT;
+    return s_wHero;                                              // the top-ranked card
 }
 static bool wantNotes() { return s_preset == PRESET_DYNAMIC && s_noteN > 0; }
 
@@ -314,12 +388,20 @@ static void wantList() {
     if (s_preset == PRESET_DYNAMIC) {
         if (s_heroW == W_NOTES) {                            // alert: notes, temps, fuel, power, gear only
             s_want[0] = W_NOTES; s_want[1] = W_TEMPS; s_want[2] = W_FUEL; s_want[3] = W_POWER; s_wantN = 4;
+        } else if (s_heroW != W_COUNT) {                     // ranked: notes, temps, hero, column
+            if (s_notesOn) { s_want[s_wantN] = W_NOTES; s_wantN++; }
+            s_want[s_wantN] = W_TEMPS; s_wantN++;
+            if (s_heroW != W_TEMPS) { s_want[s_wantN] = s_heroW; s_wantN++; }
+            for (int i = 0; i < s_colN; i++) { s_want[s_wantN] = s_colW[i]; s_wantN++; }
         } else {
             s_want[0] = W_FUEL; s_want[1] = W_INCLINE; s_want[2] = W_GFORCE; s_want[3] = W_POWER; s_want[4] = W_TEMPS;
             s_wantN = 5;
             if (s_notesOn) { s_want[s_wantN] = W_NOTES; s_wantN++; }
         }
         s_want[s_wantN] = W_GEAR; s_wantN++;                 // last: gear always lands bottom-right
+    } else if (s_preset == PRESET_MORE) {                    // slide 2: what ranked out, then GEAR
+        for (int i = 0; i < s_moreN; i++) { s_want[s_wantN] = s_moreW[i]; s_wantN++; }
+        s_want[s_wantN] = W_GEAR; s_wantN++;
     } else if (s_preset == PRESET_ENGINE) {
         s_want[0] = W_ENGINE; s_wantN = 1;
     } else if (s_preset == PRESET_RECORD) {
@@ -371,13 +453,32 @@ static void layoutAll() {
             if (w == W_POWER) setTarget(i, L + 155, T + 160, 75, H - 160);
             if (w == W_GEAR)  setTarget(i, L + 235, T + 160, 75, H - 160);
         } else if (s_preset == PRESET_DYNAMIC) {
-            // smart hero: TEMPS strip on top (unless TEMPS is the hero), hero left, the rest a column, GEAR last
-            if (w == s_heroW)       setTarget(i, L, top, 200, bh);
-            else if (w == W_TEMPS)  setTarget(i, L, T, W, 58);
+            //  [NOTES ──────────────] (44, if any)
+            //  [TEMPS strip ────────] (58, unless TEMPS is the hero)
+            //  HERO 200 × rest | column: ranked cards, heights by score, GEAR last
+            float y0 = T + (s_notesOn ? 44 + G : 0);
+            float yh = y0 + (s_heroW != W_TEMPS ? 58 + G : 0);
+            float hh = T + H - yh;
+            if (w == W_NOTES)       setTarget(i, L, T, W, 44);
+            else if (w == s_heroW)  setTarget(i, L, yh, 200, hh);
+            else if (w == W_TEMPS)  setTarget(i, L, y0, W, 58);
             else {
-                float sh = (bh - (n - 1) * G) / n;
-                setTarget(i, L + 205, top + k * (sh + G), W - 205, sh);
+                int m = s_colN + 1;                           // column members incl. GEAR
+                float sum = 0.0f;
+                for (int c = 0; c < m; c++) sum += s_colWt[c];
+                float avail = hh - (m - 1) * G, cy = yh;
+                for (int c = 0; c < k; c++) cy += avail * s_colWt[c] / sum + G;
+                float ch = avail * s_colWt[k < m ? k : m - 1] / sum;
+                setTarget(i, L + 205, cy, W - 205, ch);
                 k++;
+            }
+        } else if (s_preset == PRESET_MORE) {
+            // slide 2: the first ranked-out card big on the left, the rest + GEAR in a column
+            if (i == 0 && s_brickCount > 1) setTarget(i, L, T, 200, H);
+            else {
+                int m = s_brickCount - 1;
+                float sh = (H - (m - 1) * G) / m;
+                setTarget(i, L + 205, T + (i - 1) * (sh + G), W - 205, sh);
             }
         } else if (s_preset == PRESET_RECORD) {
             float rh = (H - G) / 2.0f;
@@ -393,25 +494,41 @@ static void layoutAll() {
 // which style each card wants right now
 static uint8_t wantStyle(int i) {
     uint8_t w = s_bricks[i].widget;
-    if (w == W_REC) return D.recording ? STYLE_CORAL : STYLE_HERO;
+    if (w == W_REC) return R.active ? STYLE_CORAL : STYLE_HERO;
     if (s_preset == PRESET_DYNAMIC) {
         if (s_heroW != W_COUNT) return w == s_heroW ? STYLE_HERO : STYLE_DARK;
         return w == W_FUEL ? STYLE_HERO : STYLE_DARK;    // the lit card of the bento
     }
+    if (s_preset == PRESET_MORE) return (i == 0 && w != W_GEAR) ? STYLE_HERO : STYLE_DARK;
     return STYLE_DARK;
 }
 
 // Rebuild the card set. Cards that stay blank out, re-size to their new rect as
 // wireframes and rematerialise; cards that leave glitch out; new cards fly in.
+static uint32_t wishKey();
 static void rebuild(bool transition) {
+    computeWish();
+    uint32_t key = wishKey();
     s_heroW = wantHero();
     s_notesOn = wantNotes();
+    s_colN = 0; s_moreN = 0;
+    if (s_preset == PRESET_DYNAMIC && s_heroW != W_COUNT && s_heroW != W_NOTES) {
+        for (int i = 0; i < s_wColN; i++) { s_colW[i] = s_wCol[i]; s_colWt[i] = 0.6f + s_score[s_wCol[i]]; s_colN++; }
+        s_colWt[s_colN] = 0.85f;                         // GEAR
+    }
+    if (ranked()) {
+        if (s_heroW == W_NOTES) { s_moreW[0] = W_INCLINE; s_moreW[1] = W_GFORCE; s_moreN = 2; }   // what the alert layout drops
+        else for (int i = 0; i < s_wMoreN; i++) { s_moreW[i] = s_wMore[i]; s_moreN++; }
+    }
+    s_appliedKey = key;
     wantList();
     s_oldCount = 0;
     for (int j = 0; j < s_brickCount; j++) {
         bool kept = false;
         for (int i = 0; i < s_wantN; i++) if (s_want[i] == s_bricks[j].widget) kept = true;
-        if (!kept && transition) {
+        bool unseen = s_bricks[j].moving && !s_bricks[j].retained &&
+                      (int)(s_now - s_bricks[j].t0) - s_bricks[j].delay < 0;
+        if (!kept && transition && !unseen) {
             Brick ob = s_bricks[j];
             s_old[s_oldCount] = ob;
             s_oldCount++;
@@ -466,13 +583,14 @@ static void rebuild(bool transition) {
     s_exitMs = s_now;
     s_transMs = s_now;
     s_layoutMs = s_now;
-    s_pendKey = -1;
+    s_pendKeyU = 0;
     s_forceFull = true;
 }
 
 static const char* presetName(uint8_t p) {
     switch (p) {
         case PRESET_DYNAMIC: return "DYNAMIC";
+        case PRESET_MORE:    return "DYNAMIC " DOT " MORE";
         case PRESET_ENGINE:  return "ENGINE";
         case PRESET_RECORD:  return "RECORD";
         default:             return "RETUNE";
@@ -645,10 +763,16 @@ static void wGForce(int x, int y, int w, int h) {
         txt(b, x + theme::kPadX, y + h - 16, TL_DATUM, FONT_LABEL, s_cLab);
         return;
     }
+    // card: the dial is centred and oversized. Its top/bottom/left/right run off the
+    // card's edges (the card clip cuts them), while the diagonals and their tick
+    // marks stay inside the corners. The header is drawn over it, last.
+    float halfMax = 0.5f * (w > h ? w : h);
+    float halfDiag = 0.5f * sqrtf((float)(w * w + h * h));
+    int R = (int)(halfMax + 0.3f * (halfDiag - halfMax));
+    if (R + 5 > halfDiag - 5) R = (int)(halfDiag - 10);       // outer ticks clear the rounded corners
+    gDial(x + w / 2, y + h / 2, R, false);
     snprintf(b, sizeof(b), "G " DOT " %.2f", mag);
     header(x, y, w, b, dot);
-    int R = (int)(fminf(w - 22, h - 38) / 2);
-    gDial(x + w / 2, y + 24 + (h - 26) / 2, R, false);
 }
 
 // ── GRADE: the card is a level. Ground below the tilt line, red dusk above ───
@@ -869,25 +993,43 @@ static void wEngine(int x, int y, int w, int h) {
     snprintf(b, sizeof(b), "%d", (int)I.engineHp);      tile(15, x, y, tw, th, "POWER BHP", b, T);
 }
 
+// RECORD: status + clock, then the run's stats (live while recording, the last run when idle)
+static void recCell(int x, int y, const char* label, const char* val) {
+    txt(label, x, y, TL_DATUM, FONT_LABEL, s_cLab);
+    txt(val, x - 1, y + 27, BL_DATUM, FONT_VALUE, s_cInk);
+}
 static void wRec(int x, int y, int w, int h) {
     char b[28];
-    bool rec = D.recording;
-    if (rec) { hatch(x + 1, y + 1, w - 2, h - 2, col(blend(s_cFill, s_cFill2, 0.25f))); restoreClip(); }
-    snprintf(b, sizeof(b), "RECORDER " DOT " %04d", D.runNumber);
-    header(x, y, w, b, rec ? blend(theme::kSevCrit, s_cFill, 0.5f + 0.5f * sinf(s_now * 0.006f)) : s_cDim);
-    txt(rec ? "REC" : "READY", x + theme::kPadX - 1, y + 44, BL_DATUM, FONT_TITLE, s_cInk);
-    uint32_t el = rec ? (s_now - s_recStartMs) / 1000 : 0;
+    bool rec = R.active, have = R.run > 0;
+    if (rec) { hatch(x + w / 2, y + 1, w / 2 - 1, 40, col(blend(s_cFill, s_cFill2, 0.25f))); restoreClip(); }
+    if (!R.fsOk)     snprintf(b, sizeof(b), "RECORDER " DOT " NO STORAGE");
+    else if (rec)    snprintf(b, sizeof(b), "RUN " DOT " %04d", R.run);
+    else if (have)   snprintf(b, sizeof(b), "LAST RUN " DOT " %04d", R.run);
+    else             snprintf(b, sizeof(b), "RECORDER");
+    header(x, y, w, b, rec ? theme::kSevCrit : s_cDim);
+    uint32_t el = (uint32_t)R.durationS;
     snprintf(b, sizeof(b), "%02lu:%02lu", (unsigned long)(el / 60), (unsigned long)(el % 60));
-    txt(b, x + theme::kPadX - 1, y + 104, BL_DATUM, FONT_HERO, s_cInk);
-    snprintf(b, sizeof(b), "%lu SAMPLES", (unsigned long)D.sampleCount);
-    txt(b, x + theme::kPadX, y + 112, TL_DATUM, FONT_LABEL, s_cLab);
-    if (I.zeroTo100s > 0) snprintf(b, sizeof(b), "0-100 " DOT " %.1fS", I.zeroTo100s);
-    else                  snprintf(b, sizeof(b), "0-100 " DOT " --");
-    txt(b, x + theme::kPadX, y + h - 50, TL_DATUM, FONT_LABEL, s_cInk);
-    snprintf(b, sizeof(b), "DYNO PEAK " DOT " %d HP", (int)I.peakPowerHp);
-    txt(b, x + theme::kPadX, y + h - 36, TL_DATUM, FONT_LABEL, s_cInk);
-    txt(rec ? "B " DOT " STOP" : "B " DOT " START", x + theme::kPadX, y + h - 12, ML_DATUM, FONT_LABEL, s_cLab);
-    sparkBars(W_GFORCE, x + w - theme::kPadX, y + h - 8, 0, 0.8f);
+    txt(rec ? "REC" : "READY", x + theme::kPadX - 1, y + 48, BL_DATUM, FONT_TITLE, s_cInk);
+    txt(b, x + w - theme::kPadX, y + 48, BR_DATUM, FONT_TITLE, s_cInk);
+
+    int cw = (w - 2 * theme::kPadX) / 2, x0 = x + theme::kPadX, y0 = y + 58, rh = 34;
+    for (int k = 0; k < 8; k++) {
+        const char* lab = "";
+        if (!have) snprintf(b, sizeof(b), "--");
+        switch (k) {
+            case 0: lab = "TOP KM/H";   if (have) snprintf(b, sizeof(b), "%d", (int)lroundf(R.peakKmh)); break;
+            case 1: lab = "AVG KM/H";   if (have) snprintf(b, sizeof(b), "%d", (int)lroundf(R.avgKmh)); break;
+            case 2: lab = "DIST KM";    if (have) snprintf(b, sizeof(b), "%.1f", R.distanceKm); break;
+            case 3: lab = "PEAK BHP";   if (have) snprintf(b, sizeof(b), "%d", (int)lroundf(R.peakHp)); break;
+            case 4: lab = "CORNER G";   if (have) snprintf(b, sizeof(b), "%.2f", R.peakLatG); break;
+            case 5: lab = "0-100 S";    if (have) { if (R.best0100 > 0) snprintf(b, sizeof(b), "%.1f", R.best0100); else snprintf(b, sizeof(b), "--"); } break;
+            case 6: lab = "ACCEL G";    if (have) snprintf(b, sizeof(b), "%.2f", R.peakAccelG); break;
+            default: lab = "BRAKE G";   if (have) snprintf(b, sizeof(b), "%.2f", R.peakBrakeG); break;
+        }
+        recCell(x0 + (k % 2) * cw, y0 + (k / 2) * rh, lab, b);
+    }
+    txt(rec ? "B " DOT " STOP" : "B " DOT " START", x + theme::kPadX, y + h - 11, ML_DATUM, FONT_LABEL, s_cLab);
+    if (R.fsOk) { snprintf(b, sizeof(b), "%luK FREE", (unsigned long)R.freeKB); txt(b, x + w - theme::kPadX, y + h - 11, MR_DATUM, FONT_LABEL, s_cDim); }
 }
 
 static void wRetune(int x, int y, int w, int h) {
@@ -999,13 +1141,26 @@ static uint32_t brickKey(int i) {
         case W_INCLINE: k = mix(k, q(s_v[V_GRADE], 0.15f)); k = mix(k, q(D.baroKpa, 0.1f)); break;
         case W_POWER:   k = mix(k, (int)lroundf(s_v[V_HP])); break;
         case W_NOTES:   k = mix(k, s_noteHash); k = mix(k, s_noteN);
+                        for (int r = 0; r < s_noteN; r++) {          // live text (e.g. rising coolant), ack dimming
+                            int m = s_notes[r];
+                            k = mix(k, I.msgs[m].acked); k = mix(k, I.msgs[m].sev);
+                            for (int c = 0; c < 30 && I.msgs[m].text[c]; c++) k = mix(k, I.msgs[m].text[c]);
+                        }
                         k = mix(k, scrollOffset(s_noteN * notesRowH(bw, bh) - notesBody(bh))); break;
         case W_TEMPS:   k = mix(k, q(s_v[V_ECT], 1)); k = mix(k, q(s_v[V_IAT], 1)); k = mix(k, q(s_v[V_CAB], 1));
                         k = mix(k, q(s_v[V_VOLT], 0.1f)); k = mix(k, q(I.warmth, 0.125f)); break;
         case W_FUEL:    k = mix(k, q(s_v[V_KMPL], 0.1f)); k = mix(k, q(s_v[V_TRIP], 0.1f)); k = mix(k, q(s_v[V_LPH], 0.1f));
                         k = mix(k, I.lambda); k = mix(k, q(s_v[V_STFT], 2.5f)); k = mix(k, q(s_v[V_LTFT], 2.5f)); k = mix(k, s_sparkSeq); break;
-        case W_ENGINE:  k = mix(k, s_now / 100); break;
-        case W_REC:     k = mix(k, D.recording); k = mix(k, D.sampleCount / 10); k = mix(k, s_now / (D.recording ? 100 : 1000)); k = mix(k, s_sparkSeq); break;
+        case W_ENGINE:  k = mix(k, q(D.rpm, 25)); k = mix(k, (int)D.speedKmh); k = mix(k, (int)D.mapKpa); k = mix(k, (int)D.loadPct);
+                        k = mix(k, (int)D.throttlePct); k = mix(k, q(D.timingAdv, 0.5f)); k = mix(k, q(D.stftPct, 0.1f));
+                        k = mix(k, q(D.ltftPct, 0.1f)); k = mix(k, q(D.o2UpV, 0.01f)); k = mix(k, q(D.o2DownV, 0.01f));
+                        k = mix(k, (int)D.coolantC); k = mix(k, (int)D.iatC); k = mix(k, q(D.batteryV, 0.1f));
+                        k = mix(k, q(I.fuelLph, 0.1f)); k = mix(k, (int)I.engineHp); k = mix(k, I.lambda);
+                        if (s_now - s_bricks[i].t0 < 600) k = mix(k, s_now / 16); break;   // tile cascade
+        case W_REC:     k = mix(k, R.active); k = mix(k, R.run); k = mix(k, (int)R.durationS); k = mix(k, R.fsOk); k = mix(k, R.freeKB / 8);
+                        k = mix(k, q(R.peakKmh, 1)); k = mix(k, q(R.avgKmh, 1)); k = mix(k, q(R.distanceKm, 0.1f));
+                        k = mix(k, q(R.peakLatG, 0.01f)); k = mix(k, q(R.peakAccelG, 0.01f)); k = mix(k, q(R.peakBrakeG, 0.01f));
+                        k = mix(k, q(R.best0100, 0.1f)); k = mix(k, q(R.peakHp, 1)); break;
         case W_RETUNE:  k = mix(k, s_now / 120); break;
         default: break;
     }
@@ -1039,7 +1194,9 @@ static void drawInfoBar() {
     bool toastOn = s_toast[0] && (s_now - s_toastMs) < (uint32_t)theme::kPresetToastMs;
     int tx = theme::kMargin + 2;
     bool onCard = notesCardShown() && I.topMsg < MSG_COUNT && I.topPrio >= 4;
-    if (toastOn) {
+    if (s_menu && !toastOn) {
+        txt("A " DOT " NEXT    B " DOT " SELECT    A+B " DOT " CLOSE", tx, cy, ML_DATUM, FONT_LABEL, theme::kLabel);
+    } else if (toastOn) {
         s_alpha = easeOutCubic((s_now - s_toastMs) / (float)theme::kInfoSlideMs);
         txt(s_toast, tx + (int)((1.0f - s_alpha) * 14), cy, ML_DATUM, FONT_LABEL, theme::kAmber);
     } else if (onCard) {                                     // the NOTES card has it: stay quiet
@@ -1067,8 +1224,9 @@ static uint32_t infoKey() {
     if (I.topMsg < MSG_COUNT) for (int i = 0; i < 30 && I.msgs[I.topMsg].text[i]; i++) k = mix(k, I.msgs[I.topMsg].text[i]);
     if (s_now - s_infoMs < (uint32_t)theme::kInfoSlideMs + 40) k = mix(k, s_now / 16);
     bool toastOn = s_toast[0] && (s_now - s_toastMs) < (uint32_t)theme::kPresetToastMs;
-    k = mix(k, toastOn); if (toastOn) k = mix(k, s_now / 16);
-    k = mix(k, s_smart); k = mix(k, s_preset); k = mix(k, notesCardShown());
+    k = mix(k, toastOn); if (toastOn) { for (int i = 0; s_toast[i]; i++) k = mix(k, s_toast[i]);
+        if (s_now - s_toastMs < (uint32_t)theme::kInfoSlideMs + 40) k = mix(k, s_now / 16); }
+    k = mix(k, s_smart); k = mix(k, s_preset); k = mix(k, notesCardShown()); k = mix(k, s_menu);
     return k;
 }
 
@@ -1080,15 +1238,16 @@ static uint32_t infoKey() {
 static void drawSplash() {
     int t = (int)(s_now - s_splashMs);
     spr.fillSprite(theme::kBg);
-    const int cw = 288, ch = 150;
-    int cx = (theme::kScreenW - cw) / 2;
+    const int m = 12;                                                 // equal margin on all four edges
+    const int cw = theme::kScreenW - 2 * m, ch = theme::kScreenH - 2 * m;
+    int cx = m;
     if (t < 160) {                                                    // bare wireframe, then its echo
-        spr.drawRoundRect(cx, Y(95 + t / 4), cw, ch, 10, theme::kWire);
-        spr.drawRoundRect(cx, Y(95), cw, ch, 10, theme::kWireHi);
+        spr.drawRoundRect(cx, Y(m + 50 + t / 4), cw, ch, 10, theme::kWire);
+        spr.drawRoundRect(cx, Y(m + 50), cw, ch, 10, theme::kWireHi);
         return;
     }
     float rise = easeOutBack((t - 160) / 650.0f);
-    int cy = 45 + (int)((1.0f - rise) * 50);
+    int cy = m + (int)((1.0f - rise) * 50);
     float out = clamp01((t - (theme::kSplashMs - 500)) / 500.0f);   // glitch-out at the end
     uint16_t fill = blend(theme::kCoral, theme::kGhost, out);
     uint16_t fill2 = blend(theme::kCoralDeep, theme::kGhost, out);
@@ -1103,14 +1262,14 @@ static void drawSplash() {
     s_cFill = bodyTop; s_cFill2 = bodyBot; s_tileY = cy; s_tileH = ch;
     if (out < 0.9f) hatch(cx + cw / 2, cy + 8, cw / 2 - 8, ch - 16, blend(bodyBot, theme::kCoralDeep, 0.35f));
     s_alpha = (1.0f - out) * clamp01((t - 500) / 300.0f);
-    txt("IGNITION " DOT " ON", cx + 14, cy + 12, TL_DATUM, FONT_LABEL, theme::kCoralLabel);
-    txt("01/01", cx + cw - 14, cy + 12, TR_DATUM, FONT_LABEL, theme::kCoralLabel);
+    txt("IGNITION " DOT " ON", cx + 16, cy + 14, TL_DATUM, FONT_LABEL, theme::kCoralLabel);
+    txt("V" FW_VERSION, cx + cw - 16, cy + 14, TR_DATUM, FONT_LABEL, theme::kCoralLabel);
     s_alpha = 1.0f - out;
     // heavy two-line title, letters arrive one by one through a wireframe cell
     char c1[2] = {0, 0};
     for (int line = 0; line < 2; line++) {
         const char* s = line == 0 ? "WELCOME TO" : "HONDA";
-        int x = cx + 14, y = cy + (line == 0 ? 58 : 84);
+        int x = cx + 16, y = cy + ch / 2 + (line == 0 ? 2 : 32);   // title sits just below centre
         for (int i = 0; s[i]; i++) {
             c1[0] = s[i];
             int w = advance(c1, FONT_TITLE);
@@ -1129,27 +1288,40 @@ static void drawSplash() {
     }
     // the joke, small and wide like the reel's "TAP TO OPEN"
     const char* air = "AIRLINES";
-    int ax = cx + 14;
+    int ax = cx + 16;
     for (int i = 0; air[i]; i++) {
         c1[0] = air[i];
         float keep = s_alpha;
         s_alpha = keep * clamp01((t - 2050 - i * 110) / 300.0f);
-        txt(c1, ax, cy + ch - 16, ML_DATUM, FONT_LABEL, theme::kCoralLabel);
+        txt(c1, ax, cy + ch - 20, ML_DATUM, FONT_LABEL, theme::kCoralLabel);
         s_alpha = keep;
         ax += advance(c1, FONT_LABEL) + 6;
     }
     // micro bars + twinkling pixel glyphs (the reel's card decorations)
     for (int k = 0; k < 4; k++) {
         int bh = 3 + ((k * 5 + t / 110) % 9);
-        spr.fillRect(cx + cw - 30 + k * 4, Y(cy + ch - 12 - bh), 2, bh, blend(bodyBot, theme::kInk, 0.8f * (1.0f - out)));
+        spr.fillRect(cx + cw - 32 + k * 4, Y(cy + ch - 14 - bh), 2, bh, blend(bodyBot, theme::kInk, 0.8f * (1.0f - out)));
     }
-    const int gx[5] = {190, 214, 226, 202, 238};
-    const int gy[5] = {58, 46, 70, 82, 60};
+    const int gx[5] = {196, 220, 232, 208, 244};
+    const int gy[5] = {66, 54, 78, 90, 68};
     for (int k = 0; k < 5; k++) {
         if (((t / 170) + k * 3) % 5 == 0) continue;
         spr.fillRect(cx + gx[k], Y(cy + gy[k]), 2, 3 + (k % 2) * 3, blend(bodyTop, theme::kInk, 0.45f * (1.0f - out)));
     }
     s_alpha = 1.0f;
+}
+
+// Backlight at power-on: off through panel init (an uninitialised ILI9341 shows
+// white), then a 250 ms fade-in that starts once the first splash frame is drawn.
+static bool     s_blLive = false;
+static uint32_t s_blFadeMs = 0;
+static void backlight(uint8_t duty);
+static void backlightBoot(uint32_t now) {
+    if (s_blLive) return;
+    if (!s_blFadeMs) s_blFadeMs = now | 1;
+    float f = clamp01((now - s_blFadeMs) / 250.0f);
+    backlight((uint8_t)(kBrightDuty[s_brightStep] * f * f + 0.5f));
+    if (f >= 1.0f) s_blLive = true;
 }
 
 // ── public API ───────────────────────────────────────────────────────────────
@@ -1161,6 +1333,105 @@ static void backlight(uint8_t duty) {
 #endif
 }
 
+
+static void endSplash();
+
+// ── A+B menu: the reel's list style — numbered rows, the selected one coral ──
+static const int kMenuRows = 6;
+static const char* menuTitle(int r) {
+    switch (r) {
+        case 0: return "BRIGHTNESS";  case 1: return "LEVEL IMU";  case 2: return "RESET TRIP";
+        case 3: return "RECORDINGS";  case 4: return "SYSTEM";     default: return "EXIT";
+    }
+}
+static char s_menuBuf[32];
+static const char* menuSub(int r) {     // fills a static buffer (no out-params: the sim can't pass char* by reference)
+    switch (r) {
+        case 0: snprintf(s_menuBuf, sizeof(s_menuBuf), "%d / 5", s_brightStep + 1); break;
+        case 1: snprintf(s_menuBuf, sizeof(s_menuBuf), "%s", S.imuId ? (S.fwdLearned ? "PARK FLAT " DOT " B" : "PARK FLAT " DOT " FWD LEARNING") : "IMU MISSING"); break;
+        case 2: if (I.kmplTrip > 0.0f) snprintf(s_menuBuf, sizeof(s_menuBuf), "AVG %.1f KM/L", I.kmplTrip); else snprintf(s_menuBuf, sizeof(s_menuBuf), "AVG --"); break;
+        case 3: if (S.fsOk) snprintf(s_menuBuf, sizeof(s_menuBuf), "%d RUN%s " DOT " %luK FREE", S.runs, S.runs == 1 ? "" : "S", (unsigned long)S.freeKB);
+                else snprintf(s_menuBuf, sizeof(s_menuBuf), "STORAGE ERROR"); break;
+        case 4: if (S.canBitrate) snprintf(s_menuBuf, sizeof(s_menuBuf), "V" FW_VERSION " " DOT " ECU %luK %03X", (unsigned long)(S.canBitrate / 1000), S.canReqId);
+                else snprintf(s_menuBuf, sizeof(s_menuBuf), "V" FW_VERSION " " DOT " ECU SEARCHING"); break;
+        default: snprintf(s_menuBuf, sizeof(s_menuBuf), "A+B"); break;
+    }
+    return s_menuBuf;
+}
+static uint32_t menuKeyNow() {
+    uint32_t k = mix(s_menuSel, s_brightStep);
+    for (int r = 0; r < kMenuRows; r++) { const char* b = menuSub(r); for (int i = 0; b[i]; i++) k = mix(k, b[i]); }
+    return k;
+}
+static bool menuAnimating() {
+    return (s_now - s_menuMs) < (uint32_t)(theme::kMoveMs + kMenuRows * theme::kStaggerMs + 50) ||   // +50: the
+           (s_now - s_menuSelMs) < (uint32_t)theme::kLitBlendMs + 50;                              // final frame lands
+}
+static void drawMenu() {
+    spr.fillSprite(theme::kBg);
+    char num[4];
+    for (int r = 0; r < kMenuRows; r++) {
+        const int h = 31;
+        int y = theme::kMargin + r * (h + 4);
+        if (y > s_bandY + theme::kBandH || y + h < s_bandY) continue;
+        float e = easeOutCubic(((int)(s_now - s_menuMs) - r * theme::kStaggerMs) / (float)theme::kMoveMs);
+        if (e <= 0.0f) continue;
+        int x = theme::kMargin + (int)((1.0f - e) * 24), w = theme::kScreenW - 2 * theme::kMargin;
+        float sel = clamp01((s_now - s_menuSelMs) / (float)theme::kLitBlendMs);
+        float on = r == s_menuSel ? sel : (r == s_menuPrevSel ? 1.0f - sel : 0.0f);
+        uint16_t base = blend(theme::kSurface, theme::kBg, r * 0.07f);          // rows darken downward
+        uint16_t top = blend(theme::kBg, blend(base, theme::kCoral, on), e);
+        uint16_t bot = blend(theme::kBg, blend(base, theme::kCoralDeep, on), e);
+        tileBody(x, y, w, h, top, bot);
+        s_cFill = top; s_cFill2 = bot; s_tileY = y; s_tileH = h; s_alpha = e;
+        if (on > 0.5f) {
+            s_bx = x; s_by = y; s_bw = w; s_bh = h;
+            hatch(x + w / 2, y + 4, w / 2 - 6, h - 8, blend(bot, theme::kCoralDeep, 0.35f));
+            spr.setViewport(0, 0, theme::kScreenW, theme::kBandH, false);
+        }
+        uint16_t ink = blend(theme::kAmber, theme::kInk, on), lab = blend(theme::kLabel, theme::kInk, on);
+        snprintf(num, sizeof(num), "%02d", r + 1);
+        txt(num, x + 10, y + h / 2, ML_DATUM, FONT_LABEL, blend(theme::kLabel, theme::kInk, on));
+        txt(menuTitle(r), x + 34, y + h / 2 + 1, ML_DATUM, FONT_TEXT, ink);
+        txt(menuSub(r), x + w - 10, y + h / 2, MR_DATUM, FONT_LABEL, lab);
+    }
+    s_alpha = 1.0f;
+    drawInfoBar();
+}
+
+void menuToggle(uint32_t now) {
+    s_now = now;
+    if (inSplash(now)) return;
+    endSplash();
+    s_menu = !s_menu;
+    s_menuMs = s_menuSelMs = now;
+    s_menuSel = s_menuPrevSel = 0;
+    s_menuKey = 0;
+    if (!s_menu) { s_brickCount = 0; rebuild(false); }   // cards fly back in
+    s_forceFull = true;
+}
+bool menuOpen() { return s_menu; }
+void menuNext(uint32_t now) {
+    s_menuPrevSel = s_menuSel;
+    s_menuSel = (s_menuSel + 1) % kMenuRows;
+    s_menuSelMs = now;
+}
+uint8_t menuSelect(uint32_t now) {
+    s_menuSelMs = now - theme::kLitBlendMs;   // no re-fade, just refresh
+    s_menuMs = s_menuMs;                      // keep rows in place
+    switch (s_menuSel) {
+        case 0: s_brightStep = (s_brightStep + 1) % 5; backlight(kBrightDuty[s_brightStep]); return MENU_BRIGHTNESS;
+        case 1: return MENU_LEVEL;
+        case 2: return MENU_TRIP;
+        case 5: menuToggle(now); return MENU_EXIT;
+        default: return MENU_NONE;
+    }
+}
+void setStatus(const SysStatus& st) { S = st; }
+void setRun(const RunView& r) { R = r; }
+uint8_t brightnessStep() { return s_brightStep; }
+void setBrightnessStep(uint8_t st) { s_brightStep = st < 5 ? st : 4; if (s_on && s_blLive) backlight(kBrightDuty[s_brightStep]); }
+
 void begin() {
     tft.init();
     tft.setRotation(TFT_ROTATION);
@@ -1171,7 +1442,7 @@ void begin() {
     ledcSetup(BL_LEDC_CHANNEL, BL_LEDC_FREQ_HZ, BL_LEDC_RES_BITS);
     ledcAttachPin(PIN_TFT_BACKLIGHT, BL_LEDC_CHANNEL);
 #endif
-    backlight(BL_DEFAULT_LEVEL);
+    backlight(0);                       // stays dark until the first splash frame is drawn
     spr.setColorDepth(16);
     spr.createSprite(theme::kScreenW, theme::kBandH);
     spr.setCallback(pixelUnder);
@@ -1184,14 +1455,29 @@ void begin() {
     rebuild(false);
 }
 
+// splash over → the gauge flies in. Also called by a button that lands in the gap between
+// the splash's end and the next frame, so that press is never lost.
+static void endSplash() {
+    if (!s_splash) return;
+    s_splash = false;
+    if (!s_blLive) { s_blLive = true; if (s_on) backlight(kBrightDuty[s_brightStep]); }   // skipped mid-fade
+    s_preset = PRESET_DYNAMIC;
+    collectNotes();
+    s_brickCount = 0;                             // fresh fly-in after the splash
+    rebuild(false);
+}
+
 void startSplash(uint32_t now) { s_splash = true; s_splashMs = now; }
 bool inSplash(uint32_t now) { return s_splash && (now - s_splashMs) < (uint32_t)theme::kSplashMs; }
 void skipSplash(uint32_t now) { if (s_splash) s_splashMs = now - theme::kSplashMs; }   // any button
 
 void nextPreset(uint32_t now) {
     s_now = now;
-    if (s_splash) return;
+    if (inSplash(now)) return;
+    endSplash();
+    if (I.topMsg < MSG_COUNT && I.topPrio >= 9) { toast("ALERT " DOT " B TO ACKNOWLEDGE", now); return; }
     s_preset = (s_preset + 1) % PRESET_COUNT;
+    if (s_preset == PRESET_MORE && !ranked()) s_preset = (s_preset + 1) % PRESET_COUNT;   // no slide 2 without ranking
     rebuild(true);
     toast(presetName(s_preset), now);
 }
@@ -1200,14 +1486,16 @@ uint8_t preset() { return s_preset; }
 void toggleSmart(uint32_t now) {
     s_smart = !s_smart;
     s_now = now;
-    if (s_preset == PRESET_DYNAMIC && !s_splash) rebuild(true);   // user action: instant
-    toast(s_smart ? "SMART ENLARGE " DOT " ON" : "SMART ENLARGE " DOT " OFF", now);
+    if (!inSplash(now)) endSplash();
+    if (s_preset == PRESET_MORE && !s_smart) s_preset = PRESET_DYNAMIC;   // slide 2 only exists when ranked
+    if ((s_preset == PRESET_DYNAMIC || s_preset == PRESET_MORE) && !s_splash) rebuild(true);   // user action: instant
+    toast(s_smart ? "SMART RANKING " DOT " ON" : "SMART RANKING " DOT " OFF", now);
 }
 bool smart() { return s_smart; }
 
 void setScreenOn(bool on) {
     s_on = on;
-    backlight(on ? BL_DEFAULT_LEVEL : 0);
+    backlight(on ? kBrightDuty[s_brightStep] : 0);
     if (!on) tft.fillScreen(TFT_BLACK);
     s_forceFull = true;
 }
@@ -1258,8 +1546,6 @@ static void prePass() {
     }
 
     if (I.topMsg != s_infoShown) { s_infoShown = I.topMsg; s_infoMs = s_now; }
-    if (D.recording && !s_wasRec) s_recStartMs = s_now;
-    s_wasRec = D.recording;
 
     collectNotes();
     // priority 9 overrides the preset: it must be seen
@@ -1269,17 +1555,19 @@ static void prePass() {
         toast("ALERT", s_now);
     }
     // layout arbiter: urgent → now; otherwise the wish must settle and the last layout must have stood
-    if (s_preset == PRESET_DYNAMIC) {
-        uint8_t h = wantHero();
-        bool n = wantNotes();
-        if (h != s_heroW || n != s_notesOn) {
+    updateScores();
+    if (s_preset == PRESET_DYNAMIC || s_preset == PRESET_MORE) {
+        computeWish();
+        uint32_t key = wishKey();
+        if (key != s_appliedKey) {
+            uint8_t h = wantHero();
+            bool n = wantNotes();
             bool urgent = (h == W_NOTES && s_heroW != W_NOTES) || (n && !s_notesOn && s_notePrio >= 6);
-            int key = h * 2 + (n ? 1 : 0);
-            if (key != s_pendKey) { s_pendKey = key; s_pendMs = s_now; }
+            if (key != s_pendKeyU) { s_pendKeyU = key; s_pendMs = s_now; }
             if (urgent || ((s_now - s_pendMs) >= (uint32_t)theme::kLayoutSettleMs &&
                            (s_now - s_layoutMs) >= (uint32_t)theme::kLayoutDwellMs)) rebuild(true);
         } else {
-            s_pendKey = -1;
+            s_pendKeyU = 0;
         }
     }
 
@@ -1296,7 +1584,11 @@ static void prePass() {
     }
 }
 
+static volatile bool s_abort = false;
+void interrupt() { s_abort = true; }
+
 void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
+    s_abort = false;
     D = d; I = ins;
     s_dt = (now - s_lastNow) / 1000.0f;
     if (s_dt > 0.2f) s_dt = 0.2f;
@@ -1314,16 +1606,31 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
                 drawSplash();
                 spr.pushSprite(0, s_bandY);
             }
+            backlightBoot(now);                         // light up only once there's a picture
             return;
         }
-        s_splash = false;
-        s_preset = PRESET_DYNAMIC;
-        collectNotes();
-        s_brickCount = 0;                         // fresh fly-in after the splash
-        rebuild(false);
+        endSplash();
     }
 
     prePass();
+
+    if (s_menu) {
+        if (I.topMsg < MSG_COUNT && I.topPrio >= 9) { menuToggle(now); toast("ALERT", now); }   // alerts win
+        else if (s_now - (s_menuSelMs > s_menuMs ? s_menuSelMs : s_menuMs) > 15000) menuToggle(now);   // idle
+        else {
+            uint32_t mk = mix(menuKeyNow(), infoKey());
+            if (s_forceFull || menuAnimating() || mk != s_menuKey) {
+                for (s_bandY = 0; s_bandY < theme::kScreenH; s_bandY += theme::kBandH) {
+                    if (s_abort) { s_forceFull = true; return; }   // a press is waiting
+                    drawMenu();
+                    spr.pushSprite(0, s_bandY);
+                }
+            }
+            s_menuKey = mk;
+            s_forceFull = false;
+            return;
+        }
+    }
 
     bool exiting = s_oldCount > 0 && (now - s_exitMs) < (uint32_t)theme::kExitMs;
     if (!exiting) s_oldCount = 0;
@@ -1367,7 +1674,9 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
 
     bool full = s_forceFull || anyMoving;
     for (int i = 0; i < s_brickCount; i++) {
-        uint32_t k = brickKey(i);
+        // the reveal's progress is part of the key: the frame where light/content
+        // reaches 1.0 must be drawn too, or a slow frame leaves the card half revealed
+        uint32_t k = mix(mix(brickKey(i), q(s_bricks[i].light, 0.004f)), q(s_bricks[i].content, 0.004f));
         s_dirty[i] = full || s_bricks[i].light < 1.0f || s_bricks[i].content < 1.0f || s_bricks[i].lit < 1.0f || k != s_bricks[i].key;
         s_bricks[i].key = k;
     }
@@ -1376,6 +1685,7 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
     s_infoKey = ik;
 
     for (s_bandY = 0; s_bandY < theme::kScreenH; s_bandY += theme::kBandH) {
+        if (s_abort) { s_forceFull = true; return; }   // a press is waiting: redraw everything next pass
         int x0 = theme::kScreenW, x1 = 0;
         if (full) { x0 = 0; x1 = theme::kScreenW; }
         for (int i = 0; i < s_brickCount && !full; i++) {
