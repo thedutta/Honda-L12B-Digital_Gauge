@@ -17,6 +17,14 @@ Brightness: `out_c = round(Y(p) * S_c)`, where `Y(p)` is CIE L\* inverted (formu
 Keep `strip.setBrightness(255)` and do all dimming through this mapping.
 Lowest dim level that holds colour (perceived `p = 72`, about `(14,12,8)`): Δu'v' ≤ 0.006.
 
+**What the firmware uses** (`Dev/lib/RevLed`): warm white 5000 K `(255, 220, 143)` for the
+startup sweep; L\* perceptual mapping with `setBrightness(255)`; every level capped at
+`LED_MAX_PERCEIVED` = **0.60** (`Dev/include/config.h`; raised from 0.20 once the enclosure's
+light panel was fitted), i.e. `p ≈ 154`, so full warm white is about `(72, 62, 40)`. Startup:
+150 ms dark, a 1.1 s rev blip 3000 rpm → full bar (green, yellow, red 8 Hz flash, 375 ms at
+the top), every LED cross-fades red → warm white (450 ms), holds 250 ms, fades out over 700 ms. The LED task runs at
+60 Hz, no dithering. Behaviour of the bar itself: [UX_SPEC.md](UX_SPEC.md) → LED bar.
+
 ---
 
 ## 1. What the data says

@@ -19,22 +19,27 @@ strapping pin (GPIO2/8/9), and CAN TX idles recessive.
 |---|---|---|---|
 | **0** | SCL | IMU + baro (+ future ADS1115) | general GPIO (ADC1), not strapping — I²C clock, pull-up→3V3 ✓ |
 | **1** | SDA | IMU + baro (+ future ADS1115) | general GPIO (ADC1), not strapping — I²C data, pull-up→3V3 ✓ |
-| **3** | MOSI | TFT (ILI9341) | general GPIO (ADC1) — SPI data ✓ |
+| **3** | LED/BLK | TFT backlight | general GPIO (ADC1), not strapping, undriven at reset — LEDC PWM, dark until the firmware fades it in ✓ |
 | **4** | SCK | TFT | general GPIO (ADC1) — SPI clock ✓ |
 | **2** | CS | TFT | **strapping** — idles HIGH = deselected → boot-safe ✓ |
 | **8** | DC/RS | TFT | **strapping + onboard LED** — high-Z, CS-gated, boot-high ✓ |
 | **7** | CTX (D/TXD-in) | VP230 CAN | general GPIO — **+10 kΩ→3V3** keeps bus recessive at boot ✓ |
 | **20** | CRX (R/RXD-out) | VP230 CAN | UART0-RX — input at boot ✓ |
 | **10** | DIN | WS2812 NeoPixel | general GPIO — data out ✓ |
-| **5** | leg → GND | Button LEFT (nav) | general GPIO (ADC2), **not strapping** — INPUT_PULLUP ✓ |
-| **6** | leg → GND | Button RIGHT (act) | general GPIO, not strapping — INPUT_PULLUP ✓ |
-| **21** | LED/BLK | TFT backlight | UART0-TX — LEDC PWM (brief harmless boot-log flicker) ✓ |
+| **5** | leg → GND | Button A (left, nav) | general GPIO (ADC2), **not strapping** — INPUT_PULLUP ✓ |
+| **6** | leg → GND | Button B (right, act) | general GPIO, not strapping — INPUT_PULLUP ✓ |
+| **21** | SDI/MOSI | TFT (ILI9341) | UART0-TX — SPI data; the ROM's boot chatter lands here while SCK is idle, so nothing is clocked in ✓ |
 | **9** | — | **BOOT — leave unconnected** | strapping/boot-select — never wire ✓ |
 | **3V3** | RST | TFT reset | held high; firmware sends a software reset (EN pad was hard to reach) ✓ |
 | — | — | GPIO18/19 | **native USB D-/D+** — used internally, not on headers ✓ |
 
-Power: **3V3** → OLED, MPU6500, VP230, TFT logic (VCC=3V3, →5V if dim). **5V** → WS2812,
-TFT backlight. **One common GND** for everything incl. the charger 5V return and OBD ground.
+Power: **3V3** → GY-521, GY-BMEP280, VP230, TFT VCC (→5V if dim; the backlight runs off VCC).
+**5V** → WS2812 (via its 1N4007). **One common GND** for everything incl. the charger 5V return
+and OBD ground.
+
+> **TFT LED and SDI are swapped** relative to the original plan (backlight was GPIO21, MOSI
+> GPIO3). This removes the white flash at power-on; the build selects it with
+> `-D BL_MOSI_SWAPPED=1` in `Dev/platformio.ini`. Why: [WIRING_TFT_LEDS.md](WIRING_TFT_LEDS.md).
 
 ---
 
@@ -46,19 +51,19 @@ TFT backlight. **One common GND** for everything incl. the charger 5V return and
                 LEFT                              RIGHT
         ┌──────────────────────────────────────────────────┐
   IO20  ●  CAN RXD  (VP230 CRX/R)     TFT SCK           ●  IO4
-  IO21  ●  TFT Backlight (PWM)        TFT MOSI          ●  IO3
+  IO21  ●  TFT MOSI (SDI)             TFT Backlight     ●  IO3
   IO10  ●  WS2812 DIN                 TFT CS            ●  IO2
-  IO9   ●  BOOT — leave unconnected   I²C SCL           ●  IO1
-  IO8   ●  TFT DC/RS                  I²C SDA           ●  IO0
+  IO9   ●  BOOT — leave unconnected   I²C SDA           ●  IO1
+  IO8   ●  TFT DC/RS                  I²C SCL           ●  IO0
   IO7   ●  CAN TXD (+10kΩ→3V3)        3V3 rail          ●  3V3
-  IO6   ●  Button RIGHT →GND          GND (common)      ●  GND
-  IO5   ●  Button LEFT  →GND          5V rail           ●  5V
+  IO6   ●  Button B (R) →GND          GND (common)      ●  GND
+  IO5   ●  Button A (L) →GND          5V rail           ●  5V
         └───────────────────────┐   ┌──────────────────┘
                                  │USB│
                                  └───┘
 
-  The right column now reads SCL · SDA · 3V3 · GND · 5V — a contiguous I²C+power
-  block, so each I²C device (OLED, MPU6500) is a clean 4-wire drop next to power.
+  The right column reads SDA · SCL · 3V3 · GND · 5V — a contiguous I²C+power
+  block, so each I²C device (GY-521, GY-BMEP280) is a clean 4-wire drop next to power.
 ```
 
 ### LEFT side (top → bottom)
@@ -66,26 +71,26 @@ TFT backlight. **One common GND** for everything incl. the charger 5V return and
 | # | Pin | Connects to |
 |---|---|---|
 | 1 | IO20 | CAN **RXD** ← VP230 CRX (R) |
-| 2 | IO21 | TFT **backlight** (LEDC PWM) |
+| 2 | IO21 | TFT **SDI / MOSI** |
 | 3 | IO10 | WS2812 **DIN** (via 330 Ω series) |
 | 4 | IO9 | **BOOT — leave unconnected** |
 | 5 | IO8 | TFT **DC/RS** |
 | 6 | IO7 | CAN **TXD** → VP230 CTX (D) · **+10 kΩ to 3V3** |
-| 7 | IO6 | **Button RIGHT** (other leg → GND rail) |
-| 8 | IO5 | **Button LEFT** (other leg → GND rail) |
+| 7 | IO6 | **Button B (right)** (other leg → GND rail) |
+| 8 | IO5 | **Button A (left)** (other leg → GND rail) |
 
 ### RIGHT side (top → bottom)
 
 | # | Pin | Connects to |
 |---|---|---|
 | 1 | IO4 | TFT **SCK** |
-| 2 | IO3 | TFT **MOSI** |
+| 2 | IO3 | TFT **LED / backlight** (LEDC PWM) |
 | 3 | IO2 | TFT **CS** |
 | 4 | IO1 | I²C **SDA** (IMU + baro) |
 | 5 | IO0 | I²C **SCL** (IMU + baro) |
-| 6 | 3V3 | **3.3 V rail** → OLED, MPU6500, VP230, TFT VCC |
+| 6 | 3V3 | **3.3 V rail** → GY-521, GY-BMEP280, VP230, TFT VCC |
 | 7 | GND | **common ground** |
-| 8 | 5V | **5 V rail** → WS2812, TFT backlight |
+| 8 | 5V | **5 V rail** → WS2812 |
 
 > Note: if your board's silkscreen order differs, re-map by GPIO number — the connections
 > above are keyed to GPIO, which is what's printed on the board.
@@ -96,19 +101,27 @@ TFT backlight. **One common GND** for everything incl. the charger 5V return and
 
 **Buttons (active-low, internal pull-up):**
 ```
-Button LEFT:   leg A → IO5    leg B → GND
-Button RIGHT:  leg A → IO6    leg B → GND
+Button A (LEFT):   leg A → IO5    leg B → GND
+Button B (RIGHT):  leg A → IO6    leg B → GND
 ```
 `pinMode(pin, INPUT_PULLUP)` → HIGH idle, LOW pressed. No external resistor.
-(Optional 100 nF across each button's legs; also debounced in software.)
+(Optional 100 nF across each button's legs; the firmware also filters 2 ms glitches and
+debounces with a 25 ms leading-edge lockout.)
+
+**TFT (ILI9341, 2.8" red board):**
+```
+VCC → 3V3   GND → GND   CS → IO2   RESET → 3V3   DC → IO8
+SDI → IO21  SCK → IO4   LED → IO3  SDO, touch, SD → open   T_CS → 3V3 (optional)
+```
+Full details and checks: [WIRING_TFT_LEDS.md](WIRING_TFT_LEDS.md).
 
 **WS2812 NeoPixel (8 LEDs):**
 ```
-DIN  → IO10   (330–470 Ω in series at the first LED)
-VCC  → 5V     (via cuttable jumper — allows a 1N5817 Schottky drop to ~4.4 V later)
+DIN  → IO10   (330 Ω in series at the first LED)
+VCC  → 5V     (through a 1N4007, stripe toward the LEDs: ~4.3 V, so 3.3 V data reads high)
 GND  → GND    (common with ESP)
 ```
-Add ~1000 µF across VCC/GND at the strip.
+Add 470 µF (+ 100 nF) across VCC/GND at the strip. Details: [WIRING_TFT_LEDS.md](WIRING_TFT_LEDS.md).
 
 **VP230 (SN65HVD230) CAN transceiver:**
 ```

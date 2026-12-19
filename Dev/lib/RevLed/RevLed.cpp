@@ -15,7 +15,8 @@ static const uint8_t kRed[3]    = {255, 0, 0};
 static const uint8_t kBlue[3]   = {80, 190, 220};   // cold: pale teal-blue (was {30,80,255}; paler, nudged toward teal)
 
 // Startup sweep timings (ms)
-static const int kDelayMs = 150, kInMs = 700, kHoldMs = 200, kOutMs = 800, kLedStaggerMs = 50;
+// rev 3k → full bar (green, yellow, red flash at the top), all LEDs cross-fade to warm white, then fade out
+static const int kDelayMs = 150, kRevMs = 1100, kRedHoldMs = 375, kToWhiteMs = 450, kWhiteHoldMs = 250, kOutMs = 700;
 
 static Adafruit_NeoPixel strip(WS2812_COUNT, PIN_WS2812_DIN, NEO_GRB + NEO_KHZ800);
 static uint32_t s_bootMs = 0, s_lastMs = 0, s_lastSpiritedMs = 0, s_testUntil = 0;
@@ -69,16 +70,31 @@ bool calm() { return s_calm; }
 
 static bool startup(uint32_t now) {
     int t = (int)(now - s_bootMs) - kDelayMs;
-    int total = kInMs + (WS2812_COUNT - 1) * kLedStaggerMs + kHoldMs + kOutMs;
+    const int tRed = kRevMs, tWhite = tRed + kRedHoldMs, tHold = tWhite + kToWhiteMs,
+              tOut = tHold + kWhiteHoldMs, total = tOut + kOutMs;
     if (t >= total) return false;
+    if (t < 0) return true;                                  // dark for a moment
+    uint32_t periodMs = (uint32_t)(1000.0f / vehicle::kShiftFlashHz);
+    bool flashOn = (now % periodMs) < periodMs / 2;
+    if (t < tWhite) {                                        // a blip of revs: 3k → full bar, like the real one
+        float e = t < tRed ? (float)t / kRevMs : 1.0f;
+        e = e * e * (3.0f - 2.0f * e);                       // eased: slow off idle, slows into the top
+        float rpm = vehicle::kLedBarFromRpm + e * (vehicle::kLedBarToRpm - vehicle::kLedBarFromRpm);
+        const uint8_t* col = rpm >= vehicle::kShiftFlashRpm ? kRed : (rpm >= vehicle::kPowerBandRpm ? kYellow : kGreen);
+        bool off = col == kRed && !flashOn;
+        float lit = (rpm - vehicle::kLedBarFromRpm) * vehicle::kLedBarLeds /
+                    (float)(vehicle::kLedBarToRpm - vehicle::kLedBarFromRpm);
+        for (int i = 0; i < vehicle::kLedBarLeds; i++) put(i, col, off ? 0.0f : clamp01(lit - i));
+        return true;
+    }
+    // every LED: red → warm white, hold, fade to dark
+    float w = t < tHold ? easeInOut((float)(t - tWhite) / kToWhiteMs) : 1.0f;
+    float p = t < tOut ? 1.0f : 1.0f - easeInOut((float)(t - tOut) / kOutMs);
     for (int i = 0; i < WS2812_COUNT; i++) {
-        float p;
-        int ti = t - i * kLedStaggerMs;                            // left→right sweep in
-        int outStart = kInMs + (WS2812_COUNT - 1) * kLedStaggerMs + kHoldMs;
-        if (t < 0 || ti < 0)       p = 0.0f;
-        else if (t < outStart)     p = easeInOut((float)ti / kInMs);
-        else                       p = 1.0f - easeInOut((float)(t - outStart) / kOutMs);
-        put(i, kWarm, p);
+        uint8_t c[3];
+        for (int k = 0; k < 3; k++) c[k] = (uint8_t)(kRed[k] + (kWarm[k] - kRed[k]) * w);
+        float pi = i < vehicle::kLedBarLeds ? p : p * w;     // LED8 joins in as it turns white
+        put(i, c, pi);
     }
     return true;
 }

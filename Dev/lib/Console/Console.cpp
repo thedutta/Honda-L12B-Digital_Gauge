@@ -1,6 +1,7 @@
 #include "Console.h"
 #include "Recorder.h"
 #include "RevLed.h"
+#include "Sensors.h"
 #include <Arduino.h>
 #include <LittleFS.h>
 #include <stdlib.h>
@@ -8,7 +9,7 @@
 
 namespace console {
 
-#define CON_LINE_MAX     48
+#define CON_LINE_MAX     96
 #define CON_CHUNK        512       // file read granularity for "bin"
 #define CON_BYTES_PER    2048      // per service() call
 #define CON_TIME_PER_US  3000      // per service() call while streaming
@@ -147,7 +148,20 @@ static void dispatch(char* line) {
     else if (!strcmp(line, "ls"))    cmdLs();
     else if (!strcmp(line, "df"))    cmdDf();
     else if (!strcmp(line, "ledtest")) { revled::test(millis()); say("OK ledtest 8s: red green blue white"); }
-    else if (!strcmp(line, "help"))  say("OK hello ls sum<N> bin<N> rm<N> rmall df ledtest");
+    else if (!strcmp(line, "help"))  say("OK hello ls sum<N> bin<N> rm<N> rmall df ledtest imu imucal");
+    else if (!strcmp(line, "imu")) {
+        float a[3], u[3], f[3]; bool lv, fl;
+        sensors::imuDebug(a, u, f, &lv, &fl);
+        char b[150];
+        snprintf(b, sizeof(b), "IMU %.4f %.4f %.4f up %.4f %.4f %.4f fwd %.4f %.4f %.4f lv %d fl %d ok %d",
+                 a[0], a[1], a[2], u[0], u[1], u[2], f[0], f[1], f[2], lv, fl, sensors::imuOk());
+        say(b);
+    }
+    else if (!strcmp(line, "imucal")) {           // imucal ux uy uz fx fy fz
+        float v[6]; char* p = arg; int n2 = 0;
+        for (; n2 < 6; n2++) { char* e; v[n2] = strtof(p, &e); if (e == p) break; p = e; }
+        say(n2 == 6 && sensors::setCalibration(v, v + 3) ? String("OK imucal") : String("ERR imucal ux uy uz fx fy fz"));
+    }
     else if (!strcmp(line, "rmall")) {
         int r = recorder::removeAll();
         say(r < 0 ? String("ERR recording in progress") : "OK rmall " + String(r));

@@ -732,47 +732,40 @@ static const char* gWord() {
     if (fabsf(lon) >= fabsf(lat)) return lon > 0 ? "ACCEL" : "BRAKE";
     return lat > 0 ? "RIGHT" : "LEFT";
 }
+static float gateStep(float e0, float e1, float x) { float t = clamp01((x - e0) / (e1 - e0)); return t * t * (3.0f - 2.0f * t); }
 static void wGForce(int x, int y, int w, int h) {
     char b[24];
     float lat = s_v[V_LAT], lon = s_v[V_LONG];
     float mag = sqrtf(lat * lat + lon * lon);
     uint16_t dot = mag > vehicle::kDangerRingG ? theme::kSevCrit : s_cDim;
-    if (h < 56) {
-        int r = h / 2 - 7;
-        gDial(x + 9 + r, y + h / 2, r, false);
-        snprintf(b, sizeof(b), "%.2f", mag);
-        if (w < 100) txt(b, x + w - theme::kPadX, y + h - 6, BR_DATUM, FONT_LABEL, s_cInk);   // small tile
-        else         txt(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, FONT_VALUE, s_cInk);
-        return;
-    }
-    if (w > 150 && h > 120) {                                // hero: numbers left, dial right
-        snprintf(b, sizeof(b), "G-FORCE " DOT " %s", gWord());
-        header(x, y, w, b, dot);
-        int R = (h - 40) / 2 - 8;
-        gDial(x + w - 14 - R, y + h / 2 + 8, R, true);
-        snprintf(b, sizeof(b), "%.2f", mag);
-        txt(b, x + theme::kPadX, y + 50, BL_DATUM, FONT_TITLE, s_cInk);
-        txt("G", x + theme::kPadX + txtW(b, FONT_TITLE) + 3, y + 46, BL_DATUM, FONT_LABEL, s_cLab);
-        float pk = 0.0f;
-        for (int k = 0; k < kGSeg; k++) if (s_gPeak[k] > pk) pk = s_gPeak[k];
-        snprintf(b, sizeof(b), "PEAK %.2f", pk);
-        txt(b, x + theme::kPadX, y + h - 44, TL_DATUM, FONT_LABEL, s_cLab);
-        snprintf(b, sizeof(b), "LAT %+.2f", lat);
-        txt(b, x + theme::kPadX, y + h - 30, TL_DATUM, FONT_LABEL, s_cLab);
-        snprintf(b, sizeof(b), "LON %+.2f", lon);
-        txt(b, x + theme::kPadX, y + h - 16, TL_DATUM, FONT_LABEL, s_cLab);
-        return;
-    }
+    bool hero = w > 150 && h > 120;
     // card: the dial is centred and oversized. Its top/bottom/left/right run off the
     // card's edges (the card clip cuts them), while the diagonals and their tick
     // marks stay inside the corners. The header is drawn over it, last.
     float halfMax = 0.5f * (w > h ? w : h);
     float halfDiag = 0.5f * sqrtf((float)(w * w + h * h));
     int R = (int)(halfMax + 0.3f * (halfDiag - halfMax));
-    if (R + 5 > halfDiag - 5) R = (int)(halfDiag - 10);       // outer ticks clear the rounded corners
-    gDial(x + w / 2, y + h / 2, R, false);
-    snprintf(b, sizeof(b), "G " DOT " %.2f", mag);
+    int tk = hero ? 8 : 5;                                   // outer tick reach past R
+    if (R + tk > halfDiag - 5) R = (int)(halfDiag - 5 - tk);  // outer ticks clear the rounded corners
+    gDial(x + w / 2, y + h / 2, R, hero);
+    if (h < 56) {                                            // compact slot: same centred dial, value on top of it
+        snprintf(b, sizeof(b), "%.2f", mag);
+        if (w < 100) txt(b, x + w - theme::kPadX, y + h - 6, BR_DATUM, FONT_LABEL, s_cInk);
+        else {
+            txt("G", x + theme::kPadX, y + h / 2, ML_DATUM, FONT_LABEL, s_cLab);
+            txt(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, FONT_VALUE, s_cInk);
+        }
+        return;
+    }
+    if (hero) snprintf(b, sizeof(b), "G-FORCE " DOT " %.2f " DOT " %s", mag, gWord());
+    else      snprintf(b, sizeof(b), "G " DOT " %.2f", mag);
     header(x, y, w, b, dot);
+    if (hero) {                                              // peak, bottom-left, over the dial
+        float pk = 0.0f;
+        for (int k = 0; k < kGSeg; k++) if (s_gPeak[k] > pk) pk = s_gPeak[k];
+        snprintf(b, sizeof(b), "PEAK %.2f", pk);
+        txt(b, x + theme::kPadX, y + h - 8, BL_DATUM, FONT_LABEL, s_cLab);
+    }
 }
 
 // ── GRADE: the card is a level. Ground below the tilt line, red dusk above ───
@@ -1507,8 +1500,14 @@ void toast(const char* t, uint32_t now) {
 }
 
 static void prePass() {
-    s_v[V_LAT]   = smoothTo(s_v[V_LAT],   D.latG,     0.08f);
-    s_v[V_LONG]  = smoothTo(s_v[V_LONG],  D.longG - I.gradePct / 100.0f, 0.08f);
+    {   // noise gate: below ~0.03 g is standstill/engine shake. Soft knee 0.025-0.045 g so
+        // real inputs above it are untouched and nothing snaps.
+        float gl = D.latG, gn = D.longG - I.gradePct / 100.0f;
+        float gm = sqrtf(gl * gl + gn * gn);
+        float gate = isfinite(gm) ? gateStep(0.025f, 0.045f, gm) : 0.0f;
+        s_v[V_LAT]  = smoothTo(s_v[V_LAT],  gl * gate, 0.08f);
+        s_v[V_LONG] = smoothTo(s_v[V_LONG], gn * gate, 0.08f);
+    }
     s_v[V_GRADE] = smoothTo(s_v[V_GRADE], I.gradePct, 0.30f);
     s_v[V_ECT]   = smoothTo(s_v[V_ECT],   D.coolantC, 0.50f);
     s_v[V_IAT]   = smoothTo(s_v[V_IAT],   D.iatC,     0.50f);

@@ -8,13 +8,13 @@ The firmware implements this spec. All the numbers live in `Dev/include/vehicle_
 - **Buttons:** two compliant printed buttons, **A** (left, nav) and **B** (right, act).
 
 ## LED bar
-Brightness is always in *perceived* units (CIE L*), capped at **20 %** perceived (halved from 40 % on 2026-12-18 for night commuting). Warm white is 5000 K = (255, 220, 143), from `docs/LED_COLOR.md`.
+Brightness is always in *perceived* units (CIE L*), capped at **60 %** perceived (raised from 20 % on 2026-12-19 once the enclosure's light panel diffused the LEDs). Warm white is 5000 K = (255, 220, 143), from `docs/LED_COLOR.md`.
 
 The highest-priority mode that applies wins:
 
 | # | Mode | Trigger | Look |
 |---|---|---|---|
-| 1 | Startup | Power on (gauge runs off switched ignition) | Warm white sweeps in left→right (700 ms, 50 ms stagger), holds 200 ms, fades out over 800 ms |
+| 1 | Startup | Power on (gauge runs off switched ignition) | A rev blip: 3000 rpm → full bar in 1.1 s (green, yellow, red flash at the top), then every LED fades to warm white, holds, and fades out (~3 s total) |
 | 2 | Alert | A priority-9 message is active (see the priority ladder) | Whole bar breathes red at 1.5 Hz |
 | 3 | No-push | First 30 s after the engine starts | All 8 LEDs a pale teal-blue (80, 190, 220), dim |
 | 4 | Calm | rpm stayed ≤ 3000 for 5 min | Bar fades away. Wakes on throttle ≥ 70 % or rpm ≥ 4000 ("floor it once"). |
@@ -32,8 +32,8 @@ The highest-priority mode that applies wins:
 ### Design language
 Structure, spacing and motion come from the reference reel (`inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
 
-- **Canvas and cards:** warm black `#0D0C0C`, with charcoal cards `#1A1818`. Cards have a hairline border, a 7 px radius, and 5 px margins and gaps.
-- **Hero card:** a lighter dark-grey card `#242121` with **bold red visuals** `#E8302A`. It replaces the reel's lit tile.
+- **Canvas and cards:** warm black `#0D0C0C`, with warm charcoal cards `#28201A`. Cards have a hairline border, a 7 px radius, and 5 px margins and gaps.
+- **Hero card:** a lighter dark-grey card `#302922` with **bold red visuals** `#E8302A`. It replaces the reel's lit tile.
   - DYNAMIC: ECONOMY is the hero card in the bento layout. When something takes the hero slot, that card becomes the hero card.
   - RECORD: READY is a hero card. Recording turns the card **coral** `#E5805F` with diagonal hatching.
 - **Ink:**
@@ -63,7 +63,7 @@ Everything except the splash runs at **half the reel's timings**.
 |---|---|
 | **Enter** | Cards fly in as bare outlines with easeOutBack (190 ms). They are staggered 20 ms in diagonal order, and an echo outline trails 35 ms behind. The fill then lights up (90 ms) and the content fades in (80 ms). |
 | **Exit** | Cards that leave **glitch out** over 75 ms: maroon fill, with the outline and label split into red and amber. |
-| **Kept cards** | When a card exists both before and after a change (smart enlarge, NOTES appearing or growing), it **blanks in place, re-sizes to its new rect as a wireframe, and rematerialises**. |
+| **Kept cards** | When a card exists both before and after a change (a ranking change, NOTES appearing or growing), it **blanks in place, re-sizes to its new rect as a wireframe, and rematerialises**. |
 | **Gear change** | The old digit rises out with a red/amber split, and the new digit rises in (120 ms). |
 | **Splash (4.2 s)** | A wireframe and its echo appear first. Then the coral card rises, `IGNITION · ON` fades in, and **WELCOME TO / HONDA** arrives letter by letter through wireframe cells. **A I R L I N E S**, micro-bars and pixel glyphs follow, and the card glitches out (500 ms). |
 
@@ -117,7 +117,7 @@ MORE (slide 2): first ranked-out card 200 wide | the rest + GEAR
 - **NOTES:**
   - Lists the active, unacknowledged notes at priority 4 or higher, highest first, each with its colour tick. An acknowledged P9 stays listed, dimmed.
   - Appears only when there is something to note, as a full-width strip on top (two rows visible; it scrolls if there are more).
-  - **Becomes the hero instantly for a P8 or P9 note, or with 3+ notes at P5 or higher**, even with smart enlarge off. The rules are in the priority ladder below.
+  - **Becomes the hero instantly for a P8 or P9 note, or with 3+ notes at P5 or higher**, even with smart ranking off. The rules are in the priority ladder below.
   - When the list overflows, it **scrolls gently**: hold 2.5 s, ease down at 14 px/s, hold, then ease back up. A pip shows the position.
   - While NOTES is shown, the info dock just says `B · ACKNOWLEDGE TOP NOTE`, so nothing is duplicated. P3 and below (WARMING UP) stay in the dock.
 
@@ -143,7 +143,7 @@ Every DYNAMIC card has a live importance score (0–1), smoothed over ~1 s. The 
 - The card always sits bottom-right. The big RECORD size adds five dots for fit quality.
 
 ### Info dock: one line, highest priority first
-Colours follow the priority (red P9, orange P7–8, amber P5–6, pale amber P3–4, warm grey below). "+N" means more messages are active, and ALL NOMINAL means none are. On the right: the preset pager pills, plus a smart-enlarge dot on DYNAMIC (amber when on).
+Colours follow the priority (red P9, orange P7–8, amber P5–6, pale amber P3–4, warm grey below). "+N" means more messages are active, and ALL NOMINAL means none are. On the right: the preset pager pills, plus a smart-ranking dot on DYNAMIC (amber when on).
 
 ### Priority ladder (9 = stop now … 0 = never interrupts)
 Every message has a **priority**, and the priority sets everything about it: where it shows, whether it can take over the screen, and its colour. A rule has to hold for its set time before it fires, and a message clears 2 s after its condition goes false. Rules that read ECU data only run while that data is live.
@@ -151,7 +151,7 @@ Every message has a **priority**, and the priority sets everything about it: whe
 | P | Meaning | Message — condition (hold) | What it gets |
 |---|---|---|---|
 | **9** | Stop now; damage in minutes | **COOLANT nnnC PULL OVER**: ECT ≥ 110 °C (1 s) | Red. Forces DYNAMIC from any preset, NOTES becomes the hero, the LED bar breathes red, and a dark screen wakes. B acknowledges it, but it stays listed (dimmed) until it clears. |
-| **8** | Act soon (this trip) | **COOLANT RISING FAST**: running, ECT 90–110 °C and climbing ≥ 5 °C in 10 s (2 s), e.g. a dead fan or coolant loss<br>**CHECK ENGINE n DTC**: MIL on (0.5 s)<br>**NOT CHARGING**: running > 10 s, battery < 12.2 V (5 s) | Orange-red. NOTES becomes the hero **instantly**, even with smart enlarge off. A dark screen wakes once per new event. |
+| **8** | Act soon (this trip) | **COOLANT RISING FAST**: running, ECT 90–110 °C and climbing ≥ 5 °C in 10 s (2 s), e.g. a dead fan or coolant loss<br>**CHECK ENGINE n DTC**: MIL on (0.5 s)<br>**NOT CHARGING**: running > 10 s, battery < 12.2 V (5 s) | Orange-red. NOTES becomes the hero **instantly**, even with smart ranking off. A dark screen wakes once per new event. |
 | **7** | Warning | **COOLANT HIGH**: 105–110 °C (3 s)<br>**TIMING RETARD**: warm, 1.5–3k rpm, load > 60 %, advance < 5° (1 s)<br>**OVERVOLTAGE**: > 15 V (3 s)<br>**ECU DATA LOST**: data was live and stopped (1.5 s) | Orange. The NOTES card appears **instantly**. |
 | **6** | Fault logged | **CHARGING LOW**: running > 10 s, 12.2–13.0 V (5 s)<br>**n DTC STORED**: codes stored, MIL off (0.5 s)<br>**O2 LOOP FAULT**: fuel system reports a loop fault (5 s)<br>**FUEL TRIM** beyond ±20 % (20 s) | Amber-orange. NOTES appears instantly. |
 | **5** | Advisory (check soon) | **FUEL TRIM** beyond ±12 % (20 s)<br>**IDLE MAP HIGH**: warm idle MAP > 35 kPa (10 s)<br>**THERMOSTAT?**: > 10 min run, > 70 km/h, ECT < 75 °C (60 s)<br>**INTAKE HOT**: IAT > 60 °C (5 s) | Amber. NOTES appears through the settle rule (below). Three or more notes at P5+ make NOTES the hero. |
@@ -165,7 +165,7 @@ Every message has a **priority**, and the priority sets everything about it: whe
 - **Info dock:** shows the top message. When NOTES is on screen and the top message is P4 or above, the dock says `B · ACKNOWLEDGE TOP NOTE` instead of repeating it.
 - **Acknowledging (B short):** hides the top message until it clears and fires again. If a message **escalates** (e.g. FUEL TRIM moves from P5 to P6), its acknowledgement is cancelled.
 - **LED alert:** any active P9, acknowledged or not.
-- **Queued:** Mode 03 code text (P0420 …) on NOTES once the OBD poller exists; misfire counters (P8) on the L-series.
+- **Queued:** Mode 07 (pending codes); misfire counters (P8) on the L-series. Mode 03 code text (P0420 …) on NOTES is done.
 
 ## Buttons
 | | Short | Long (fires while held) |
@@ -200,7 +200,7 @@ The aim: **user actions are instant, urgent information is instant, and everythi
 ### States
 ```
 POWER ON ─► SPLASH (4.2 s; any button skips it) ─► GAUGE
-GAUGE = preset (DYNAMIC | ENGINE | RECORD | RETUNE) × layout (bento | hero:X, ± NOTES) × screen (on | off)
+GAUGE = preset (DYNAMIC | MORE | ENGINE | RECORD | RETUNE) × layout (bento | hero:X, ± NOTES) × screen (on | off)
 DATA  = WAITING (never had ECU) ─► LIVE ◄─► LOST (had it, stopped)
 RUN   = STOPPED ◄─► RUNNING   (a restart within 5 s continues the same run)
 ```

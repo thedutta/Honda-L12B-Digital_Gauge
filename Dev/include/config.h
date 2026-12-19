@@ -52,7 +52,7 @@
 // ── WS2812 revmeter / shift-light ─────────────────────────────────────────────
 #define PIN_WS2812_DIN     10
 #define WS2812_COUNT       8
-#define LED_MAX_PERCEIVED  0.20f    // cap: 20% perceived (L*) brightness, half of the old 40%
+#define LED_MAX_PERCEIVED  0.60f    // cap: 60% perceived (L*) brightness; the enclosure's light panel diffuses/dims them
 #define LED_FRAME_MS       16       // ~60 Hz LED frames from their own task (real time, not tied to the UI)
 
 // ── Buttons (INPUT_PULLUP, non-strapping — safe to pull low at boot) ──────────

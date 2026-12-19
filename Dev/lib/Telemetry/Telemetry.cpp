@@ -51,6 +51,13 @@ void TelemetryStore::writeImu(float latG, float longG, float yawDps) {
     taskEXIT_CRITICAL(&s_mux);
 }
 
+void TelemetryStore::writePitch(float pitchSin, bool ok) {
+    taskENTER_CRITICAL(&s_mux);
+    data_.pitchSin = pitchSin;
+    data_.pitchOk  = ok;
+    taskEXIT_CRITICAL(&s_mux);
+}
+
 void TelemetryStore::writeEnv(float cabinC, float baroKpa, float humidityPct) {
     taskENTER_CRITICAL(&s_mux);
     data_.cabinC      = cabinC;

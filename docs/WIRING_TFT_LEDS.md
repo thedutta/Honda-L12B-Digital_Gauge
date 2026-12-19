@@ -21,9 +21,9 @@ own regulator).
 | **CS** | **GPIO2** | Strapping pin, but it idles high (deselected), so boot is safe. |
 | **RESET** | **3V3**, or see "RESET and 5V" below | Held high. Firmware has `TFT_RST=-1` and sends a software reset at every boot. Don't use GPIO9, the only free GPIO: it's the BOOT pin, and the panel's reset circuit can pull it low at power-on so the ESP starts in download mode. |
 | **DC / RS** | **GPIO8** | Strapping pin + the onboard blue LED; boot-safe because CS gates it. |
-| **SDI (MOSI)** | **GPIO3** | |
+| **SDI (MOSI)** | **GPIO21** | Swapped with LED; see "No white flash" below. |
 | **SCK** | **GPIO4** | |
-| **LED** | **GPIO21** | Backlight PWM (5 kHz). Read the check below first. |
+| **LED** | **GPIO3** | Backlight PWM (5 kHz). Read the check below first. |
 | **SDO (MISO)** | — leave open | The firmware never reads the panel. |
 | T_CLK, T_DIN, T_DO, T_IRQ | — leave open | Touch layer unused. |
 | **T_CS** | **3V3** | Optional; keeps the touch chip deselected and quiet. |
@@ -36,9 +36,9 @@ GND   ───────────  GND
 CS    ───────────  GPIO2
 RESET ───────────  3V3
 DC    ───────────  GPIO8
-SDI   ───────────  GPIO3
+SDI   ───────────  GPIO21
 SCK   ───────────  GPIO4
-LED   ───────────  GPIO21
+LED   ───────────  GPIO3
 T_CS  ───────────  3V3   (optional)
 ```
 
@@ -59,7 +59,7 @@ Don't wire RESET straight to 5V unless step 1 below says it's safe. The ILI9341 
   | TFT logic | ~10 mA |
   | Backlight, full | ~60–80 mA |
   | VP230 | ~10 mA |
-  | MPU6500 + BME280 | ~5 mA |
+  | GY-521 + GY-BMEP280 | ~5 mA |
   | **Total** | **~130 mA** |
 
   The SuperMini's regulator is rated about 500 mA, and the heat is around 0.2 W. It's fine.
@@ -68,34 +68,40 @@ Don't wire RESET straight to 5V unless step 1 below says it's safe. The ILI9341 
 - **Jumper J1** (a pair of pads near the regulator, if your board has them): leave it **open**.
   Bridging it bypasses the regulator, and after that the board must **never** see 5 V.
 
-### Backlight check (before you solder LED to GPIO21)
+### Backlight check (before you solder LED to GPIO3)
 A GPIO can safely source about 20 mA. The backlight needs 60–80 mA.
 
 1. Look next to the LED pin for a small 3-legged SOT-23 part (often marked **J3Y**, an S8050
    transistor). Most of these red boards have it. Then the LED pin only feeds that
-   transistor's base, a few mA, and **GPIO21 straight to LED is correct.**
+   transistor's base, a few mA, and **GPIO3 straight to LED is correct.**
 2. To confirm, power the board, put a multimeter (mA range) between **3V3 and LED**, and read
    it. Under ~10 mA: wire it direct. Over ~20 mA: there's no transistor, so add one. The pin
    then feeds the backlight directly, so it needs a high-side switch:
-   - **Driver:** an NPN (2N3904/S8050) takes GPIO21 through a 1 kΩ base resistor; its
+   - **Driver:** an NPN (2N3904/S8050) takes GPIO3 through a 1 kΩ base resistor; its
      emitter goes to GND.
    - **Switch:** its collector pulls the gate of a P-MOSFET (AO3401) low; a 10 kΩ resistor
      pulls the gate up to the rail.
    - **Connections:** the MOSFET's source goes to the rail and its drain to the LED pin.
    - **Firmware:** this inverts nothing (GPIO high = on).
 
-### No white flash at power-on: swap LED and SDI
-GPIO21 is also the ESP32-C3's UART0 TX. For the first ~0.2 s after power-on, before any
-firmware runs, the boot ROM holds it **high**, which turns the backlight on over a panel
-that hasn't been initialised yet: a white flash. Firmware can't reach that phase, so the
-fix is to trade two of the screen's own wires:
+### No white flash at power-on: why LED and SDI are swapped
+The original plan had the backlight on GPIO21 and MOSI on GPIO3. GPIO21 is also the
+ESP32-C3's UART0 TX. For the first ~0.2 s after power-on, before any firmware runs, the
+boot ROM holds it **high**, which turned the backlight on over a panel that hadn't been
+initialised yet: a white flash. Firmware can't reach that phase, so the fix was to trade two
+of the screen's own wires. **This is how the gauge is wired now**, and the tables above
+already show it:
 
-| TFT pin | From | To |
+| TFT pin | Original | Now |
 |---|---|---|
 | **LED** (backlight) | GPIO21 | **GPIO3** |
 | **SDI (MOSI)** | GPIO3 | **GPIO21** |
 
-Then set `-D BL_MOSI_SWAPPED=1` in `Dev/platformio.ini` and flash. If the two settings disagree, the build stops with an error.
+The build selects it with `-D BL_MOSI_SWAPPED=1` in `Dev/platformio.ini` (set to 0 only for
+a board still wired the original way). `config.h` derives both pins from that flag, and a
+`static_assert` in `src/main.cpp` stops the build if the TFT_eSPI `TFT_MOSI` flag disagrees.
+The firmware also drives the backlight pin low before `setup()`, keeps it off until the
+first splash frame is drawn, then fades it in over 250 ms.
 - **Why GPIO3:** it's not a strapping pin and is undriven at reset, so the backlight stays dark until the firmware fades it in.
 - **Why MOSI can take GPIO21:** the ROM's boot chatter lands on the data line while SCK is idle, so nothing is clocked into the panel. The firmware software-resets the panel anyway.
 - **Why not the other screen wires:** CS (GPIO2) and DC (GPIO8) are strapping pins, and DC also shares the onboard LED. SCK would clock junk into the panel.
@@ -118,8 +124,9 @@ Run the strip from **5V, never from the ESP's 3V3**:
 - The bar would also load the ESP's regulator.
 
 How much 5V current to expect:
-- **Normally ~50–60 mA.** The firmware caps brightness at 40 % perceived, which is about
-  11 % of the electrical maximum, so 8 LEDs at full white draw about 55 mA.
+- **Normally ~50–100 mA, ~140 mA peak.** The firmware caps brightness at 60 % perceived
+  (`LED_MAX_PERCEIVED` 0.60, CIE L*), which is about 28 % of the electrical maximum, so 8 LEDs
+  at full white (the startup frame) draw about 135 mA plus the chips' own ~1 mA each.
 - **Firmware fault ceiling: 480 mA.** That's 8 × 60 mA, with all LEDs full white uncapped.
   Size the wire and the charger for it.
 
@@ -166,8 +173,9 @@ Rules that keep it reliable:
 
 ## 3. First power-on check
 1. Flash the demo: `pio run -e demo -t upload` (from `Dev/`).
-2. **Within 1 s:** the LEDs sweep warm white left to right and fade. The screen shows WELCOME
-   TO HONDA / A I R L I N E S for 4.2 s.
+2. **Within 1 s:** the LEDs sweep warm white left to right and fade. The screen stays dark (no
+   white flash), then fades in on the WELCOME TO / HONDA splash, which lasts 4.2 s. On the very
+   first boot the recording storage is formatted first: a few seconds of black screen, once.
 3. Then the gauge cycles through the demo drive. Check:
 
 | Check | If it's wrong |
@@ -175,5 +183,6 @@ Rules that keep it reliable:
 | Text edges look smooth, not boxy | Report back. The glyph blend reads pixels from the sprite, which has never run on the real panel. |
 | No speckles or shifted colours on the screen | Lower `SPI_FREQUENCY`. |
 | The bar's first LED matches the rest, even after 10 min in the sun | Data level: fit option A or B. |
-| Backlight is steady (a short flicker at boot is the boot log on GPIO21, which is normal) | Do the backlight check in section 1. |
+| No white flash at power-on; backlight steady after the fade-in | A flash means `BL_MOSI_SWAPPED` doesn't match the wiring (the build would also fail if config.h and the TFT flags disagree). Unsteady or dim: do the backlight check in section 1. |
+| All 8 LEDs show red, green, blue, white | Send `ledtest` over the USB serial monitor: 8 s of each colour, whatever the ECU state. |
 | The image is upside down | Set `TFT_ROTATION` to `3` in `config.h`. |

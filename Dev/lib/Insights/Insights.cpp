@@ -169,6 +169,7 @@ static void updateDynamics(const TelemetryData& d, float dt, uint32_t now) {
     bool imu = d.imuOk && isfinite(d.longG) && isfinite(d.latG);          // a bad sample never poisons a filter
     s_longEma = ema(s_longEma, imu ? d.longG : s.accelG, dt, 0.35f);   // no IMU → grade settles to 0
     float sinT = s_longEma - s.accelG;
+    if (imu && d.pitchOk && isfinite(d.pitchSin)) sinT = d.pitchSin;     // gyro-fused pitch: immune to accel
     if (sinT > 0.5f) sinT = 0.5f;
     if (sinT < -0.5f) sinT = -0.5f;
     float grade = tanf(asinf(sinT)) * 100.0f;

@@ -3,37 +3,48 @@
 MCU: **ESP32-C3 SuperMini** (built-in USB Serial/JTAG on GPIO18/19, so UART0 pins are
 free for I/O). Everything runs at **3.3 V logic** — the C3 is **not 5 V tolerant**.
 
-## Pinout (locked)
+## Pinout (as wired)
 
-Every pin is chosen to be **boot-safe**. The C3's three strapping pins — GPIO2, GPIO8,
-GPIO9 — only carry roles whose idle state already satisfies the boot requirement, so
-nothing that could be pulled low at power-on (a bus line or a button) sits on them.
+Source of truth: [`Dev/include/config.h`](../Dev/include/config.h) and the TFT_eSPI flags in
+[`Dev/platformio.ini`](../Dev/platformio.ini). Every pin is chosen to be **boot-safe**. The
+C3's three strapping pins — GPIO2, GPIO8, GPIO9 — only carry roles whose idle state already
+satisfies the boot requirement, so nothing that could be pulled low at power-on (a bus line
+or a button) sits on them.
 
 | Signal | GPIO | Notes |
 |---|---|---|
-| I²C SCL / SDA | 0 / 1 | OLED + MPU6500 (+ reserved ADS1115 header). 4.7 kΩ pull-up → **3.3 V** |
-| I²C SCL | 1 | 4.7 kΩ pull-up → 3.3 V |
-| TFT MOSI | 3 | ILI9341 |
+| I²C SCL | 0 | GY-521 + GY-BMEP280 (+ reserved ADS1115 header). 4.7 kΩ pull-up → **3.3 V** |
+| I²C SDA | 1 | 4.7 kΩ pull-up → 3.3 V |
+| TFT MOSI (SDI) | 21 | ILI9341. UART0 TX: the boot ROM's chatter lands here while SCK is idle, so nothing is clocked in |
 | TFT SCK | 4 | ILI9341 |
 | TFT CS | 2 | **strapping**: idles HIGH = deselected → boot-safe |
 | TFT DC | 8 | **strapping**: high-Z display input, CS-gated → boot-safe (onboard LED mirrors it) |
-| TFT RST | EN | tied to chip reset — no GPIO cost |
-| TFT Backlight | 21 | LEDC PWM (configurable brightness). Brief boot-log flicker, harmless |
+| TFT RST | — | tied to **3V3**; `TFT_RST=-1`, TFT_eSPI sends a software reset in `init()` |
+| TFT Backlight | 3 | LEDC PWM, 5 kHz, 8-bit (5 brightness steps). Undriven at reset → dark until the firmware fades it in |
 | CAN TXD | 7 | **add 10 kΩ pull-up → 3.3 V** (keeps bus recessive at boot/reset) |
 | CAN RXD | 20 | UART0-RX pin — pure input at boot |
 | WS2812 DIN | 10 | 8 LEDs. See level-shift note below |
-| Button LEFT (nav) | 5 | INPUT_PULLUP, non-strapping — safe to press at boot |
-| Button RIGHT (act) | 6 | INPUT_PULLUP, non-strapping |
+| Button A (left, nav) | 5 | INPUT_PULLUP, active low, non-strapping — safe to press at boot |
+| Button B (right, act) | 6 | INPUT_PULLUP, active low, non-strapping |
 | BOOT | 9 | **left as BOOT only** — never a button/bus, so it can't force download mode |
 
 `I²C_CLOCK = 400 kHz`. IMU `0x68` (or `0x69`), baro `0x76` (or `0x77`); both addresses are probed. Drivers: `Dev/lib/Sensors`.
+
+**Backlight / MOSI swap.** The panel's LED and SDI wires were swapped from the original plan
+(backlight GPIO21, MOSI GPIO3). GPIO21 is UART0 TX, which the boot ROM holds high for
+~0.2 s before any firmware runs; with the backlight there, every power-on flashed the
+backlight over a blank white panel. `-D BL_MOSI_SWAPPED=1` in `platformio.ini` selects the
+current wiring (leave it 0 for the original), and a `static_assert` in `src/main.cpp`
+keeps `config.h` and the TFT_eSPI flags in step. Wiring details:
+[WIRING_TFT_LEDS.md](WIRING_TFT_LEDS.md).
 
 ## Power
 
 - Switched **12 V ignition** feed (fused in the car's fuse box) → an **automotive-grade
   USB charger board** → 5 V rail on the perfboard (470 µF bulk + 0.1 µF per IC).
-- **3.3 V rail** from the SuperMini's onboard LDO feeds: ESP32-C3, OLED, MPU6500, VP230.
-- **5 V rail** feeds: WS2812 strip, TFT backlight.
+- **3.3 V rail** from the SuperMini's onboard LDO feeds: ESP32-C3, GY-521, GY-BMEP280, VP230,
+  TFT (VCC, which also supplies its backlight; see [WIRING_TFT_LEDS.md](WIRING_TFT_LEDS.md)).
+- **5 V rail** feeds: the WS2812 strip (through its 1N4007 drop, or a level shifter).
 - Keep **WiFi/BT off** (LDO current budget; it's a gauge).
 
 ## Component wiring notes
@@ -44,9 +55,11 @@ nothing that could be pulled low at power-on (a bus line or a button) sits on th
   3.3 V). Keep SPI ≤ 27 MHz. MISO / SD slot / touch layer are unused.
 - **WS2812 data level:** at 5 V VDD the DIN threshold is ~3.5 V but the GPIO swings 3.3 V.
   It usually works cold and glitches when the A-pillar gets sun-baked hot (first pixel shows
-  wrong colour). Insurance with no pin cost: a **series Schottky (1N5817)** in the LED +5 V
-  feed drops VDD to ~4.4 V (threshold ~3.1 V). Wire the +5 V feed as a **cuttable jumper**
-  so the diode can be inserted later if needed.
+  wrong colour). Fix with no pin cost: a **series 1N4007** in the LED +5 V feed drops VDD to
+  ~4.3 V (threshold ~3.0 V); a Schottky (1N5817, ~0.3 V) is too marginal. A 74AHCT125 level
+  shifter is the alternative. Details: [WIRING_TFT_LEDS.md](WIRING_TFT_LEDS.md).
+- **LED brightness cap:** the firmware caps the bar at 60 % perceived (CIE L*), about 28 % of
+  the electrical maximum: ~50–100 mA for the bar, ~140 mA for the all-white startup frame.
 - **CAN transceiver (VP230 / SN65HVD230):** the onboard 120 Ω termination resistor is
   **removed** — the vehicle bus is already terminated at 60 Ω, and a sniffer/extra node must
   not add termination. Rs pin tied low for 500 kbps.
@@ -65,11 +78,10 @@ nothing that could be pulled low at power-on (a bus line or a button) sits on th
 | Part | Detail |
 |---|---|
 | MCU | ESP32-C3 SuperMini (native USB-CDC/JTAG) |
-| OLED | 2.42" SSD1309, I²C |
 | TFT | 2.8" ILI9341 240×320, SPI (red board) |
 | CAN transceiver | VP230 / SN65HVD230 (3.3 V) |
-| IMU | GY-521 (MPU6050 family; clones read WHO_AM_I 0x68/0x70/0x72/0x98, all handled) (I²C, 0x68) |
-| Ambient sensor | GY-BMEP280: chip ID 0x58 = BMP280 (temp/pressure), 0x60 = BME280 (+humidity); detected at boot (I²C, 0x76/0x77) |
+| IMU | GY-521 module (I²C, 0x68). The fitted die reads WHO_AM_I 0x70 = **MPU6500**; the driver accepts 0x68 MPU6050, 0x70 MPU6500, 0x71 MPU9250 and 0x72/0x98 clones |
+| Ambient sensor | GY-BMEP280 module (I²C, 0x76/0x77). The fitted die is a **BMP280** (chip ID 0x58: temperature + pressure, no humidity); a BME280 (0x60) would also be detected |
 | Shift-light | 8× WS2812B |
 | Buttons | 2× tactile |
 | Power | automotive USB charger board + 470 µF |

@@ -41,26 +41,35 @@ Ignition on, engine idling. Serial commands:
 - Still silent but the DMM showed ~60 Ω → the OBD CAN is *quiet-until-queried* (normal for
   Honda). Type `normal`, then `pids` to enumerate exactly what the ECU answers.
 
-The `pids` output drives Phase-2: the polling scheduler is built around the PIDs the car
-actually serves.
+The live gauge (`lib/Obd`) reads the same supported-PID bitmaps on every connect and polls
+only the PIDs the car actually serves, so the sniffer is for diagnosis, not a required step.
 
 ## Standard Mode 01 PIDs used
 
-All single-frame (no ISO-TP multiframe needed). Request on `0x7DF`, response on `0x7E8`.
+Mode 01 replies are single-frame. Request on `0x7DF` (functional; the gauge falls back to
+physical `0x7E0` if the ECU ignores it), response on `0x7E8`. One PID per request, ~10–20 ms
+each (`lib/Obd`):
 
 | PID | Value | Formula | Poll |
 |---|---|---|---|
-| `0x0C` | Engine RPM | (256·A + B) / 4 | fast (~30 Hz) |
-| `0x0D` | Vehicle speed | A km/h | fast |
-| `0x05` | Coolant temp | A − 40 °C | slow |
-| `0x0F` | Intake air temp | A − 40 °C | slow |
-| `0x0B` | Manifold pressure (MAP) | A kPa | medium |
-| `0x0E` | Timing advance | A/2 − 64 ° | slow |
-| `0x07` | Long-term fuel trim | A·100/128 − 100 % | slow |
-| `0x06` | Short-term fuel trim | A·100/128 − 100 % | slow |
-| `0x11` | Throttle position | A·100/255 % | medium |
-| `0x04` | Calculated load | A·100/255 % | medium |
-| `0x42` | Control-module voltage | (256·A + B) / 1000 V | slow |
+| `0x0C` | Engine RPM | (256·A + B) / 4 | every cycle (~8–10 Hz) |
+| `0x0D` | Vehicle speed | A km/h | every cycle |
+| `0x0B` | Manifold pressure (MAP) | A kPa | every cycle |
+| `0x11` | Throttle position | A·100/255 % | every cycle |
+| `0x04` | Calculated load | A·100/255 % | every cycle |
+| `0x0E` | Timing advance | A/2 − 64 ° | every cycle |
+| `0x06` | Short-term fuel trim | (A − 128)·100/128 % | every 4th (~2 Hz) |
+| `0x07` | Long-term fuel trim | (A − 128)·100/128 % | every 4th |
+| `0x14` / `0x15` | O2 B1S1 / B1S2 voltage | A / 200 V | every 4th |
+| `0x05` | Coolant temp | A − 40 °C | every 4th |
+| `0x0F` | Intake air temp | A − 40 °C | every 4th |
+| `0x42` | Control-module voltage | (256·A + B) / 1000 V | every ~2 s |
+| `0x03` | Fuel system status | A (bit flags) | every ~2 s |
+| `0x01` | MIL + DTC count | A & 0x80, A & 0x7F | every ~2 s |
+
+**Mode 03 (stored DTCs)** is read when PID 01 reports codes: at once, then every 30 s. The reply is ISO-TP: a single frame
+for ≤ 2 codes, otherwise first frame + flow control + consecutive frames. NOTES then shows
+e.g. `CHECK ENGINE P0420`. Mode 07 (pending codes) isn't read yet.
 
 ## Notes for a Honda
 
@@ -71,18 +80,21 @@ All single-frame (no ISO-TP multiframe needed). Request on `0x7DF`, response on 
   are model-specific and reverse-engineered; the basic L12B Brio likely exposes a sparse set.
   Treat as a bonus to discover empirically, not a foundation.
 - **Multi-PID requests** (J1979 allows ≤ 6 PIDs per Mode 01 request) — many Hondas honour
-  them, collapsing the whole dashboard into ~2 round-trips. Test this in Phase 1.
+  them, collapsing the whole dashboard into ~2 round-trips. Not used yet: the poller sends one
+  PID per request, and batching is untested on this ECU.
 
 
 ## Live gauge (brio_gauge build): first drive
-Flash with `pio run -e brio_gauge -t upload` (from `Dev/`). With a laptop on USB, `pio device monitor` shows:
+Flash with `pio run -e brio_gauge -t upload` (from `Dev/`), or the release image (see the
+top-level README). With a laptop on USB, `pio device monitor` shows lines like:
 ```
-I2C: IMU ok (WHO_AM_I 0x68 @0x68), baro ok (ID 0x58 @0x76, no humidity), level pending, fwd default axis
-OBD: ECU found @ 500000 bps, PIDs BE3EB811 ...
+I2C: IMU ok (WHO_AM_I 0x70 @0x68), baro ok (ID 0x58 @0x76, no humidity), level pending, fwd default axis
+OBD: ECU found @ 500000 bps via 0x7DF, PIDs BE3EB811 ...
 ```
+(0x70 = MPU6500 die on the GY-521, 0x58 = BMP280; the PID bitmaps are whatever your ECU reports.)
 - **No laptop needed.** The gauge connects on its own every time the ignition comes on.
 - **Bitrate:** it listens before it transmits, so a wrong bitrate is never sent onto the bus. The bitrate that worked is stored.
 - **Until the ECU answers:** the gauge shows WAITING FOR ECU and keeps retrying every 1–5 s (e.g. key at ACC, or the ECU still booting).
 - **If the ECU stops answering mid-drive:** ECU DATA LOST shows, its cards dim, and the gauge reconnects on its own.
-- **First start:** park on level ground and leave the car still for 2 s; the IMU levels itself. Forward is learned during the first few straight accelerations and stops; until then the G direction may be wrong.
+- **IMU calibration (once, both stored in NVS):** "up" is levelled from gravity after 2 s of stillness, automatically on first boot, or on demand from the menu (hold A+B → **LEVEL IMU** → B) parked on flat ground. "Forward" is learned once from a firm straight brake or pull, then locked; until then the G direction may be wrong. The banner then reads `level stored, fwd learned`.
 - **Anything a PID map omits** (e.g. module voltage 0x42 on some ECUs) is simply not requested, and its reading stays at 0.

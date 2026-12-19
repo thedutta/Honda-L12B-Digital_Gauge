@@ -38,4 +38,11 @@ uint8_t imuId();                // WHO_AM_I value, 0 = not found
 uint8_t baroId();               // chip ID, 0 = not found
 bool    forwardLearned();
 
+// Mounting calibration from the USB console (imu / imucal).
+// raw: last accel sample (g, sensor frame); up/fwd: current unit vectors.
+void imuDebug(float* raw, float* up, float* fwd, bool* levelled, bool* fwdLearned);
+// Store up and forward (sensor frame, any length). fwd is made orthogonal to up.
+// Marks both as calibrated so nothing re-learns them. false if degenerate.
+bool setCalibration(const float* up, const float* fwd);
+
 }  // namespace sensors

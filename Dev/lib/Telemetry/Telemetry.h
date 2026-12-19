@@ -37,6 +37,10 @@ struct TelemetryData {
     float latG        = 0.0f;   // + = right
     float longG       = 0.0f;   // + = forward
     float yawDps      = 0.0f;   // + = turning right
+    // Pitch from gyro + gravity fusion (Sensors): sin(nose-up angle). Not fooled by
+    // acceleration, so Insights uses it for grade when pitchOk.
+    float pitchSin    = 0.0f;
+    bool  pitchOk     = false;
 
     // ── Environment (GY-BMEP280: BMP280 or BME280, cabin) ──
     float cabinC      = 0.0f;
@@ -61,6 +65,7 @@ public:
 
     void writeEngine(const TelemetryData& src);   // engine + OBD status fields
     void writeImu(float latG, float longG, float yawDps);
+    void writePitch(float pitchSin, bool ok);
     void writeEnv(float cabinC, float baroKpa, float humidityPct);
     void setCanStatus(bool ok, uint32_t stampMs);
     void setSensorStatus(bool imuOk, bool baroOk, bool hasHumidity);

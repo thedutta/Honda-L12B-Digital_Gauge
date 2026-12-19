@@ -95,6 +95,11 @@ static float s_up[3]  = { 0, 0, 1 };        // unit "up" in the sensor frame
 static float s_fwd[3] = { 1, 0, 0 };        // unit forward guess (sensor frame)
 static bool  s_levelled = false, s_fwdLearned = false, s_levelReq = false;
 static float s_bias[3] = { 0, 0, 0 };       // gyro bias, °/s (learned at rest, not stored)
+static float s_raw[3] = { 0, 0, 1 };        // last accel sample (console 'imu')
+static float s_fLat = 0, s_fLon = 0, s_fYaw = 0; // de-noised outputs
+// pitch (nose-up, rad): gyro-integrated, pulled toward gravity only when that's trustworthy
+static float s_pitch = 0.0f;
+static bool  s_pitchInit = false;
 static bool  s_biasSeeded = false;
 
 // stillness detector + accumulators
@@ -157,6 +162,7 @@ static void imuSample(uint32_t now, float speedAccelG, bool speedValid) {
     float amag = sqrtf(dot3(a, a));
     if (!isfinite(amag) || amag < 0.2f || amag > 4.5f) return;   // glitch / not settled: ignore
     s_imuOk = true;
+    memcpy(s_raw, a, sizeof(a));
 
     // stillness: small deviation from a ~0.5 s mean, and not moving per the ECU
     const float k = 0.02f;                               // 100 Hz → τ ≈ 0.5 s
@@ -216,7 +222,34 @@ static void imuSample(uint32_t now, float speedAccelG, bool speedValid) {
     }
 
     float lon = dot3(a, f), lat = dot3(a, r);
-    if (isfinite(lon) && isfinite(lat) && isfinite(yaw)) Telemetry.writeImu(lat, lon, yaw);
+
+    // Pitch. The accelerometer's forward axis reads sin(pitch) + acceleration, so on its
+    // own every launch looks like a hill. The gyro's rotation about the right axis is
+    // the true pitch rate (positive = nose up) and ignores acceleration; integrate it and
+    // correct its slow drift toward gravity: fast when still, gently when the ECU speed
+    // lets us remove the acceleration, barely at all when moving without speed.
+    {
+        float sinRef = lon - (speedValid ? speedAccelG : 0.0f);
+        if (sinRef > 0.5f) sinRef = 0.5f;
+        if (sinRef < -0.5f) sinRef = -0.5f;
+        float ref = asinf(sinRef);
+        if (!s_pitchInit) { s_pitch = ref; s_pitchInit = true; }
+        float q = ((g[0] - s_bias[0]) * r[0] + (g[1] - s_bias[1]) * r[1] + (g[2] - s_bias[2]) * r[2]) * 0.0174533f;
+        const float dt = 0.01f;
+        float tau = still ? 0.5f : (speedValid ? 4.0f : 30.0f);
+        if (!s_biasSeeded) tau = fminf(tau, 2.0f);       // unknown gyro bias: lean on gravity
+        if (isfinite(q)) s_pitch += q * dt;
+        s_pitch += (ref - s_pitch) * (dt / tau);
+        if (s_pitch > 0.6f) s_pitch = 0.6f;
+        if (s_pitch < -0.6f) s_pitch = -0.6f;
+        if (!isfinite(s_pitch)) s_pitch = ref;
+        Telemetry.writePitch(sinf(s_pitch), s_levelled);
+    }
+    if (isfinite(lon) && isfinite(lat) && isfinite(yaw)) {
+        const float kf = 0.18f;                          // 100 Hz EMA, τ ≈ 50 ms: kills engine shake, keeps transients
+        s_fLat += (lat - s_fLat) * kf; s_fLon += (lon - s_fLon) * kf; s_fYaw += (yaw - s_fYaw) * kf;
+        Telemetry.writeImu(s_fLat, s_fLon, s_fYaw);
+    }
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -345,7 +378,7 @@ void update(uint32_t now, float speedAccelG, bool speedValid) {
         s_bProbeMs = now;
         s_bOk = baroProbe();
     }
-    if (!s_imuOk) Telemetry.writeImu(0.0f, 0.0f, 0.0f);  // never a frozen g
+    if (!s_imuOk) { Telemetry.writeImu(0.0f, 0.0f, 0.0f); Telemetry.writePitch(0.0f, false); }  // never a frozen g
     Telemetry.setSensorStatus(s_imuOk, s_bOk, s_hasHum);
 }
 
@@ -356,5 +389,27 @@ bool baroOk()        { return s_bOk; }
 uint8_t imuId()      { return s_imuId; }
 uint8_t baroId()     { return s_bId; }
 bool forwardLearned() { return s_fwdLearned; }
+
+void imuDebug(float* raw, float* up, float* fwd, bool* levelled, bool* fwdLearned) {
+    memcpy(raw, s_raw, sizeof(s_raw));
+    memcpy(up, s_up, sizeof(s_up));
+    memcpy(fwd, s_fwd, sizeof(s_fwd));
+    *levelled = s_levelled;
+    *fwdLearned = s_fwdLearned;
+}
+
+bool setCalibration(const float* up, const float* fwd) {
+    float u[3] = { up[0], up[1], up[2] }, f[3] = { fwd[0], fwd[1], fwd[2] };
+    if (!norm3(u)) return false;
+    float k = dot3(f, u);
+    for (int i = 0; i < 3; i++) f[i] -= k * u[i];
+    if (!norm3(f)) return false;
+    memcpy(s_up, u, sizeof(u));
+    memcpy(s_fwd, f, sizeof(f));
+    s_levelled = true; s_fwdLearned = true; s_levelReq = false;
+    s_learn[0] = s_learn[1] = s_learn[2] = 0.0f; s_learnW = 0.0f;
+    saveCal();
+    return true;
+}
 
 }  // namespace sensors
