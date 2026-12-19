@@ -250,7 +250,8 @@ void loop() {
     {
         static bool wasLevelling = false;
         const InsightState& is = insights::state();
-        sensors::update(now, is.accelG, is.live && Telemetry.snapshot().speedKmh > 5.0f);
+        { float kmh = Telemetry.snapshot().speedKmh;
+          sensors::update(now, is.accelG, is.live && kmh > 5.0f, is.live && kmh < 1.0f); }
         if (wasLevelling && !sensors::levelPending()) ui::toast("IMU LEVELLED", now);
         wasLevelling = sensors::levelPending();
     }

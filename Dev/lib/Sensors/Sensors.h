@@ -27,7 +27,8 @@ namespace sensors {
 
 void begin(uint32_t nowMs);
 // speedAccelG: d(speed)/dt in g from Insights; speedValid: ECU data live and moving
-void update(uint32_t nowMs, float speedAccelG, bool speedValid);
+// stopped: ECU live and the car at ~0 km/h (a sure standstill, engine shake or not)
+void update(uint32_t nowMs, float speedAccelG, bool speedValid, bool stopped = false);
 
 void requestLevel();            // re-level "up" at the next 2 s of stillness (A+B)
 bool levelPending();
@@ -41,6 +42,8 @@ bool    forwardLearned();
 // Mounting calibration from the USB console (imu / imucal).
 // raw: last accel sample (g, sensor frame); up/fwd: current unit vectors.
 void imuDebug(float* raw, float* up, float* fwd, bool* levelled, bool* fwdLearned);
+// pitch (deg), rest state, accel/gyro deviation, |gyro bias| (deg/s)
+void pitchDebug(float* pitchDeg, bool* rest, float* aDev, float* gDev, float* biasMag);
 // Store up and forward (sensor frame, any length). fwd is made orthogonal to up.
 // Marks both as calibrated so nothing re-learns them. false if degenerate.
 bool setCalibration(const float* up, const float* fwd);

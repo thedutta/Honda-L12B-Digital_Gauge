@@ -21,8 +21,9 @@ Lowest dim level that holds colour (perceived `p = 72`, about `(14,12,8)`): Δu'
 startup sweep; L\* perceptual mapping with `setBrightness(255)`; every level capped at
 `LED_MAX_PERCEIVED` = **0.60** (`Dev/include/config.h`; raised from 0.20 once the enclosure's
 light panel was fitted), i.e. `p ≈ 154`, so full warm white is about `(72, 62, 40)`. Startup:
-150 ms dark, a 1.1 s rev blip 3000 rpm → full bar (green, yellow, red 8 Hz flash, 375 ms at
-the top), every LED cross-fades red → warm white (450 ms), holds 250 ms, fades out over 700 ms. The LED task runs at
+150 ms dark, a rev blip 3000 rpm → full bar in 550 ms (green, yellow, red 8 Hz flash held
+190 ms at the top) → back down in 550 ms, then a calmer, warmer white `(255, 178, 92)` at
+80 % of the cap fades in (450 ms), holds 300 ms and fades out over 700 ms. The LED task runs at
 60 Hz, no dithering. Behaviour of the bar itself: [UX_SPEC.md](UX_SPEC.md) → LED bar.
 
 ---

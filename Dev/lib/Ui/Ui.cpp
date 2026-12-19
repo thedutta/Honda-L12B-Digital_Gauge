@@ -691,6 +691,15 @@ static void wFuel(int x, int y, int w, int h) {
 // ── G: friction circle with a fading grip envelope ───────────────────────────
 //   ring ticks glow red in the direction the car is being pushed; the dim red
 //   outline is the per-direction peak (your grip envelope, fading over ~40 s)
+// the vector + dot (drawn again on top of any text, so digits never hide it)
+static void gDot(int cx, int cy, int R, bool big) {
+    float lat = s_v[V_LAT], lon = s_v[V_LONG];
+    float mag = sqrtf(lat * lat + lon * lon);
+    float px = cx + lat * R, py = cy - lon * R;
+    if (mag > 0.03f) spr.drawWideLine(cx, Y(cy), px, Y(py), big ? 3.0f : 2.0f, col(theme::kRed), fillAt(cy));
+    spr.fillCircle((int)px, Y(py), big ? 6 : 4, col(theme::kRedHot));
+    spr.fillCircle((int)px, Y(py), big ? 2 : 1, col(theme::kInk));
+}
 static void gDial(int cx, int cy, int R, bool big) {
     float lat = s_v[V_LAT], lon = s_v[V_LONG];
     float mag = sqrtf(lat * lat + lon * lon);
@@ -720,11 +729,7 @@ static void gDial(int cx, int cy, int R, bool big) {
         spr.drawWideLine(cx + sinf(a) * (R + t0), Y(cy - cosf(a) * (R + t0)), cx + sinf(a) * (R + t1), Y(cy - cosf(a) * (R + t1)),
                          big ? 2.5f : 2.0f, col(c), fillAt(cy));
     }
-    // the vector
-    float px = cx + lat * R, py = cy - lon * R;
-    if (mag > 0.03f) spr.drawWideLine(cx, Y(cy), px, Y(py), big ? 3.0f : 2.0f, col(theme::kRed), fillAt(cy));
-    spr.fillCircle((int)px, Y(py), big ? 6 : 4, col(theme::kRedHot));
-    spr.fillCircle((int)px, Y(py), big ? 2 : 1, col(theme::kInk));
+    gDot(cx, cy, R, big);
 }
 static const char* gWord() {
     float lat = s_v[V_LAT], lon = s_v[V_LONG];
@@ -749,12 +754,11 @@ static void wGForce(int x, int y, int w, int h) {
     if (R + tk > halfDiag - 5) R = (int)(halfDiag - 5 - tk);  // outer ticks clear the rounded corners
     gDial(x + w / 2, y + h / 2, R, hero);
     if (h < 56) {                                            // compact slot: same centred dial, value on top of it
-        snprintf(b, sizeof(b), "%.2f", mag);
-        if (w < 100) txt(b, x + w - theme::kPadX, y + h - 6, BR_DATUM, FONT_LABEL, s_cInk);
-        else {
-            txt("G", x + theme::kPadX, y + h / 2, ML_DATUM, FONT_LABEL, s_cLab);
-            txt(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, FONT_VALUE, s_cInk);
-        }
+        // text sits in the corners, clear of the centre and the cross-hairs; the dot is
+        // redrawn last so a digit can never cover it
+        snprintf(b, sizeof(b), w >= 100 ? "G %.2f" : "%.2f", mag);   // one small label, bottom-right corner
+        txt(b, x + w - theme::kPadX, y + h - 4, BR_DATUM, FONT_LABEL, s_cInk);
+        gDot(x + w / 2, y + h / 2, R, false);
         return;
     }
     if (hero) snprintf(b, sizeof(b), "G-FORCE " DOT " %.2f " DOT " %s", mag, gWord());
@@ -766,6 +770,7 @@ static void wGForce(int x, int y, int w, int h) {
         snprintf(b, sizeof(b), "PEAK %.2f", pk);
         txt(b, x + theme::kPadX, y + h - 8, BL_DATUM, FONT_LABEL, s_cLab);
     }
+    gDot(x + w / 2, y + h / 2, R, hero);                      // over the header/labels: never hidden
 }
 
 // ── GRADE: the card is a level. Ground below the tilt line, red dusk above ───

@@ -156,6 +156,10 @@ static void dispatch(char* line) {
         snprintf(b, sizeof(b), "IMU %.4f %.4f %.4f up %.4f %.4f %.4f fwd %.4f %.4f %.4f lv %d fl %d ok %d",
                  a[0], a[1], a[2], u[0], u[1], u[2], f[0], f[1], f[2], lv, fl, sensors::imuOk());
         say(b);
+        float pd, ad, gd, bm; bool rs;
+        sensors::pitchDebug(&pd, &rs, &ad, &gd, &bm);
+        snprintf(b, sizeof(b), "PITCH %.2f rest %d aDev %.4f gDev %.3f bias %.3f", pd, rs, ad, gd, bm);
+        say(b);
     }
     else if (!strcmp(line, "imucal")) {           // imucal ux uy uz fx fy fz
         float v[6]; char* p = arg; int n2 = 0;

@@ -130,6 +130,12 @@ static void loadCal() {
     else s_levelled = false;
     if (s_fwdLearned && s_prefs.getBytes("fwd", f, sizeof(f)) == sizeof(f) && norm3(f)) memcpy(s_fwd, f, sizeof(f));
     else s_fwdLearned = false;
+    float gb[3];                                          // last known gyro bias: right from power-on
+    if (s_prefs.getBytes("gb", gb, sizeof(gb)) == sizeof(gb) && isfinite(gb[0] + gb[1] + gb[2]) &&
+        fabsf(gb[0]) < 20.0f && fabsf(gb[1]) < 20.0f && fabsf(gb[2]) < 20.0f) {
+        memcpy(s_bias, gb, sizeof(gb));
+        s_biasSeeded = true;
+    }
 }
 
 // forward and right, orthogonal to up
@@ -147,7 +153,8 @@ static bool basis(float* f, float* r) {
     return true;
 }
 
-static void imuSample(uint32_t now, float speedAccelG, bool speedValid) {
+static bool s_rest = false;
+static void imuSample(uint32_t now, float speedAccelG, bool speedValid, bool stopped) {
     uint8_t b[14];
     if (!rd(s_imuAddr, 0x3B, b, 14)) {
         if (++s_imuFails >= 3) s_imuOk = false;
@@ -176,6 +183,17 @@ static void imuSample(uint32_t now, float speedAccelG, bool speedValid) {
     s_aDev += (ad - s_aDev) * 0.05f;
     s_gDev += (gd - s_gDev) * 0.05f;
     bool still = !speedValid && s_aDev < 0.03f && s_gDev < 1.5f && fabsf(amag - 1.0f) < 0.08f;
+    // rest (for pitch + gyro bias): a sure ECU standstill, or - without the ECU - no rotation,
+    // steady gravity and only engine-shake-sized wobble. Looser than `still` (which levels).
+    float gr0 = g[0] - s_bias[0], gr1 = g[1] - s_bias[1], gr2 = g[2] - s_bias[2];
+    float gRate = sqrtf(gr0 * gr0 + gr1 * gr1 + gr2 * gr2);
+    static float s_gRateEma = 0.0f;
+    s_gRateEma += (gRate - s_gRateEma) * 0.05f;
+    s_rest = !speedValid && (stopped || still ||
+             (s_gRateEma < (s_biasSeeded ? 2.0f : 6.0f) && s_aDev < 0.08f && fabsf(amag - 1.0f) < 0.06f));
+    if (s_rest) {                                        // keep the gyro bias fresh while stopped (τ ≈ 5 s)
+        for (int i = 0; i < 3; i++) s_bias[i] += (s_gEma[i] - s_bias[i]) * 0.002f;
+    }
     if (!still) { s_stillSinceMs = 0; s_sumN = 0; }
     else {
         if (s_stillSinceMs == 0) { s_stillSinceMs = now; s_sumN = 0; for (int i = 0; i < 3; i++) s_sumA[i] = s_sumG[i] = 0.0f; }
@@ -188,6 +206,14 @@ static void imuSample(uint32_t now, float speedAccelG, bool speedValid) {
                 s_bias[i] = s_biasSeeded ? s_bias[i] + (gb - s_bias[i]) * 0.2f : gb;
             }
             s_biasSeeded = true;
+            static bool s_biasSaved = false;
+            static float s_biasSavedV[3] = { 0, 0, 0 };
+            float dv = fabsf(s_bias[0] - s_biasSavedV[0]) + fabsf(s_bias[1] - s_biasSavedV[1]) + fabsf(s_bias[2] - s_biasSavedV[2]);
+            if (!s_biasSaved || dv > 0.5f) {             // once per power-on, or after a real shift (flash wear)
+                s_prefs.putBytes("gb", s_bias, sizeof(s_bias));
+                memcpy(s_biasSavedV, s_bias, sizeof(s_bias));
+                s_biasSaved = true;
+            }
             if ((!s_levelled || s_levelReq) && norm3(m)) {
                 memcpy(s_up, m, sizeof(m));
                 s_levelled = true; s_levelReq = false;
@@ -236,7 +262,7 @@ static void imuSample(uint32_t now, float speedAccelG, bool speedValid) {
         if (!s_pitchInit) { s_pitch = ref; s_pitchInit = true; }
         float q = ((g[0] - s_bias[0]) * r[0] + (g[1] - s_bias[1]) * r[1] + (g[2] - s_bias[2]) * r[2]) * 0.0174533f;
         const float dt = 0.01f;
-        float tau = still ? 0.5f : (speedValid ? 4.0f : 30.0f);
+        float tau = s_rest ? 0.4f : (speedValid ? 3.0f : 8.0f);
         if (!s_biasSeeded) tau = fminf(tau, 2.0f);       // unknown gyro bias: lean on gravity
         if (isfinite(q)) s_pitch += q * dt;
         s_pitch += (ref - s_pitch) * (dt / tau);
@@ -365,9 +391,9 @@ void begin(uint32_t now) {
                   s_levelled ? "stored" : "pending", s_fwdLearned ? "learned" : "default axis");
 }
 
-void update(uint32_t now, float speedAccelG, bool speedValid) {
+void update(uint32_t now, float speedAccelG, bool speedValid, bool stopped) {
     if (s_imuOk) {
-        if (now - s_imuMs >= 10) { s_imuMs = now; imuSample(now, speedAccelG, speedValid); }
+        if (now - s_imuMs >= 10) { s_imuMs = now; imuSample(now, speedAccelG, speedValid, stopped); }
     } else if (now - s_imuProbeMs >= 2000) {
         s_imuProbeMs = now;
         s_imuOk = imuProbe();
@@ -396,6 +422,11 @@ void imuDebug(float* raw, float* up, float* fwd, bool* levelled, bool* fwdLearne
     memcpy(fwd, s_fwd, sizeof(s_fwd));
     *levelled = s_levelled;
     *fwdLearned = s_fwdLearned;
+}
+
+void pitchDebug(float* pitchDeg, bool* rest, float* aDev, float* gDev, float* biasMag) {
+    *pitchDeg = s_pitch * 57.29578f; *rest = s_rest; *aDev = s_aDev; *gDev = s_gDev;
+    *biasMag = sqrtf(dot3(s_bias, s_bias));
 }
 
 bool setCalibration(const float* up, const float* fwd) {

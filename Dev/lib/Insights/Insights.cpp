@@ -25,6 +25,7 @@ static uint32_t s_candSinceMs = 0;
 static float    s_prevSpeed   = 0.0f;
 static float    s_latAbsEma   = 0.0f;
 static float    s_longEma     = 0.0f;   // IMU long g smoothed with the SAME tau as accelG
+static float    s_gradeEma    = 0.0f;   // grade before the flat-ground dead-band
 static float    s_flipEma     = 0.0f;
 static float    s_pushEma     = 0.0f;   // fast attack, slow release: holds through shifts and braking zones
 static int8_t   s_latSign     = 0;
@@ -84,6 +85,7 @@ static void rule(int id, bool cond, uint32_t holdMs, uint8_t prio, const char* t
 void begin(uint32_t nowMs) {
     s = InsightState{};
     s_pushEma = 0.0f;
+    s_gradeEma = 0.0f;
     s_bootMs = nowMs;
     s_lastMs = nowMs;
     for (int i = 0; i < MSG_COUNT; i++) { s_condOnMs[i] = 0; s_condOffMs[i] = 0; }
@@ -173,7 +175,12 @@ static void updateDynamics(const TelemetryData& d, float dt, uint32_t now) {
     if (sinT > 0.5f) sinT = 0.5f;
     if (sinT < -0.5f) sinT = -0.5f;
     float grade = tanf(asinf(sinT)) * 100.0f;
-    s.gradePct = ema(s.gradePct, grade, dt, 1.5f);
+    if (!s.live) grade = 0.0f;                       // no ECU: no speed to trust, so grade is locked flat
+    s_gradeEma = ema(s_gradeEma, grade, dt, 1.0f);
+    {   // soft dead-band: |grade| under ~0.8 % is sensor noise on flat ground, show 0
+        float ag = fabsf(s_gradeEma), k = clamp01((ag - 0.6f) / 0.8f);
+        s.gradePct = s_gradeEma * k * k * (3.0f - 2.0f * k);
+    }
 
     // power at the crank (only meaningful when driving in gear on throttle)
     float v = d.speedKmh / 3.6f;

@@ -14,7 +14,7 @@ The highest-priority mode that applies wins:
 
 | # | Mode | Trigger | Look |
 |---|---|---|---|
-| 1 | Startup | Power on (gauge runs off switched ignition) | A rev blip: 3000 rpm → full bar in 1.1 s (green, yellow, red flash at the top), then every LED fades to warm white, holds, and fades out (~3 s total) |
+| 1 | Startup | Power on (gauge runs off switched ignition) | A rev blip: 3000 rpm → full bar in 0.55 s (green, yellow, red flash at the top for 0.19 s) → back down in 0.55 s, then a calm warm white (255, 178, 92) fades in on every LED, holds, and fades out (~2.9 s total) |
 | 2 | Alert | A priority-9 message is active (see the priority ladder) | Whole bar breathes red at 1.5 Hz |
 | 3 | No-push | First 30 s after the engine starts | All 8 LEDs a pale teal-blue (80, 190, 220), dim |
 | 4 | Calm | rpm stayed ≤ 3000 for 5 min | Bar fades away. Wakes on throttle ≥ 70 % or rpm ≥ 4000 ("floor it once"). |
