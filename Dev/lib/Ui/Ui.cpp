@@ -314,6 +314,19 @@ static int notesRowH(int w, int h) { return (w > 180 && h > 120) ? 20 : 15; }
 
 // ── layout ───────────────────────────────────────────────────────────────────
 static float scoreTarget(uint8_t w) {
+    // No data → no priority. Without the ECU only the IMU cards have anything to show,
+    // so they take the hero and the column; ECONOMY / BHP drop to MORE.
+    bool ecu = I.live, imu = D.imuOk;
+    if (!ecu || !imu) {
+        switch (w) {
+            case W_GFORCE:  return imu ? 1.0f : 0.0f;
+            case W_INCLINE: return imu ? 0.6f : 0.0f;
+            case W_FUEL:    return ecu ? 0.45f * (1.0f - I.push) + 0.50f * I.econ : 0.0f;
+            case W_POWER:   return ecu ? 0.15f + 0.45f * I.push : 0.0f;
+            case W_TEMPS:   return ecu ? 0.30f + 0.70f * I.thermal : 0.0f;
+            default:        return 0.0f;
+        }
+    }
     switch (w) {
         case W_GFORCE:  return 0.25f + 0.75f * fmaxf(I.twisty, I.push);        // corners, launches, braking
         case W_INCLINE: return 0.20f + 0.80f * I.hill;
@@ -354,7 +367,8 @@ static void computeWish() {
     int colMax = wantNotes() ? 1 : 2;
     s_wColN = 0; s_wMoreN = 0;
     for (int i = 0; i < n; i++) {
-        if (s_wColN < colMax) { s_wCol[s_wColN] = order[i]; s_wColN++; }
+        bool noData = s_score[order[i]] < 0.05f && scoreTarget(order[i]) == 0.0f;   // dead card: MORE, not the column
+        if (s_wColN < colMax && !noData) { s_wCol[s_wColN] = order[i]; s_wColN++; }
         else { s_wMore[s_wMoreN] = order[i]; s_wMoreN++; }
     }
     // two cards already in the column keep their order unless the lower one clearly leads
@@ -514,7 +528,7 @@ static void rebuild(bool transition) {
     s_colN = 0; s_moreN = 0;
     if (s_preset == PRESET_DYNAMIC && s_heroW != W_COUNT && s_heroW != W_NOTES) {
         for (int i = 0; i < s_wColN; i++) { s_colW[i] = s_wCol[i]; s_colWt[i] = 0.6f + s_score[s_wCol[i]]; s_colN++; }
-        s_colWt[s_colN] = 0.85f;                         // GEAR
+        s_colWt[s_colN] = I.live ? 0.85f : 0.45f;        // GEAR (shrinks when there is no ECU to give a gear)
     }
     if (ranked()) {
         if (s_heroW == W_NOTES) { s_moreW[0] = W_INCLINE; s_moreW[1] = W_GFORCE; s_moreN = 2; }   // what the alert layout drops

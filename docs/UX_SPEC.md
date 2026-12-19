@@ -136,6 +136,7 @@ Every DYNAMIC card has a live importance score (0–1), smoothed over ~1 s. The 
 - **Twisty** = sustained |lat g| plus frequent left/right flips, above 15 km/h. **Hill** = |grade| above 4–8 %. **Thermal** = ECT near the warning level, hot intake air, or a thermostat suspicion.
 - **No thrash:** a card already on screen gets a bonus (+0.12 as hero, +0.08 in the column), and two column cards only trade places when the lower one leads by 0.15. Every change still goes through the arbiter (600 ms settle, 2.5 s dwell).
 - **Smart OFF** gives the fixed bento, and the MORE slide is skipped.
+- **No ECU (or no IMU):** cards with no data score 0. Without the ECU, G is the hero and GRADE fills the column (grade itself is held flat, since there's no speed to separate hills from acceleration); ECONOMY and BHP drop to MORE, and GEAR shrinks.
 
 ### Gear
 - Gear is the best fit of rpm ÷ speed against `kGearRpmPerKmh`, within ±8 %.
