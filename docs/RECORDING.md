@@ -97,7 +97,7 @@ the header's `sampleSize` as the record stride (future versions may append field
 | 22 | i16 | grade | ÷ 10 → %, + = uphill |
 | 24 | u16 | fuel | ÷ 100 → L/h |
 | 26 | u8 | timing | (x − 128) ÷ 2 → ° BTDC |
-| 27 | u8 | flags | bit0 canOk · bit1 imuOk · bit2 live (ECU fresh) · bit3 engine running |
+| 27 | u8 | flags | bit0 canOk · bit1 imuOk · bit2 live (ECU fresh) · bit3 engine running · bit4 grade valid (IMU levelled + ECU speed; `longG − grade` is then slope-free) |
 
 Values are rounded and clamped to the field range. Engine fields are meaningless when
 `canOk` is 0; G / yaw / grade when `imuOk` is 0.

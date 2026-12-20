@@ -61,7 +61,9 @@ struct InsightState {
     float    lambdaEst   = 1.0f;
     // dynamics
     float    accelG      = 0.0f;   // d(speed)/dt in g (smoothed)
-    float    gradePct    = 0.0f;   // + = uphill
+    float    gradePct    = 0.0f;   // + = uphill (0 when !gradeOk)
+    bool     gradeOk     = false;  // grade, and so slope-free longitudinal G, can be trusted:
+                                   // needs the IMU levelled AND ECU speed (wrong data << no data)
     float    powerHp     = 0.0f;
     float    peakPowerHp = 0.0f;
     float    engineHp    = 0.0f;   // load × torque curve × rpm (live, any throttle)

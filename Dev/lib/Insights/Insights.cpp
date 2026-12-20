@@ -175,7 +175,11 @@ static void updateDynamics(const TelemetryData& d, float dt, uint32_t now) {
     if (sinT > 0.5f) sinT = 0.5f;
     if (sinT < -0.5f) sinT = -0.5f;
     float grade = tanf(asinf(sinT)) * 100.0f;
-    if (!s.live) grade = 0.0f;                       // no ECU: no speed to trust, so grade is locked flat
+    // Without ECU speed nothing separates a hill from acceleration: the accelerometer reads
+    // both the same and the gyro alone drifts. So no speed → no grade (and no slope-free
+    // longitudinal G). The cards show "no data" instead of a number that may be wrong.
+    s.gradeOk = imu && s.live && d.pitchOk;
+    if (!s.gradeOk) { grade = 0.0f; s_gradeEma = 0.0f; }
     s_gradeEma = ema(s_gradeEma, grade, dt, 1.0f);
     {   // soft dead-band: |grade| under ~0.8 % is sensor noise on flat ground, show 0
         float ag = fabsf(s_gradeEma), k = clamp01((ag - 0.6f) / 0.8f);
@@ -212,7 +216,10 @@ static void updateDynamics(const TelemetryData& d, float dt, uint32_t now) {
     if (s.engineHp > s.peakEngineHp) s.peakEngineHp = s.engineHp;
 
     if (fabsf(d.latG) > fabsf(s.peakLatG))   s.peakLatG  = d.latG;
-    if (fabsf(d.longG) > fabsf(s.peakLongG)) s.peakLongG = d.longG;
+    if (s.gradeOk) {                                 // accel/brake peak, minus the hill
+        float lonC = d.longG - s.gradePct / 100.0f;
+        if (fabsf(lonC) > fabsf(s.peakLongG)) s.peakLongG = lonC;
+    }
 
     // 0-100: arm at standstill, time from first motion to 100 km/h
     if (d.speedKmh < 1.0f) s_launchMs = 0;

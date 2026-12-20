@@ -27,6 +27,9 @@ static TelemetryData D;
 static InsightState  I;
 static uint32_t s_now = 0, s_lastNow = 0;
 static float    s_dt = 0.0f;
+// altimeter: barometric altitude (ISA, vehicle::kSeaLevelKpa reference) and climb rate
+static float s_alt = 0.0f, s_altRate = 0.0f;                  // m, m/s
+static bool  s_altInit = false;
 static int      s_bandY = 0;          // y origin of the strip being drawn
 static float    s_alpha = 1.0f;       // content fade of the card being drawn
 
@@ -55,8 +58,8 @@ static bool     s_notesOn = false;    // applied: NOTES card in the layout
 // hero + the next ones in the column (sized by score) + GEAR; the rest go to MORE.
 // "wish" = what the ranking wants now; "applied" = what's on screen. The layout
 // arbiter moves wish → applied only after it settles (no thrash).
-static const int kPoolN = 4;
-static const uint8_t kPool[kPoolN] = { W_FUEL, W_INCLINE, W_GFORCE, W_POWER };
+static const int kPoolN = 5;
+static const uint8_t kPool[kPoolN] = { W_FUEL, W_INCLINE, W_GFORCE, W_POWER, W_ALT };
 static float    s_score[W_COUNT];
 static uint8_t  s_wHero = W_FUEL, s_wCol[2], s_wMore[kPoolN];
 static int      s_wColN = 0, s_wMoreN = 0;
@@ -320,7 +323,8 @@ static float scoreTarget(uint8_t w) {
     if (!ecu || !imu) {
         switch (w) {
             case W_GFORCE:  return imu ? 1.0f : 0.0f;
-            case W_INCLINE: return imu ? 0.6f : 0.0f;
+            case W_INCLINE: return 0.0f;                     // no speed → no grade (see Insights)
+            case W_ALT:     return D.baroOk ? 0.5f : 0.0f;  // barometer needs no ECU
             case W_FUEL:    return ecu ? 0.45f * (1.0f - I.push) + 0.50f * I.econ : 0.0f;
             case W_POWER:   return ecu ? 0.15f + 0.45f * I.push : 0.0f;
             case W_TEMPS:   return ecu ? 0.30f + 0.70f * I.thermal : 0.0f;
@@ -329,7 +333,8 @@ static float scoreTarget(uint8_t w) {
     }
     switch (w) {
         case W_GFORCE:  return 0.25f + 0.75f * fmaxf(I.twisty, I.push);        // corners, launches, braking
-        case W_INCLINE: return 0.20f + 0.80f * I.hill;
+        case W_INCLINE: return I.gradeOk ? 0.20f + 0.80f * I.hill : 0.0f;
+        case W_ALT:     return D.baroOk ? 0.10f + 0.30f * clamp01((fabsf(s_altRate) - 0.5f) / 1.5f) : 0.0f;   // mostly MORE; up when climbing fast
         case W_FUEL:    return 0.45f * (1.0f - I.push) + 0.50f * I.econ;       // cruising yes, pushing no
         case W_POWER:   return 0.15f + 0.45f * I.push;
         case W_TEMPS:   return 0.30f + 0.70f * I.thermal;
@@ -531,7 +536,7 @@ static void rebuild(bool transition) {
         s_colWt[s_colN] = I.live ? 0.85f : 0.45f;        // GEAR (shrinks when there is no ECU to give a gear)
     }
     if (ranked()) {
-        if (s_heroW == W_NOTES) { s_moreW[0] = W_INCLINE; s_moreW[1] = W_GFORCE; s_moreN = 2; }   // what the alert layout drops
+        if (s_heroW == W_NOTES) { s_moreW[0] = W_INCLINE; s_moreW[1] = W_GFORCE; s_moreW[2] = W_ALT; s_moreN = 3; }   // what the alert layout drops
         else for (int i = 0; i < s_wMoreN; i++) { s_moreW[i] = s_wMore[i]; s_moreN++; }
     }
     s_appliedKey = key;
@@ -613,6 +618,7 @@ static const char* presetName(uint8_t p) {
 static const char* widgetLabel(uint8_t w) {
     switch (w) {
         case W_GEAR: return "GEAR";       case W_FUEL: return "ECONOMY";  case W_GFORCE: return "G-FORCE";
+        case W_ALT:     return "ALTITUDE";
         case W_INCLINE: return "GRADE";   case W_TEMPS: return "TEMPS";   case W_POWER: return "POWER";
         case W_NOTES: return "NOTES";     case W_ENGINE: return "ENGINE"; case W_REC: return "RECORDER";
         default: return "RETUNE";
@@ -710,6 +716,7 @@ static void wFuel(int x, int y, int w, int h) {
 // fraction of that direction's limit (corner / accel / brake, from vehicle_profile), so
 // the red limit ellipse sits just past all four card edges at any card size and the
 // crosshair shows how much of the available grip is in use. The numbers stay real g.
+static bool  s_gLatOnly = false;                            // no ECU speed: lateral axis only
 static float s_gRx = 1.0f, s_gRy = 1.0f;                     // limit ellipse semi-axes, px
 static int   s_gX0 = 0, s_gY0 = 0, s_gX1 = 0, s_gY1 = 0;      // card rect
 static float gLimLon(float lon) { return lon >= 0.0f ? vehicle::kGLimAccel : vehicle::kGLimBrake; }
@@ -791,7 +798,7 @@ static float gateStep(float e0, float e1, float x) { float t = clamp01((x - e0) 
 static void wGForce(int x, int y, int w, int h) {
     char b[24];
     float lat = s_v[V_LAT], lon = s_v[V_LONG];
-    float mag = sqrtf(lat * lat + lon * lon);
+    float mag = s_gLatOnly ? fabsf(lat) : sqrtf(lat * lat + lon * lon);
     bool over = gUse(lat, lon) > 1.0f;
     uint16_t dot = over ? theme::kSevCrit : s_cDim;
     bool hero = w > 150 && h > 120;
@@ -805,12 +812,13 @@ static void wGForce(int x, int y, int w, int h) {
     s_gX0 = x; s_gY0 = y; s_gX1 = x + w; s_gY1 = y + h;
     gDial(x + w / 2, y + h / 2, ts, hero);
     if (compact) {                                           // smallest slot: one small label, bottom-right corner
-        snprintf(b, sizeof(b), w >= 100 ? "G %.2f" : "%.2f", mag);
+        snprintf(b, sizeof(b), w >= 100 ? (s_gLatOnly ? "LAT %.2f" : "G %.2f") : "%.2f", mag);
         txt(b, x + w - theme::kPadX, y + h - 4, BR_DATUM, FONT_LABEL, s_cInk);
         gDot(x + w / 2, y + h / 2, false);
         return;
     }
-    if (hero)          snprintf(b, sizeof(b), "G-FORCE " DOT " %s", gWord());
+    if (s_gLatOnly)    snprintf(b, sizeof(b), hero ? "G-FORCE " DOT " LATERAL ONLY" : (w >= 90 ? "G " DOT " LAT ONLY" : "LAT"));
+    else if (hero)     snprintf(b, sizeof(b), "G-FORCE " DOT " %s", gWord());
     else if (w >= 90)  snprintf(b, sizeof(b), "G " DOT " %s", gWord());
     else               snprintf(b, sizeof(b), "G");
     header(x, y, w, b, dot);
@@ -828,9 +836,62 @@ static void wGForce(int x, int y, int w, int h) {
     gDot(x + w / 2, y + h / 2, hero);                         // over the header/labels: never hidden
 }
 
+// ── ALTITUDE: barometric, m under 1 km, km above ─────────────────────────────
+static void altText(char* b, size_t n, float m) {
+    if (fabsf(m) < 999.5f) snprintf(b, n, "%d M", (int)lroundf(m));
+    else                   snprintf(b, n, "%.2f KM", m / 1000.0f);
+}
+static void wAlt(int x, int y, int w, int h) {
+    char b[24];
+    bool compact = h < 56;
+    bool hero = w > 150 && h > 120;
+    if (!D.baroOk) {                                         // no barometer: no number
+        if (compact) { txt("ALT", x + theme::kPadX, y + (h - 9) / 2, ML_DATUM, FONT_LABEL, s_cLab);
+                       txt("--", x + w - theme::kPadX, y + (h - 9) / 2 + 1, MR_DATUM, FONT_VALUE, s_cDim); return; }
+        header(x, y, w, "ALTITUDE", s_cDim);
+        txt("--", x + theme::kPadX - 1, y + h - 7, BL_DATUM, FONT_VALUE, s_cDim);
+        return;
+    }
+    altText(b, sizeof(b), s_alt);
+    const char* trend = s_altRate > 0.4f ? "CLIMBING" : (s_altRate < -0.4f ? "DESCENDING" : "LEVEL");
+    if (compact) {
+        txt("ALT", x + theme::kPadX, y + (h - 9) / 2, ML_DATUM, FONT_LABEL, s_cLab);
+        txt(b, x + w - theme::kPadX, y + (h - 9) / 2 + 1, MR_DATUM, FONT_VALUE, s_cInk);
+        return;
+    }
+    char hd[32];
+    if (w >= 120) snprintf(hd, sizeof(hd), "ALTITUDE " DOT " %s", trend);
+    else          snprintf(hd, sizeof(hd), "ALT " DOT " %s", s_altRate > 0.4f ? "UP" : (s_altRate < -0.4f ? "DOWN" : "LEVEL"));
+    header(x, y, w, hd, s_cDim);
+    txt(b, x + theme::kPadX - 1, y + h - (hero ? 10 : 6), BL_DATUM, hero ? FONT_HERO : (w >= 80 ? FONT_TITLE : FONT_VALUE), s_cInk);
+    if (hero) {
+        snprintf(hd, sizeof(hd), "%+.0f M/MIN", s_altRate * 60.0f);
+        txt(hd, x + w - theme::kPadX, y + h - 26, BR_DATUM, FONT_LABEL, s_cLab);
+        snprintf(hd, sizeof(hd), "REF %.0f HPA", vehicle::kSeaLevelKpa * 10.0f);
+        txt(hd, x + w - theme::kPadX, y + h - 12, BR_DATUM, FONT_LABEL, s_cLab);
+    } else if (h >= 70 && w >= 100) {
+        float lo = 1e9f, hi = -1e9f;
+        for (int k = 0; k < kSpark; k++) { lo = fminf(lo, s_spark[W_ALT][k]); hi = fmaxf(hi, s_spark[W_ALT][k]); }
+        if (hi - lo < 5.0f) { float c = 0.5f * (hi + lo); lo = c - 2.5f; hi = c + 2.5f; }
+        sparkBars(W_ALT, x + w - theme::kPadX, y + h - 8, lo, hi);
+    }
+}
+
 // ── GRADE: the card is a level. Ground below the tilt line, red dusk above ───
 static void wIncline(int x, int y, int w, int h) {
     char b[24];
+    if (!I.gradeOk) {                                        // no ECU speed: a hill can't be told from acceleration
+        bool cmp = h < 56;
+        if (cmp) {
+            txt(w < 100 ? "GRADE" : "GRADE " DOT " NO SPEED", x + theme::kPadX, y + (h - 9) / 2, ML_DATUM, FONT_LABEL, s_cLab);
+            if (w >= 100) return;
+            txt("--", x + w - theme::kPadX, y + (h - 9) / 2 + 1, MR_DATUM, FONT_VALUE, s_cDim);
+            return;
+        }
+        header(x, y, w, w < 100 ? "GRADE" : "GRADE " DOT " NO SPEED", s_cDim);
+        txt("--", x + theme::kPadX - 1, y + h - 7, BL_DATUM, FONT_VALUE, s_cDim);
+        return;
+    }
     float rad = atanf(s_v[V_GRADE] / 100.0f);
     float deg = rad * 57.29578f;
     float vis = rad * 2.5f;                                  // exaggerated so 3° reads at a glance
@@ -909,12 +970,19 @@ static uint16_t ectColor(float c) {
 
 // one temperature row: r = 0 ECT, 1 IAT, 2 CABIN, 3 VOLT (results in s_tr*)
 static const char* s_trLab = "ECT";
+static char     s_cabLab[24];                                 // "CABIN · 55%" when the sensor has humidity
 static float    s_trV = 0, s_trLo = 0, s_trHi = 1;
 static uint16_t s_trC = 0;
 static void tempRow(int r) {
     s_trLab = "ECT"; s_trV = s_v[V_ECT]; s_trLo = 40; s_trHi = 120; s_trC = ectColor(s_trV);
     if (r == 1) { s_trLab = "IAT";   s_trV = s_v[V_IAT];  s_trLo = 0;  s_trHi = 80; s_trC = s_trV > vehicle::kIatWarnC ? theme::kSevAdv : s_cSeg; }
-    if (r == 2) { s_trLab = "CABIN"; s_trV = s_v[V_CAB];  s_trLo = 10; s_trHi = 60; s_trC = s_cSeg; }
+    if (r == 2) { s_trLab = "CABIN"; s_trV = s_v[V_CAB];  s_trLo = 10; s_trHi = 60; s_trC = s_cSeg;
+                  // relative humidity, tiny, next to the label: only a BME280 measures it
+                  // (a BMP280 has none: then nothing is shown, never a made-up number)
+                  if (D.hasHumidity && isfinite(D.humidityPct)) {
+                      snprintf(s_cabLab, sizeof(s_cabLab), "CABIN " DOT " %d%%", (int)lroundf(D.humidityPct));
+                      s_trLab = s_cabLab;
+                  } }
     if (r == 3) { s_trLab = "VOLT";  s_trV = s_v[V_VOLT]; s_trLo = 11; s_trHi = 15;
                   s_trC = (s_trV < vehicle::kVoltLowRunning && I.running) || s_trV > vehicle::kVoltHigh ? theme::kSevWarn : s_cSeg; }
 }
@@ -1153,6 +1221,7 @@ static void drawBrick(int i) {
         case W_FUEL:    wFuel(x, y, w, h);    break;
         case W_GFORCE:  wGForce(x, y, w, h);  break;
         case W_INCLINE: wIncline(x, y, w, h); break;
+        case W_ALT:     wAlt(x, y, w, h);     break;
         case W_TEMPS:   wTemps(x, y, w, h);   break;
         case W_POWER:   wPower(x, y, w, h);   break;
         case W_NOTES:   wNotes(x, y, w, h);   break;
@@ -1190,8 +1259,9 @@ static uint32_t brickKey(int i) {
     switch (s_bricks[i].widget) {
         case W_GEAR:    k = mix(k, s_gearShown); k = mix(k, q(I.gearFit, 0.2f));
                         if (s_now - s_gearSwapMs < (uint32_t)theme::kGearSwapMs + 40) k = mix(k, s_now / 16); break;
-        case W_GFORCE:  k = mix(k, q(s_v[V_LAT], 0.02f)); k = mix(k, q(s_v[V_LONG], 0.02f)); k = mix(k, s_gSeq); break;
-        case W_INCLINE: k = mix(k, q(s_v[V_GRADE], 0.15f)); k = mix(k, q(D.baroKpa, 0.1f)); break;
+        case W_GFORCE:  k = mix(k, s_gLatOnly); k = mix(k, q(s_v[V_LAT], 0.02f)); k = mix(k, q(s_v[V_LONG], 0.02f)); k = mix(k, s_gSeq); break;
+        case W_ALT:     k = mix(k, D.baroOk); k = mix(k, (int32_t)lroundf(s_alt)); k = mix(k, (int32_t)(s_altRate * 4.0f)); k = mix(k, s_sparkSeq); break;
+        case W_INCLINE: k = mix(k, I.gradeOk); k = mix(k, q(s_v[V_GRADE], 0.15f)); k = mix(k, q(D.baroKpa, 0.1f)); break;
         case W_POWER:   k = mix(k, (int)lroundf(s_v[V_HP])); break;
         case W_NOTES:   k = mix(k, s_noteHash); k = mix(k, s_noteN);
                         for (int r = 0; r < s_noteN; r++) {          // live text (e.g. rising coolant), ack dimming
@@ -1200,7 +1270,7 @@ static uint32_t brickKey(int i) {
                             for (int c = 0; c < 30 && I.msgs[m].text[c]; c++) k = mix(k, I.msgs[m].text[c]);
                         }
                         k = mix(k, scrollOffset(s_noteN * notesRowH(bw, bh) - notesBody(bh))); break;
-        case W_TEMPS:   k = mix(k, q(s_v[V_ECT], 1)); k = mix(k, q(s_v[V_IAT], 1)); k = mix(k, q(s_v[V_CAB], 1));
+        case W_TEMPS:   k = mix(k, q(s_v[V_ECT], 1)); k = mix(k, q(s_v[V_IAT], 1)); k = mix(k, q(s_v[V_CAB], 1)); k = mix(k, D.hasHumidity ? (int32_t)lroundf(D.humidityPct) : -1);
                         k = mix(k, q(s_v[V_VOLT], 0.1f)); k = mix(k, q(I.warmth, 0.125f)); break;
         case W_FUEL:    k = mix(k, q(s_v[V_KMPL], 0.1f)); k = mix(k, q(s_v[V_TRIP], 0.1f)); k = mix(k, q(s_v[V_LPH], 0.1f));
                         k = mix(k, I.lambda); k = mix(k, q(s_v[V_STFT], 2.5f)); k = mix(k, q(s_v[V_LTFT], 2.5f)); k = mix(k, s_sparkSeq); break;
@@ -1562,13 +1632,22 @@ void toast(const char* t, uint32_t now) {
 static void prePass() {
     {   // noise gate: below ~0.05 g is idle/engine vibration. Soft knee 0.04-0.06 g so
         // real inputs above it are untouched and nothing snaps.
-        float gl = D.latG, gn = D.longG - I.gradePct / 100.0f;
+        // lateral G is valid from the IMU alone; longitudinal only once the hill is known
+        float gl = D.latG, gn = I.gradeOk ? D.longG - I.gradePct / 100.0f : 0.0f;
+        s_gLatOnly = !I.gradeOk;
         float gm = sqrtf(gl * gl + gn * gn);
         float gate = isfinite(gm) ? gateStep(vehicle::kGNoiseG - 0.01f, vehicle::kGNoiseG + 0.01f, gm) : 0.0f;
         s_v[V_LAT]  = smoothTo(s_v[V_LAT],  gl * gate, 0.08f);
         s_v[V_LONG] = smoothTo(s_v[V_LONG], gn * gate, 0.08f);
     }
     s_v[V_GRADE] = smoothTo(s_v[V_GRADE], I.gradePct, 0.30f);
+    if (D.baroOk && isfinite(D.baroKpa) && D.baroKpa > 30.0f) {
+        float a = 44330.0f * (1.0f - powf(D.baroKpa / vehicle::kSeaLevelKpa, 0.1903f));
+        if (!s_altInit) { s_alt = a; s_altRate = 0.0f; s_altInit = true; }
+        float prev = s_alt;
+        s_alt = smoothTo(s_alt, a, 1.0f);                    // BMP280 noise is ~±0.5 m
+        if (s_dt > 0.0f) s_altRate = smoothTo(s_altRate, (s_alt - prev) / s_dt, 3.0f);
+    } else s_altInit = false;
     s_v[V_ECT]   = smoothTo(s_v[V_ECT],   D.coolantC, 0.50f);
     s_v[V_IAT]   = smoothTo(s_v[V_IAT],   D.iatC,     0.50f);
     s_v[V_CAB]   = smoothTo(s_v[V_CAB],   D.cabinC,   1.00f);
@@ -1598,6 +1677,7 @@ static void prePass() {
         s_sparkMs = s_now;
         s_spark[W_FUEL][s_sparkHead]    = s_v[V_KMPL] >= 99.0f ? 25.0f : s_v[V_KMPL];
         s_spark[W_INCLINE][s_sparkHead] = s_v[V_GRADE];
+        s_spark[W_ALT][s_sparkHead]     = s_alt;
         s_spark[W_GFORCE][s_sparkHead]  = mag;
         s_spark[W_TEMPS][s_sparkHead]   = s_v[V_ECT];
         s_sparkHead = (s_sparkHead + 1) % kSpark;

@@ -1,0 +1,5 @@
+OBD: ECU found @ 500000 bps via 0x7DF
+L t=1000 rpm=812 kmh=0 map=36 tps=11.4 load=21.6 ect=88 iat=34 stft=2.3 ltft=-7.8 o2a=0.115 o2b=0.690 adv=10.5 v=14.21 fss=2 mil=0 dtc=0 fuel=0.82 can=1 live=1 lat=0.01 lon=-0.02 grade=0.3 gear=0 baro=- codes=-
+L t=1200 rpm=0 kmh=0 map=0 tps=0.0 load=0.0 ect=0 iat=0 stft=0.0 ltft=0.0 o2a=0.000 o2b=0.000 adv=0.0 v=0.00 fss=0 mil=0 dtc=0 fuel=0.00 can=0 live=0 lat=0.00 lon=0.00 grade=0.0 gear=0 codes=-
+L t=1400 rpm=2950 kmh=62 map=55 tps=24.7 load=48.2 ect=92 iat=36 stft=-1.6 ltft=-7.0 o2a=0.780 o2b=0.650 adv=28.0 v=14.05 fss=2 mil=1 dtc=2 fuel=3.10 can=1 live=1 lat=0.12 lon=0.05 grade=-1.5 gear=4 baro=96.4 codes=P0171,P0420
+OK live on

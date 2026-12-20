@@ -64,6 +64,7 @@ static_assert(sizeof(RecSample) == 28, "RecSample must stay 28 bytes (format v1)
 #define REC_F_IMU   0x02   // IMU valid
 #define REC_F_LIVE  0x04   // Insights "live" (ECU fresh this frame)
 #define REC_F_RUN   0x08   // engine running
+#define REC_F_GRADE 0x10   // grade valid (IMU levelled + ECU speed); longG - grade = slope-free accel
 
 struct __attribute__((packed)) RecHeader {
     char     magic[4];     // "BRR1"

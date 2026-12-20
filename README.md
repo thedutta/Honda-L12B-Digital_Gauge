@@ -6,7 +6,7 @@ on-device drive recording, built around an **ESP32-C3 SuperMini** and a 2.8" col
 
 ![Concept render — A-pillar mount, night](Media/Car_Gauge%20v4.png)
 
-> Status: **v1.0.0** (tag `v1.0.0`). Car, demo and sniffer builds compile and pass the
+> Status: **v1.0.4** (tag `v1.0.4`; versions in [CHANGELOG.md](CHANGELOG.md)). Car, demo and sniffer builds compile and pass the
 > browser-sim self-test; first drives on the car are in progress. See
 > [docs/RELEASE_v1.0.md](docs/RELEASE_v1.0.md) for what to check and the known limits.
 
@@ -101,17 +101,17 @@ pio run -e sniffer -t upload         # CAN tool (docs/CAN_GUIDE.md)
 pio device monitor                   # 115200 baud, native USB-CDC
 ```
 
-**Release image (no PlatformIO build needed):** `Dev/release/brio_gauge_v1.0.0_factory.bin`
+**Release image (no PlatformIO build needed):** `Dev/release/brio_gauge_v1.0.4_factory.bin`
 is bootloader + partition table + app in one file, flashed at 0x0:
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.0_factory.bin
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.4_factory.bin
 ```
 
 - Use PlatformIO's Python (`~/.platformio/penv/Scripts/python.exe` on Windows) if esptool
   isn't installed elsewhere.
-- `brio_gauge_v1.0.0_app.bin` is the app alone, at 0x10000. Reflashing the app never erases
+- `brio_gauge_v1.0.4_app.bin` is the app alone, at 0x10000. Reflashing the app never erases
   recorded runs. Checksums: `Dev/release/SHA256SUMS.txt`.
 - Rebuild the release files with `python tools/make_release.py` (from `Dev/`).
 - First boot formats the recording partition: a few seconds of black screen, once.
@@ -146,7 +146,7 @@ Brio_Gauge/
 │   ├── lib/                 one module per folder (Ui, Insights, RevLed, Obd, …)
 │   ├── src/main.cpp         tasks, button handling, menu actions
 │   ├── tools/               brio_export.py, make_release.py, make_vlw.py, patch_tft_espi.py
-│   ├── release/             v1.0.0 flash images + SHA256SUMS.txt
+│   ├── release/             v1.0.4 flash images + SHA256SUMS.txt
 │   └── sim/                 browser simulator (transpiled firmware) + self-test
 ├── docs/                    design, wiring and reference docs (index below)
 ├── CAD/                     enclosure, faceplate, housing (STEP/STL/3MF), previews

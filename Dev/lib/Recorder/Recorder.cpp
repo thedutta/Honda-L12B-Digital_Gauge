@@ -163,15 +163,18 @@ static void accumulate(RunStats& st, const RecSample& s, float dt) {
     if (s.flags & REC_F_IMU) {
         const float lat = s.latG1000 / 1000.0f, lon = s.longG1000 / 1000.0f;
         const float grade = s.grade10 / 10.0f;
-        const float comb = sqrtf(lat * lat + lon * lon);
         if (fabsf(lat) > st.peakLatG) st.peakLatG = fabsf(lat);
         if (lat > st.peakLatRightG) st.peakLatRightG = lat;
         if (-lat > st.peakLatLeftG) st.peakLatLeftG = -lat;
-        if (lon > st.peakAccelG) st.peakAccelG = lon;
-        if (-lon > st.peakBrakeG) st.peakBrakeG = -lon;
-        if (comb > st.peakCombinedG) st.peakCombinedG = comb;
-        if (grade > st.maxGradePct) st.maxGradePct = grade;
-        if (grade < st.minGradePct) st.minGradePct = grade;
+        if (s.flags & REC_F_GRADE) {                 // accel/brake/grade only when the hill is known
+            const float lonC = lon - grade / 100.0f;
+            const float combC = sqrtf(lat * lat + lonC * lonC);
+            if (lonC > st.peakAccelG) st.peakAccelG = lonC;
+            if (-lonC > st.peakBrakeG) st.peakBrakeG = -lonC;
+            if (combC > st.peakCombinedG) st.peakCombinedG = combC;
+            if (grade > st.maxGradePct) st.maxGradePct = grade;
+            if (grade < st.minGradePct) st.minGradePct = grade;
+        } else if (fabsf(lat) > st.peakCombinedG) st.peakCombinedG = fabsf(lat);
     }
     st.avgSpeedKmh  = st.durationS > 0.5f ? st.distanceKm / (st.durationS / 3600.0f) : 0.0f;
     st.avgMovingKmh = st.movingS > 0.5f ? st.distanceKm / (st.movingS / 3600.0f) : 0.0f;
@@ -197,7 +200,7 @@ static RecSample packSample(const TelemetryData& d, const InsightState& is, uint
     s.fuel100     = (uint16_t)clampl(rnd(is.fuelLph * 100.0f), 0, 65535);
     s.timing2     = (uint8_t)clampl(rnd(d.timingAdv * 2.0f) + 128, 0, 255);
     s.flags       = (d.canOk ? REC_F_CAN : 0) | (d.imuOk ? REC_F_IMU : 0) |
-                    (is.live ? REC_F_LIVE : 0) | (is.running ? REC_F_RUN : 0);
+                    (is.live ? REC_F_LIVE : 0) | (is.running ? REC_F_RUN : 0) | (is.gradeOk ? REC_F_GRADE : 0);
     return s;
 }
 

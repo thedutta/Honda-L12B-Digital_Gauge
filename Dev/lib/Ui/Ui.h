@@ -24,7 +24,7 @@ enum Preset : uint8_t { PRESET_DYNAMIC = 0, PRESET_MORE, PRESET_ENGINE, PRESET_R
 // PRESET_MORE = DYNAMIC's second slide: the cards that ranked out of slide 1 (smart mode only)
 
 enum Widget : uint8_t { W_GEAR = 0, W_FUEL, W_GFORCE, W_INCLINE, W_TEMPS, W_POWER, W_NOTES,
-                        W_ENGINE, W_REC, W_RETUNE, W_COUNT };
+                        W_ENGINE, W_REC, W_RETUNE, W_ALT, W_COUNT };
 
 constexpr int kMaxBricks = 8;
 

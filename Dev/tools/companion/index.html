@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brio Gauge Companion</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header>
+  <h1><b>BRIO</b> Gauge Companion</h1>
+  <nav id="tabs">
+    <button data-tab="connect" class="on">Connect</button>
+    <button data-tab="runs">Runs</button>
+    <button data-tab="live">Live</button>
+    <button data-tab="diagnose">Diagnose</button>
+    <button data-tab="tunes">Tunes</button>
+  </nav>
+  <div id="connbar"><span class="dot" id="conndot"></span><span id="connlabel">not connected</span></div>
+</header>
+<main>
+  <div id="nows" class="banner bad" hidden>This browser has no Web Serial. Use Chrome or Edge on http://localhost (or https). You can still open saved <code>.bin</code> runs and live sessions.</div>
+
+  <section class="tab on" id="tab-connect">
+    <div class="grid2">
+      <div class="card">
+        <h2>Device</h2>
+        <div class="row" style="margin-bottom:10px">
+          <button class="b pri" id="btnConnect">Connect</button>
+          <button class="b" id="btnDisconnect" disabled>Disconnect</button>
+          <button class="b" id="btnHello" disabled>Refresh</button>
+        </div>
+        <div class="kv" id="devinfo"><span>Status</span><span>not connected</span></div>
+        <p class="faint" style="font-size:12px;margin:10px 0 0">USB-CDC (COM7, VID 303A PID 1001), 115200 baud. If connect fails, close <code>pio device monitor</code> or any other program holding the port.</p>
+      </div>
+      <div class="card">
+        <h2>Console</h2>
+        <pre class="log" id="log"></pre>
+        <div class="row" style="margin-top:8px">
+          <input id="cmd" placeholder="command, e.g. help" style="flex:1;background:#070605;color:var(--fg);border:1px solid var(--line2);border-radius:6px;padding:6px 8px;font:13px ui-monospace,Consolas,monospace">
+          <button class="b" id="btnSend" disabled>Send</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tab" id="tab-runs">
+    <div class="grid2">
+      <div class="card">
+        <h2>Runs on device</h2>
+        <div class="row" style="margin-bottom:8px">
+          <button class="b" id="btnList" disabled>Refresh list</button>
+          <label class="b" style="background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:6px 12px;cursor:pointer">Open .bin&hellip;<input type="file" id="fileBin" accept=".bin" multiple></label>
+          <button class="b danger" id="btnRmAll" disabled>Delete all</button>
+        </div>
+        <div class="row" id="dlrow" hidden style="margin-bottom:8px"><span id="dllabel" class="muted"></span><div class="prog"><i id="dlbar"></i></div></div>
+        <div id="runlist" class="muted">Connect to list runs, or open a saved .bin.</div>
+      </div>
+      <div class="card" id="viewer">
+        <h2>Run viewer</h2>
+        <div id="viewempty" class="muted">No run loaded.</div>
+        <div id="viewbody" hidden>
+          <div id="runhead" class="row" style="margin-bottom:8px"></div>
+          <div class="tiles" id="runstats" style="margin-bottom:10px"></div>
+          <div class="charts" id="runcharts"></div>
+          <div class="charthelp">Drag to zoom &middot; double-click to reset &middot; wheel to zoom at cursor</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tab" id="tab-live">
+    <div class="card">
+      <div class="row">
+        <button class="b pri" id="btnLive" disabled>Start live</button>
+        <button class="b" id="btnLiveRec" disabled>Record session</button>
+        <span id="liverecinfo" class="muted"></span>
+        <span style="margin-left:auto" class="row">
+          <button class="b" id="btnLiveCsv" disabled>Download CSV</button>
+          <button class="b" id="btnLiveJson" disabled>Download JSON</button>
+        </span>
+      </div>
+      <p class="faint" style="font-size:12px;margin:8px 0 0">Needs firmware with the <code>live on|off</code> console command.</p>
+    </div>
+    <div class="card"><div class="tiles" id="livetiles"></div></div>
+    <div class="card"><h2>Last 60 s</h2><div class="charts" id="livecharts"></div></div>
+  </section>
+
+  <section class="tab" id="tab-diagnose">
+    <div id="diagroot"><div class="card muted">Loading&hellip;</div></div>
+  </section>
+
+  <section class="tab" id="tab-tunes">
+    <div class="card"><h2>Tunes</h2><p class="muted" style="margin:0">Pushing tunes to the ECU is future work.</p></div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body></html>

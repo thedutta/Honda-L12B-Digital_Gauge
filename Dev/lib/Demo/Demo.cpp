@@ -125,6 +125,7 @@ void update(uint32_t now) {
     Telemetry.writeEngine(d);
     float yawDps = v > 2.0f ? lat * 9.81f / v * 57.3f : 0.0f;
     Telemetry.writeImu(lat, a / 9.81f + sinf(atanf(grade / 100.0f)), yawDps);
+    Telemetry.writePitch(sinf(atanf(grade / 100.0f)), true);   // what the fused IMU pitch would give
     Telemetry.writeEnv(31, 96.5f - grade * 0.05f, 55);
     Telemetry.setCanStatus(true, now);
     Telemetry.setSensorStatus(true, true, true);
