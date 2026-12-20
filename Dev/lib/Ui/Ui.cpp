@@ -706,44 +706,80 @@ static void wFuel(int x, int y, int w, int h) {
 //   ring ticks glow red in the direction the car is being pushed; the dim red
 //   outline is the per-direction peak (your grip envelope, fading over ~40 s)
 // the vector + dot (drawn again on top of any text, so digits never hide it)
-static void gDot(int cx, int cy, int R, bool big) {
-    float lat = s_v[V_LAT], lon = s_v[V_LONG];
-    float mag = sqrtf(lat * lat + lon * lon);
-    float px = cx + lat * R, py = cy - lon * R;
-    if (mag > 0.03f) spr.drawWideLine(cx, Y(cy), px, Y(py), big ? 3.0f : 2.0f, col(theme::kRed), fillAt(cy));
-    spr.fillCircle((int)px, Y(py), big ? 6 : 4, col(theme::kRedHot));
-    spr.fillCircle((int)px, Y(py), big ? 2 : 1, col(theme::kInk));
+// G dial: a friction ellipse scaled to your own limits. Each direction is drawn as a
+// fraction of that direction's limit (corner / accel / brake, from vehicle_profile), so
+// the red limit ellipse sits just past all four card edges at any card size and the
+// crosshair shows how much of the available grip is in use. The numbers stay real g.
+static float s_gRx = 1.0f, s_gRy = 1.0f;                     // limit ellipse semi-axes, px
+static int   s_gX0 = 0, s_gY0 = 0, s_gX1 = 0, s_gY1 = 0;      // card rect
+static float gLimLon(float lon) { return lon >= 0.0f ? vehicle::kGLimAccel : vehicle::kGLimBrake; }
+// g -> fraction of the limit in that direction (1.0 = on the red ellipse)
+static float gUse(float lat, float lon) {
+    float u = lat / vehicle::kGLimLat, v = lon / gLimLon(lon);
+    return sqrtf(u * u + v * v);
 }
-static void gDial(int cx, int cy, int R, bool big) {
+static float s_gMx = 0.0f, s_gMy = 0.0f;                    // gMap() result
+static void gMap(float lat, float lon, int cx, int cy) {
+    s_gMx = cx + lat / vehicle::kGLimLat * s_gRx;
+    s_gMy = cy - lon / gLimLon(lon) * s_gRy;
+}
+static void gDot(int cx, int cy, bool big) {
     float lat = s_v[V_LAT], lon = s_v[V_LONG];
     float mag = sqrtf(lat * lat + lon * lon);
+    float u = gUse(lat, lon);
+    if (u > 1.3f) { lat *= 1.3f / u; lon *= 1.3f / u; }
+    gMap(lat, lon, cx, cy);
+    float px = s_gMx, py = s_gMy;
+    int a = big ? 7 : 5;                                     // crosshair arm
+    px = fminf(fmaxf(px, (float)(s_gX0 + a + 1)), (float)(s_gX1 - a - 1));   // never off the card
+    py = fminf(fmaxf(py, (float)(s_gY0 + a + 1)), (float)(s_gY1 - a - 1));
+    if (mag > vehicle::kGNoiseG) spr.drawWideLine(cx, Y(cy), px, Y(py), big ? 2.0f : 1.5f, col(theme::kRedDim), fillAt(cy));
+    float t = big ? 2.0f : 1.5f;
+    uint16_t c = col(theme::kRedHot);
+    spr.drawWideLine(px - a, Y(py), px + a, Y(py), t, c, fillAt(cy));
+    spr.drawWideLine(px, Y(py - a), px, Y(py + a), t, c, fillAt(cy));
+}
+static void gEllipse(int cx, int cy, float rx, float ry, uint16_t c) {
+    spr.drawEllipse(cx, Y(cy), (int)rx, (int)ry, c);
+}
+// ts = scale of the tick ellipse (pulled in so the ticks sit inside the card's corners)
+static void gDial(int cx, int cy, float ts, bool big) {
+    float lat = s_v[V_LAT], lon = s_v[V_LONG];
     float ang = atan2f(lat, lon);                            // 0 = accel (up), + clockwise
     uint16_t grid = col(theme::kWire);
-    spr.drawFastHLine(cx - R, Y(cy), 2 * R + 1, grid);
-    spr.drawFastVLine(cx, Y(cy - R), 2 * R + 1, grid);
-    spr.drawCircle(cx, Y(cy), R / 2, grid);
-    spr.drawCircle(cx, Y(cy), R, col(theme::kWireHi));
-    spr.drawCircle(cx, Y(cy), (int)(R * vehicle::kDangerRingG), col(theme::kRedDeep));
-    // grip envelope (1.0 g = ring)
+    int ex = (int)(s_gRx * 1.3f), ey = (int)(s_gRy * 1.3f);
+    spr.drawFastHLine(cx - ex, Y(cy), 2 * ex + 1, grid);
+    spr.drawFastVLine(cx, Y(cy - ey), 2 * ey + 1, grid);
+    gEllipse(cx, cy, s_gRx * 0.5f, s_gRy * 0.5f, grid);       // half your limit
+    uint16_t red = col(theme::kRedDeep);                      // your limit, 2 px
+    gEllipse(cx, cy, s_gRx, s_gRy, red);
+    gEllipse(cx, cy, s_gRx - 1, s_gRy - 1, red);
+    // grip envelope: the peaks this drive, per direction
     float step = 6.2831853f / kGSeg;
     for (int k = 0; k < kGSeg; k++) {
         int k2 = (k + 1) % kGSeg;
-        float r1 = R * fminf(s_gPeak[k], 1.0f), r2 = R * fminf(s_gPeak[k2], 1.0f);
-        float a1 = k * step, a2 = k2 * step;
-        spr.drawLine(cx + (int)(sinf(a1) * r1), Y(cy - cosf(a1) * r1), cx + (int)(sinf(a2) * r2), Y(cy - cosf(a2) * r2), col(theme::kRedDim));
+        float p1 = s_gPeak[k], p2 = s_gPeak[k2];
+        gMap(p1 * sinf(k * step), p1 * cosf(k * step), cx, cy);
+        float x1 = s_gMx, y1 = s_gMy;
+        gMap(p2 * sinf(k2 * step), p2 * cosf(k2 * step), cx, cy);
+        float x2 = s_gMx, y2 = s_gMy;
+        spr.drawLine((int)x1, Y(y1), (int)x2, Y(y2), col(theme::kRedDim));
     }
-    // ring ticks: bold, light up toward the push
-    float force = clamp01(mag / vehicle::kTractionLimitG);
+    // ticks on an inner ellipse: bold, light up toward the push
+    float force = clamp01(gUse(lat, lon));
     int t0 = big ? 3 : 2, t1 = big ? 8 : 5;
     for (int k = 0; k < kGSeg; k++) {
         float a = k * step;
         float d = cosf(a - ang);
         float glow = d > 0.0f ? force * d * d * d * d : 0.0f;
         uint16_t c = blend(theme::kDotOff, theme::kRedHot, glow);
-        spr.drawWideLine(cx + sinf(a) * (R + t0), Y(cy - cosf(a) * (R + t0)), cx + sinf(a) * (R + t1), Y(cy - cosf(a) * (R + t1)),
+        float ex0 = sinf(a) * s_gRx * ts, ey0 = cosf(a) * s_gRy * ts;
+        float n = sqrtf(ex0 * ex0 + ey0 * ey0);
+        float ux = n > 0 ? ex0 / n : 0, uy = n > 0 ? ey0 / n : 0;
+        spr.drawWideLine(cx + ex0 + ux * t0, Y(cy - ey0 - uy * t0), cx + ex0 + ux * t1, Y(cy - ey0 - uy * t1),
                          big ? 2.5f : 2.0f, col(c), fillAt(cy));
     }
-    gDot(cx, cy, R, big);
+    gDot(cx, cy, big);
 }
 static const char* gWord() {
     float lat = s_v[V_LAT], lon = s_v[V_LONG];
@@ -756,35 +792,40 @@ static void wGForce(int x, int y, int w, int h) {
     char b[24];
     float lat = s_v[V_LAT], lon = s_v[V_LONG];
     float mag = sqrtf(lat * lat + lon * lon);
-    uint16_t dot = mag > vehicle::kDangerRingG ? theme::kSevCrit : s_cDim;
+    bool over = gUse(lat, lon) > 1.0f;
+    uint16_t dot = over ? theme::kSevCrit : s_cDim;
     bool hero = w > 150 && h > 120;
-    // card: the dial is centred and oversized. Its top/bottom/left/right run off the
-    // card's edges (the card clip cuts them), while the diagonals and their tick
-    // marks stay inside the corners. The header is drawn over it, last.
-    float halfMax = 0.5f * (w > h ? w : h);
-    float halfDiag = 0.5f * sqrtf((float)(w * w + h * h));
-    int R = (int)(halfMax + 0.3f * (halfDiag - halfMax));
-    int tk = hero ? 8 : 5;                                   // outer tick reach past R
-    if (R + tk > halfDiag - 5) R = (int)(halfDiag - 5 - tk);  // outer ticks clear the rounded corners
-    gDial(x + w / 2, y + h / 2, R, hero);
-    if (h < 56) {                                            // compact slot: same centred dial, value on top of it
-        // text sits in the corners, clear of the centre and the cross-hairs; the dot is
-        // redrawn last so a digit can never cover it
-        snprintf(b, sizeof(b), w >= 100 ? "G %.2f" : "%.2f", mag);   // one small label, bottom-right corner
+    bool compact = h < 56;
+    // red limit ellipse just past all four edges; ticks on a smaller ellipse whose
+    // diagonals clear the rounded corners
+    int tk = hero ? 8 : 5;
+    s_gRx = 0.5f * w + 4.0f;
+    s_gRy = 0.5f * h + 4.0f;
+    float ts = 1.41421f * fminf((0.5f * w - tk - 5) / s_gRx, (0.5f * h - tk - 5) / s_gRy);
+    s_gX0 = x; s_gY0 = y; s_gX1 = x + w; s_gY1 = y + h;
+    gDial(x + w / 2, y + h / 2, ts, hero);
+    if (compact) {                                           // smallest slot: one small label, bottom-right corner
+        snprintf(b, sizeof(b), w >= 100 ? "G %.2f" : "%.2f", mag);
         txt(b, x + w - theme::kPadX, y + h - 4, BR_DATUM, FONT_LABEL, s_cInk);
-        gDot(x + w / 2, y + h / 2, R, false);
+        gDot(x + w / 2, y + h / 2, false);
         return;
     }
-    if (hero) snprintf(b, sizeof(b), "G-FORCE " DOT " %.2f " DOT " %s", mag, gWord());
-    else      snprintf(b, sizeof(b), "G " DOT " %.2f", mag);
+    if (hero)          snprintf(b, sizeof(b), "G-FORCE " DOT " %s", gWord());
+    else if (w >= 90)  snprintf(b, sizeof(b), "G " DOT " %s", gWord());
+    else               snprintf(b, sizeof(b), "G");
     header(x, y, w, b, dot);
-    if (hero) {                                              // peak, bottom-left, over the dial
+    // the reading, big and orange (red past your limit), bottom-left:
+    // large card 38 px, medium 21 px; the crosshair is drawn over it last
+    snprintf(b, sizeof(b), "%.2f", mag);
+    const uint8_t* f = hero ? FONT_HERO : (w >= 80 ? FONT_TITLE : FONT_VALUE);
+    txt(b, x + theme::kPadX - 1, y + h - (hero ? 10 : 6), BL_DATUM, f, over ? theme::kSevCrit : theme::kOrange);
+    if (hero) {
         float pk = 0.0f;
         for (int k = 0; k < kGSeg; k++) if (s_gPeak[k] > pk) pk = s_gPeak[k];
         snprintf(b, sizeof(b), "PEAK %.2f", pk);
-        txt(b, x + theme::kPadX, y + h - 8, BL_DATUM, FONT_LABEL, s_cLab);
+        txt(b, x + w - theme::kPadX, y + h - 12, BR_DATUM, FONT_LABEL, s_cLab);
     }
-    gDot(x + w / 2, y + h / 2, R, hero);                      // over the header/labels: never hidden
+    gDot(x + w / 2, y + h / 2, hero);                         // over the header/labels: never hidden
 }
 
 // ── GRADE: the card is a level. Ground below the tilt line, red dusk above ───
@@ -1519,11 +1560,11 @@ void toast(const char* t, uint32_t now) {
 }
 
 static void prePass() {
-    {   // noise gate: below ~0.03 g is standstill/engine shake. Soft knee 0.025-0.045 g so
+    {   // noise gate: below ~0.05 g is idle/engine vibration. Soft knee 0.04-0.06 g so
         // real inputs above it are untouched and nothing snaps.
         float gl = D.latG, gn = D.longG - I.gradePct / 100.0f;
         float gm = sqrtf(gl * gl + gn * gn);
-        float gate = isfinite(gm) ? gateStep(0.025f, 0.045f, gm) : 0.0f;
+        float gate = isfinite(gm) ? gateStep(vehicle::kGNoiseG - 0.01f, vehicle::kGNoiseG + 0.01f, gm) : 0.0f;
         s_v[V_LAT]  = smoothTo(s_v[V_LAT],  gl * gate, 0.08f);
         s_v[V_LONG] = smoothTo(s_v[V_LONG], gn * gate, 0.08f);
     }

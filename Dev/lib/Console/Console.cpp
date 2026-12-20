@@ -1,7 +1,9 @@
 #include "Console.h"
+#include "Insights.h"
 #include "Recorder.h"
 #include "RevLed.h"
 #include "Sensors.h"
+#include "Telemetry.h"
 #include <Arduino.h>
 #include <LittleFS.h>
 #include <stdlib.h>
@@ -14,6 +16,7 @@ namespace console {
 #define CON_BYTES_PER    2048      // per service() call
 #define CON_TIME_PER_US  3000      // per service() call while streaming
 #define CON_STALL_MS     5000      // host stopped reading → abandon transfer
+#define CON_LIVE_MS      200       // "live on" line period
 
 static char     s_line[CON_LINE_MAX];
 static uint8_t  s_lineLen = 0;
@@ -30,6 +33,10 @@ static uint32_t s_crc = 0;
 static uint8_t  s_chunk[CON_CHUNK];
 static size_t   s_chunkLen = 0, s_chunkPos = 0;
 static uint32_t s_lastProgressMs = 0;
+
+// "live on|off" stream
+static bool     s_live = false;
+static uint32_t s_liveLastMs = 0;
 
 // CRC-32/IEEE (reflected 0xEDB88320, init/xorout 0xFFFFFFFF), nibble table.
 static const uint32_t kCrcNib[16] = {
@@ -133,6 +140,30 @@ static void cmdDf() {
     say(b);
 }
 
+// One compact "L ..." line from the Telemetry snapshot + Insights (fuel L/h).
+// Engine values are raw last-polled values; can=0 / live=0 mean they are stale.
+static void emitLive(uint32_t nowMs) {
+    const TelemetryData d = Telemetry.snapshot();
+    const InsightState& is = insights::state();
+    char codes[sizeof(d.dtcCodes)];
+    size_t k = 0;
+    for (; k < sizeof(codes) - 1 && d.dtcCodes[k]; k++) codes[k] = d.dtcCodes[k] == ' ' ? ',' : d.dtcCodes[k];
+    codes[k] = 0;
+    char baro[12] = "-";
+    if (d.baroOk) snprintf(baro, sizeof(baro), "%.1f", d.baroKpa);
+    char b[320];
+    snprintf(b, sizeof(b),
+             "L t=%lu rpm=%d kmh=%d map=%d tps=%.1f load=%.1f ect=%d iat=%d stft=%.1f ltft=%.1f "
+             "o2a=%.3f o2b=%.3f adv=%.1f v=%.2f fss=%u mil=%d dtc=%u fuel=%.2f can=%d live=%d "
+             "lat=%.2f lon=%.2f grade=%.1f gear=%d baro=%s codes=%s",
+             (unsigned long)nowMs, (int)(d.rpm + 0.5f), (int)(d.speedKmh + 0.5f), (int)(d.mapKpa + 0.5f),
+             d.throttlePct, d.loadPct, (int)d.coolantC, (int)d.iatC, d.stftPct, d.ltftPct,
+             d.o2UpV, d.o2DownV, d.timingAdv, d.batteryV, (unsigned)d.fuelSys, d.mil ? 1 : 0,
+             (unsigned)d.dtcCount, is.fuelLph, d.canOk ? 1 : 0, Telemetry.isCanFresh(nowMs) ? 1 : 0,
+             d.latG, d.longG, is.gradePct, (int)is.gear, baro, k ? codes : "-");
+    say(b);
+}
+
 static void dispatch(char* line) {
     // trim
     while (*line == ' ' || *line == '\t') line++;
@@ -148,7 +179,13 @@ static void dispatch(char* line) {
     else if (!strcmp(line, "ls"))    cmdLs();
     else if (!strcmp(line, "df"))    cmdDf();
     else if (!strcmp(line, "ledtest")) { revled::test(millis()); say("OK ledtest 8s: red green blue white"); }
-    else if (!strcmp(line, "help"))  say("OK hello ls sum<N> bin<N> rm<N> rmall df ledtest imu imucal");
+    else if (!strcmp(line, "help"))  say("OK hello ls sum<N> bin<N> rm<N> rmall df ledtest imu imucal live on|off");
+    else if (!strcmp(line, "live")) {
+        while (*arg == ' ') arg++;
+        if (!strcmp(arg, "on"))       { s_live = true;  s_liveLastMs = 0; say("OK live on"); }
+        else if (!strcmp(arg, "off")) { s_live = false; say("OK live off"); }
+        else say("ERR live on|off");
+    }
     else if (!strcmp(line, "imu")) {
         float a[3], u[3], f[3]; bool lv, fl;
         sensors::imuDebug(a, u, f, &lv, &fl);
@@ -243,6 +280,7 @@ static void pump(uint32_t nowMs) {
 }
 
 void service(uint32_t nowMs) {
+    if (s_live && !Serial) s_live = false;        // host closed the port: stop streaming
     if (busy()) {                 // one command at a time; input waits in the RX buffer
         pump(nowMs);
         return;
@@ -264,6 +302,11 @@ void service(uint32_t nowMs) {
         }
         if (s_lineLen < CON_LINE_MAX - 1) s_line[s_lineLen++] = (char)c;
         else s_lineOverflow = true;
+    }
+    // Live line only between replies (never inside a "bin" transfer), ~5 Hz.
+    if (s_live && !busy() && nowMs - s_liveLastMs >= CON_LIVE_MS) {
+        s_liveLastMs = nowMs;
+        emitLive(nowMs);
     }
     pump(nowMs);
 }

@@ -7,6 +7,11 @@
 //    sum N        → the run's summary JSON text, then a line "END"
 //    bin N        → "BIN <len>", <len> raw bytes, "END <crc32 hex>"
 //    rm N / rmall → "OK …"           df → {"totalKB":…,"usedKB":…,"freeKB":…,"runs":N}
+//    live on|off  → "OK live on"; then every ~200 ms one line
+//                   "L t=.. rpm=.. kmh=.. map=.. tps=.. load=.. ect=.. iat=.. stft=.. ltft=..
+//                    o2a=.. o2b=.. adv=.. v=.. fss=.. mil=.. dtc=.. fuel=.. can=.. live=..
+//                    lat=.. lon=.. grade=.. gear=.. baro=kPa|- codes=P0420,..|-"
+//                   (only between replies, never inside a bin transfer; stops when the host closes)
 //    anything else / failures → "ERR <reason>"
 //
 //  Non-blocking: service() is called every loop. Output is staged and only as

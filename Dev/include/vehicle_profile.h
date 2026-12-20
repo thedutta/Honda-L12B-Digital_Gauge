@@ -62,6 +62,20 @@ constexpr float kTireCircumferenceM = 1.79f;  // 175/65 R14. TODO(wheels)
 constexpr float kTractionLimitG = 0.80f;  // stock tires, dry. TODO(calibrate)
 constexpr float kWarnMarginPct  = 0.10f;
 constexpr float kDangerRingG    = kTractionLimitG * (1.0f - kWarnMarginPct);
+// ── G dial limits (the red ellipse) ──────────────────────────────────────────
+// The dial is drawn as a fraction of these limits, one per direction, so the red
+// ellipse is "the most this car can do" and sits just past the card's edges.
+// They depend on tyres, suspension, pads and road: re-measure after any of those
+// change (do a few spirited runs, read CORNER / ACCEL / BRAKE G on the RECORD page,
+// put the peaks below). Margin = headroom drawn beyond the measured peak.
+// Measured Dec 2026 on the current (worn) tyres, stock suspension:
+constexpr float kGPeakLat       = 0.52f;  // cornering, either side (tyres squeal ~0.5 g)
+constexpr float kGPeakAccel     = 0.34f;  // full-throttle launch, 1st gear
+constexpr float kGMargin        = 1.10f;  // +10 % headroom past the measured peaks
+constexpr float kGLimLat        = kGPeakLat   * kGMargin;   // 0.57 g
+constexpr float kGLimAccel      = kGPeakAccel * kGMargin;   // 0.37 g
+constexpr float kGLimBrake      = 0.55f;  // set by the owner (measured peak 0.43 g); not scaled by the margin
+constexpr float kGNoiseG        = 0.05f;  // below this is idle/engine vibration
 
 // ── Power (accelerometer dyno) ───────────────────────────────────────────────
 constexpr float kMassKg          = 1010.0f; // kerb ~920 + driver/fuel. TODO(calibrate)

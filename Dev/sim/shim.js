@@ -311,7 +311,7 @@ function makeTft(ctx, W0 = 240, H0 = 320) {
     drawSmoothCircle(x, y, r, fg, bg) { tft.drawCircle(x, y, r, fg); },
     fillSmoothCircle(x, y, r, c) { tft.fillCircle(x, y, r, c); },
     drawSpot(x, y, r, c) { tft.fillCircle(x, y, r, c); },
-    drawEllipse(x, y, rx, ry, c) { ctx.strokeStyle = col(c); ctx.beginPath(); ctx.ellipse(x + .5, y + .5, rx, ry, 0, 0, 2 * Math.PI); ctx.stroke(); px((rx + ry) * 8); },
+    drawEllipse(x, y, rx, ry, c) { ctx.strokeStyle = col(c); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(P(x) + .5, P(y) + .5, rx, ry, 0, 0, 2 * Math.PI); ctx.stroke(); px((rx + ry) * 8); },
     fillEllipse(x, y, rx, ry, c) { ctx.fillStyle = col(c); ctx.beginPath(); ctx.ellipse(x + .5, y + .5, rx, ry, 0, 0, 2 * Math.PI); ctx.fill(); px(Math.PI * rx * ry); },
     drawRoundRect(x, y, w, h, r, c) { ctx.strokeStyle = col(c); ctx.lineWidth = 1; rrPath(P(x) + .5, P(y) + .5, w - 1, h - 1, r); ctx.stroke(); px((w + h) * 8); },
     fillRoundRect(x, y, w, h, r, c) { ctx.fillStyle = col(c); rrPath(P(x), P(y), w, h, r); ctx.fill(); px(w * h); },
