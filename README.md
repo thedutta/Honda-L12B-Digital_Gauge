@@ -4,7 +4,7 @@ A custom, 3D-printed **telemetry gauge** for a 2012 Honda Brio (1.2 L L12B, 5MT,
 live OBD-II engine data, an IMU-driven g-force and grade display, an 8-LED rev bar, and
 on-device drive recording, built around an **ESP32-C3 SuperMini** and a 2.8" colour TFT.
 
-![Concept render — A-pillar mount, night](Media/Car_Gauge%20v4.png)
+![Concept render — A-pillar mount, night](Media/CGG.jpeg)
 
 > Status: **v1.0.0** (tag `v1.0.0`). Car, demo and sniffer builds compile and pass the
 > browser-sim self-test; first drives on the car are in progress. See
