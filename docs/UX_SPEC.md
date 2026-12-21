@@ -14,23 +14,22 @@ The highest-priority mode that applies wins:
 
 | # | Mode | Trigger | Look |
 |---|---|---|---|
-| 1 | Startup | Power on (gauge runs off switched ignition) | A rev blip: 3000 rpm → full bar in 0.55 s (green, yellow, red flash at the top for 0.19 s) → back down in 0.55 s, then a calm warm white (255, 178, 92) fades in on every LED, holds, and fades out (~2.9 s total) |
+| 1 | Startup | Power on (gauge runs off switched ignition) | In step with the "dutta" splash: the rev blip climbs 3000 rpm → full bar as the particles fly in, red flash as the word lands, back down, then calm warm white (255, 178, 92) holds with the word; on the dive the white splits from the centre with an orange edge and fades (4.5 s total) |
 | 2 | Alert | A priority-9 message is active (see the priority ladder) | Whole bar breathes red at 1.5 Hz |
-| 3 | No-push | First 30 s after the engine starts | All 8 LEDs a pale teal-blue (80, 190, 220), dim |
-| 4 | Calm | rpm stayed ≤ 3000 for 5 min | Bar fades away. Wakes on throttle ≥ 70 % or rpm ≥ 4000 ("floor it once"). |
-| 5 | Normal | Otherwise | See the normal-mode rules below |
+| 3 | Calm | rpm stayed ≤ 3000 for 5 min | Bar fades away. Wakes on throttle ≥ 70 % or rpm ≥ 4000 ("floor it once"). |
+| 4 | Normal | Otherwise | See the normal-mode rules below |
 
 **Normal mode:**
-- **Fill:** dark below 3000 rpm, so commuting never lights it. 3000–7000 rpm fills LEDs 1–7 from the left (~570 rpm each), with a fractional last LED. LED 8 is reserved for the cold-engine teal.
+- **Fill:** dark below 3000 rpm, so commuting never lights it. 3000–7000 rpm fills LEDs 1–7 from the left (~570 rpm each), with a fractional last LED. LED 8 is reserved for the cold-engine blue (20, 110, 255), lit while the coolant is cold.
 - **Green** below 4200 rpm, the power band. The L12B's i-VTEC is the economy type, so there is no sporty cam switch to mark.
 - **Yellow** from 4200 rpm, **always solid**.
 - **Red** from the shift point, **always flashing at 8 Hz**. The shift point is the best shift rpm minus 500 = 5900. When the engine is cold, the red flash point drops toward 4000 rpm. It scales with warmth: 40 °C counts as cold and 80 °C as warm.
-- **Cold overlay:** LED 8 is pale teal-blue while coolant is below 60 °C, and fades out by 75 °C. This also shows in calm mode.
+- **Cold overlay:** LED 8 is blue (20, 110, 255) while coolant is below 60 °C, and fades out by 75 °C. This also shows in calm mode.
 
 ## Screen
 
 ### Design language
-Structure, spacing and motion come from the reference reel (`inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
+Structure, spacing and motion come from the reference reel (`Media/inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
 
 - **Canvas and cards:** warm black `#0D0C0C`, with warm charcoal cards `#28201A`. Cards have a hairline border, a 7 px radius, and 5 px margins and gaps.
 - **Hero card:** a lighter dark-grey card `#302922` with **bold red visuals** `#E8302A`. It replaces the reel's lit tile.
@@ -61,11 +60,11 @@ Everything except the splash runs at **half the reel's timings**.
 
 | Moment | What happens |
 |---|---|
-| **Enter** | Cards fly in as bare outlines with easeOutBack (190 ms). They are staggered 20 ms in diagonal order, and an echo outline trails 35 ms behind. The fill then lights up (90 ms) and the content fades in (80 ms). |
+| **Enter** | Cards assemble from a cloud of blocky particles (4 px blocks on a 4 px grid, ≤ ~220 per card, the card's own colours: amber/red edge, dim body) over 190 ms, staggered 20 ms in diagonal order. The fill then lights up (90 ms) and the content fades in (80 ms). |
 | **Exit** | Cards that leave **glitch out** over 75 ms: maroon fill, with the outline and label split into red and amber. |
-| **Kept cards** | When a card exists both before and after a change (a ranking change, NOTES appearing or growing), it **blanks in place, re-sizes to its new rect as a wireframe, and rematerialises**. |
+| **Kept cards** | When a card exists both before and after a change (a ranking change, NOTES appearing or growing), it **blanks in place, dissolves into blocky particles that travel to its new rect (same 190 ms), and rematerialises**. Particle paths are a pure function of index and time, computed once per frame. |
 | **Gear change** | The old digit rises out with a red/amber split, and the new digit rises in (120 ms). |
-| **Splash (4.2 s)** | A wireframe and its echo appear first. Then the coral card rises, `IGNITION · ON` fades in, and **WELCOME TO / HONDA** arrives letter by letter through wireframe cells. **A I R L I N E S**, micro-bars and pixel glyphs follow, and the card glitches out (500 ms). |
+| **Splash (4.5 s)** | "dutta" in a heavy slanted white face: ~700 orange particles fly in from past every edge and turn white as they land while the backlight ramps up (1.8 s). A 2 s hold with a red split shadow, a pure green scan line and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. |
 
 ### Rendering
 - The screen is drawn through one 320×40 strip sprite.
@@ -153,11 +152,11 @@ Every message has a **priority**, and the priority sets everything about it: whe
 |---|---|---|---|
 | **9** | Stop now; damage in minutes | **COOLANT nnnC PULL OVER**: ECT ≥ 110 °C (1 s) | Red. Forces DYNAMIC from any preset, NOTES becomes the hero, the LED bar breathes red, and a dark screen wakes. B acknowledges it, but it stays listed (dimmed) until it clears. |
 | **8** | Act soon (this trip) | **COOLANT RISING FAST**: running, ECT 90–110 °C and climbing ≥ 5 °C in 10 s (2 s), e.g. a dead fan or coolant loss<br>**CHECK ENGINE n DTC**: MIL on (0.5 s)<br>**NOT CHARGING**: running > 10 s, battery < 12.2 V (5 s) | Orange-red. NOTES becomes the hero **instantly**. A dark gauge (AUTO START GAUGE off) does **not** light for P8: only P9 does. |
-| **7** | Warning | **COOLANT HIGH**: 105–110 °C (3 s)<br>**TIMING RETARD**: warm, 1.5–3k rpm, load > 60 %, advance < 5° (1 s)<br>**OVERVOLTAGE**: > 15 V (3 s)<br>**ECU DATA LOST**: data was live and stopped (1.5 s) | Orange. The NOTES card appears **instantly**. |
+| **7** | Warning | **COOLANT HIGH**: 105–110 °C (3 s)<br>**TIMING RETARD**: warm, 1.5–3k rpm, load > 60 %, advance < 5° (1 s)<br>**OVERVOLTAGE**: > 15 V (3 s) | Orange. The NOTES card appears **instantly**. |
 | **6** | Fault logged | **VOLTAGE LOW**: running > 10 s, 12.2–13.0 V (5 s)<br>**n DTC STORED**: codes stored, MIL off (0.5 s)<br>**O2 LOOP FAULT**: fuel system reports a loop fault (5 s)<br>**FUEL TRIM** beyond ±20 % (20 s) | Amber-orange. NOTES appears instantly. |
 | **5** | Advisory (check soon) | **FUEL TRIM** beyond ±12 % (20 s)<br>**IDLE MAP HIGH**: warm idle MAP > 35 kPa (10 s)<br>**THERMOSTAT?**: > 10 min run, > 70 km/h, ECT < 75 °C (60 s)<br>**INTAKE HOT**: IAT > 60 °C (5 s) | Amber. NOTES appears through the settle rule (below). Three or more notes at P5+ make NOTES the hero. |
 | **4** | Tip | **HIGH CRUISE LOAD**: flat, steady 80 km/h, load > 50 % (20 s)<br>**HIGH FUEL BURN**: warm idle > 1.2 L/h, or flat cruise < 11 km/L (30 s)<br>**FOG RISK**: cabin RH > 85 % (10 s) | Pale amber. Listed on NOTES; never makes it the hero. |
-| **3** | Status | **WARMING UP nnC**: running, not yet warm | Info dock only. |
+| **3** | Status | **WARMING UP nnC**: running, not yet warm<br>**IGNITION OFF**: ECU data was live and stopped (1.5 s) | Info dock only. |
 | **2** | Waiting | **WAITING FOR ECU**: no data yet, 3 s after boot | Info dock only. |
 | **1** | Ambient (reserved) | Trip done, recording saved | Dock, only when nothing else is active. |
 | **0** | Redundant | Anything the cards already show (gear, temps in range, ALL NOMINAL) | Never a message. |
@@ -204,11 +203,14 @@ NEXT, BACK/EXIT, OPEN, SET, +, −, +10, −10, HOLD, UNDO, MORE, PARK).
 ### SETTINGS (A+B)
 The reel's list style: numbered rows, the selected one coral, the legend chip in the header.
 **A** next row · **A hold** back (EXIT at the top) · **A+B** close · **B** per row (the chip says
-what). Closes itself after 20 s idle, or at once for a new P9 (toast `ALERT`).
+what). Everything is available at any time (no parked-only rows, no QUICK list since v1.0.10), and it
+stays open until you close it, except that a new P9 closes it at once (toast `ALERT`). The list scrolls past six rows.
+Top level: VIEW RECORDINGS · ALTITUDE · RECORDING · DISPLAY · CAR · SYSTEM · REMAP · EXIT SETTINGS.
 
 | Section | Row | B tap | B hold |
 |---|---|---|---|
-| **ALTITUDE** (header: `NOW x M · REF y HPA · HOME/TRIM/STD`) | I'M HOME *(parked)* | sets the sea-level reference so here reads `kHomeElevationM` (9 m, the home elevation) | |
+| **VIEW RECORDINGS** | | opens the list of runs (newest first). B opens one; A / B page through nine charts: SUMMARY, SPEED, RPM, THROTTLE, BHP, MILEAGE, COOLANT, GRADE, G-G. A hold goes back | |
+| **ALTITUDE** (header: `NOW x M · REF y HPA · HOME/TRIM/STD`) | I'M HOME | sets the sea-level reference so here reads `kHomeElevationM` (9 m, the home elevation) | |
 | | TRIM | +10 m | −10 m |
 | | RESET TO STANDARD | arm | confirm (1013.25 hPa) |
 | **RECORDING** | STORAGE | free KB · ≈ hours · runs (export over USB) | |
@@ -216,24 +218,25 @@ what). Closes itself after 20 s idle, or at once for a new P9 (toast `ALERT`).
 | **DISPLAY** | BRIGHTNESS | brighter (5 steps) | dimmer |
 | | LED BRIGHTNESS | LOW / MID / HIGH (30 / 45 / 60 % perceived) | back |
 | | BUTTON HINTS | AUTO / ALWAYS / OFF | back |
-| **CAR** | LEVEL IMU *(parked)* | re-levels at the next 2 s of stillness | |
+| **CAR** | RE-LEARN LEVEL | re-levels at the next 2 s of stillness | |
+| | G CUTOFF | +0.01 g (0.00–0.20, default 0.04; the G card reads 0.00 below it) | −0.01 g |
 | | RESET TRIP | resets the trip economy | |
+| | CLEAR FAULT CODES | arm | confirm: OBD Mode 04, toast CLEARED / ECU REFUSED / NO REPLY / NO ECU |
 | **SYSTEM** | ABOUT | version + build date → ECU → sensors | |
 | | AUTO START GAUGE | ON→OFF: arm · OFF→ON: at once | confirm OFF |
-| | RESET SETTINGS *(parked)* | arm | confirm (keeps IMU cal, OBD bitrate, runs) |
+| | RESET SETTINGS | arm | confirm (keeps IMU cal, OBD bitrate, runs) |
 | **REMAP** | | opens the REMAP page | |
+| **EXIT SETTINGS** | | closes SETTINGS | |
 
 - **Altitude reference:** I'M HOME and TRIM compute it from the barometer's ~2 s mean,
   `P0 = P / (1 − h/44330)^(1/0.1903)`, and refuse (`BARO OUT OF RANGE`) outside 870–1085 hPa or
   without a barometer. It drives the ALTITUDE card and the altitude inside GRADE. When it isn't
   standard, the ALTITUDE card's unit line says `· HOME`, `· TRIM` or `· SET` (console).
   No coordinates are stored anywhere, only the elevation.
-- **Arm-and-hold confirm** (RESET TO STANDARD, RESET SETTINGS, AUTO START GAUGE → OFF): B tap
+- **Arm-and-hold confirm** (RESET TO STANDARD, RESET SETTINGS, CLEAR FAULT CODES, AUTO START GAUGE → OFF): B tap
   arms the row (red, `HOLD B` and a 3 s bar); B hold confirms; any other press, or 3 s, disarms.
-- **Parked:** ECU speed ≤ 5 km/h for 2 s (no ECU: the IMU's rest detector for 2 s); moving
-  counts at once. Moving, A+B opens **QUICK** (BRIGHTNESS, LED BRIGHTNESS, RESET TRIP, AUTO
-  START GAUGE); parked-only rows show `PARKED` and B says PARK. The dock says
-  `MORE SETTINGS WHEN PARKED`.
+- **Parked / QUICK (removed in v1.0.10):** the parked detector (ECU speed ≤ 5 km/h for 2 s, or the IMU
+  at rest) is still computed, but no row is locked while moving and there is no QUICK list.
 - **Storage:** NVS namespace `gauge`, one key per setting, written ~1.5 s after the last change
   and at most once per 1.5 s (AUTO START GAUGE at once), after the frame (`lib/SettStore`).
   Console: `settings`, `get K`, `set K V`, `reset K` (docs/RECORDING.md).
@@ -254,7 +257,7 @@ The aim: **user actions are instant, urgent information is instant, and everythi
 
 ### States
 ```
-POWER ON ─► SPLASH (4.2 s; any button skips it) ─► GAUGE
+POWER ON ─► SPLASH (4.5 s; any button skips it) ─► GAUGE
 GAUGE = page (DYNAMIC | MORE | ENGINE | RECORD | REMAP) × layout (hero:X, ± NOTES) × SETTINGS (closed | open)
 POWER = LIT (AUTO START on) | DARK ◄─► PEEK 30 s (any press) | P9 LIT (while the P9 lasts)
 DATA  = WAITING (never had ECU) ─► LIVE ◄─► LOST (had it, stopped)
@@ -264,7 +267,7 @@ RUN   = STOPPED ◄─► RUNNING   (a restart within 5 s continues the same run
 ### Who may change the layout, and how fast
 | Cause | Latency | Why |
 |---|---|---|
-| Button (page, home, ack, mark, record, SETTINGS) | **Same loop pass**: input → insights → redraw, without waiting for the next 33 ms frame | The driver asked for it. |
+| Button (page, home, ack, mark, record, SETTINGS) | **Same loop pass**: input → insights → redraw, without waiting for the next frame | The driver asked for it. |
 | P9 note | Instant. Forces DYNAMIC, closes SETTINGS, lights a dark gauge | Must be seen. |
 | P8 note, or 3+ notes at P5+ | Instant NOTES hero | Act soon. |
 | P6–P7 note | NOTES card appears instantly | |
@@ -276,7 +279,7 @@ A button during the splash only skips it: it never also changes the preset.
 - **ECU data stale** (`canOk` false):
   - Gear blanks at once; the trip fuel stops integrating; power reads 0; λ reads unknown.
   - The ECONOMY, POWER, TEMPS, GEAR and ENGINE cards dim to 30 %, instead of freezing on old numbers.
-  - **ECU DATA LOST** (P7) after 1.5 s.
+  - **IGNITION OFF** (P3 status) after 1.5 s.
   - IMU cards (G, GRADE) keep working.
 - **Short dropouts don't look like a stall:**
   - "Running" holds for 3 s without data.

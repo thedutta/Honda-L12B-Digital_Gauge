@@ -118,8 +118,23 @@ static void loadRunList() {
 struct TraceAcc {
     int nOut = 0;
     float kmhSum = 0, rpmMax = 0, lat = 0, lon = 0, mag = -1; int cnt = 0; int bucket = 0;
+    // per bucket, ECU / grade channels only from samples where they were valid
+    float tpsSum = 0, hpMax = 0, ectLast = 0, gradeSum = 0, fuelSum = 0, kmhLive = 0; int liveCnt = 0, gradeCnt = 0;
+    bool anyEcu = false, anyGrade = false;
     float durS = 0, distKm = 0, pkKmh = 0, pkRpm = 0, pkLat = 0, pkAcc = 0, pkBrk = 0, pkHp = 0; int marks = 0;
 };
+static void flushBucket(TraceAcc& a) {
+    const float no = -999.0f;
+    ui::tracePoint(a.bucket, a.kmhSum / a.cnt, a.rpmMax, a.lat, a.lon);
+    float kmpl = no;                                         // live mileage over the bucket: distance / fuel
+    if (a.liveCnt > 0 && a.fuelSum > 0.05f * a.liveCnt) kmpl = fminf(40.0f, a.kmhLive / a.fuelSum);
+    else if (a.liveCnt > 0 && a.kmhLive > 1.0f) kmpl = 40.0f; // coasting on fuel cut: off the top
+    ui::tracePoint2(a.bucket,
+                    a.liveCnt ? a.tpsSum / a.liveCnt : no, a.liveCnt ? a.hpMax : no, a.liveCnt ? a.ectLast : no,
+                    a.gradeCnt ? a.gradeSum / a.gradeCnt : no, kmpl);
+    a.kmhSum = 0; a.rpmMax = 0; a.mag = -1; a.cnt = 0;
+    a.tpsSum = 0; a.hpMax = 0; a.gradeSum = 0; a.fuelSum = 0; a.kmhLive = 0; a.liveCnt = 0; a.gradeCnt = 0;
+}
 static void traceSample(const RecSample& s, uint32_t i, uint32_t n, void* ctx) {
     TraceAcc& a = *(TraceAcc*)ctx;
     float kmh = s.speed10 / 10.0f, rpm = s.rpm, lat = s.latG1000 / 1000.0f, lon = s.longG1000 / 1000.0f, hp = s.hp10 / 10.0f;
@@ -133,26 +148,33 @@ static void traceSample(const RecSample& s, uint32_t i, uint32_t n, void* ctx) {
     if (-lon > a.pkBrk) a.pkBrk = -lon;
     if (hp > a.pkHp) a.pkHp = hp;
     if (s.flags & REC_F_MARK) a.marks++;
+    bool live = (s.flags & REC_F_LIVE) != 0, gradeOk = (s.flags & REC_F_GRADE) != 0;
     // chart points: speed averaged, rpm and G kept at their bucket's extreme (peaks survive)
     int N = ui::traceMax();
     int b = n > (uint32_t)N ? (int)((uint64_t)i * N / n) : (int)i;
     if (b != a.bucket && a.cnt > 0) {
-        ui::tracePoint(a.bucket, a.kmhSum / a.cnt, a.rpmMax, a.lat, a.lon);
+        flushBucket(a);
         a.nOut = a.bucket + 1;
-        a.kmhSum = 0; a.rpmMax = 0; a.mag = -1; a.cnt = 0;
     }
     a.bucket = b;
     a.kmhSum += kmh; a.cnt++;
+    if (live) {
+        a.anyEcu = true; a.liveCnt++;
+        a.tpsSum += s.throttlePct; a.ectLast = s.ect40 - 40.0f; a.fuelSum += s.fuel100 / 100.0f; a.kmhLive += kmh;
+        if (hp > a.hpMax) a.hpMax = hp;
+    }
+    if (gradeOk) { a.anyGrade = true; a.gradeSum += s.grade10 / 10.0f; a.gradeCnt++; }
     if (rpm > a.rpmMax) a.rpmMax = rpm;
     float m = lat * lat + lon * lon;
     if (m > a.mag) { a.mag = m; a.lat = lat; a.lon = lon; }
-    if (i + 1 == n) { ui::tracePoint(a.bucket, a.kmhSum / a.cnt, a.rpmMax, a.lat, a.lon); a.nOut = a.bucket + 1; }
+    if (i + 1 == n) { flushBucket(a); a.nOut = a.bucket + 1; }
 }
 static void loadRunTrace(uint16_t run) {
     static TraceAcc a;
     a = TraceAcc();
     ui::traceBegin(run);
     if (!run || !recorder::readRun(run, traceSample, &a)) { ui::traceFail(run); return; }
+    ui::traceHas(a.anyEcu, a.anyGrade);
     ui::traceEnd(a.nOut, a.durS, a.distKm, a.pkKmh, a.pkRpm, a.pkLat, a.pkAcc, a.pkBrk, a.pkHp, a.marks);
 }
 
@@ -269,7 +291,7 @@ void setup() {
     revled::begin(now);        // rev-blip startup sweep, in step with the splash (none when dark)
     publishInsights();
     xTaskCreate(ledTask, "leds", 3072, nullptr, 3, nullptr);
-    ui::startSplash(now);      // WELCOME TO HONDA / A I R L I N E S (none when dark)
+    ui::startSplash(now);      // "dutta" particle splash; its clock starts at the first drawn frame (none when dark)
 #if FEATURE_DEMO
     demo::begin(now);
 #else

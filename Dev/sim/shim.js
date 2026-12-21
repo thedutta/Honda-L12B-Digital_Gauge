@@ -67,6 +67,8 @@ function __arrN(dims, v) { return dims.length === 1 ? __arr(dims[0], v) : Array.
 function __snprintf(n, fmt, ...a) { return sprintf(fmt, ...a).slice(0, Math.max(0, n - 1)); }
 function __strlen(s) { return String(s).length; }
 const constrain = (x, a, b) => Math.min(Math.max(x, a), b);
+// lib/Lcd (strip DMA) is hardware-only: the sim pushes strips directly
+const lcd = { begin() {}, pushBand(t, s, y) { s.pushSprite(0, y); }, flush() {} };
 const map = (x, a, b, c, d) => ~~((x - a) * (d - c) / (b - a) + c);
 const radians = (d) => d * DEG_TO_RAD, degrees = (r) => r * RAD_TO_DEG;
 const __t0 = (typeof performance !== 'undefined' ? performance : Date).now();

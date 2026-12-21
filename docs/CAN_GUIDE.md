@@ -86,7 +86,7 @@ e.g. `CHECK ENGINE P0420`. Mode 07 (pending codes) isn't read yet.
 
 ## Live gauge (brio_gauge build): first drive
 Flash with `pio run -e brio_gauge -t upload` (from `Dev/`), or the release image
-(`Dev/release/brio_gauge_v1.0.6_*.bin`, see [Dev/README.md](../Dev/README.md)). With a laptop on USB, `pio device monitor` shows lines like:
+(`Dev/release/brio_gauge_v<FW_VERSION>_*.bin`, see [Dev/README.md](../Dev/README.md)). With a laptop on USB, `pio device monitor` shows lines like:
 ```
 I2C: IMU ok (WHO_AM_I 0x70 @0x68), baro ok (ID 0x58 @0x76, no humidity), level pending, fwd default axis
 OBD: ECU found @ 500000 bps via 0x7DF, PIDs BE3EB811 ...
@@ -95,14 +95,14 @@ OBD: ECU found @ 500000 bps via 0x7DF, PIDs BE3EB811 ...
 - **No laptop needed.** The gauge connects on its own every time the ignition comes on.
 - **Bitrate:** it listens before it transmits, so a wrong bitrate is never sent onto the bus. The bitrate that worked is stored.
 - **Until the ECU answers:** the gauge shows WAITING FOR ECU and keeps retrying every 1–5 s (e.g. key at ACC, or the ECU still booting).
-- **If the ECU stops answering mid-drive:** ECU DATA LOST shows, its cards dim, and the gauge reconnects on its own.
+- **If the ECU stops answering mid-drive:** IGNITION OFF shows (status note), its cards dim, and the gauge reconnects on its own.
 - **Anything a PID map omits** (e.g. module voltage 0x42 on some ECUs) is simply not requested, and its reading stays at 0.
 - **Live values on a laptop:** type `live on` in the monitor for one `L t=.. rpm=.. kmh=.. …` line every ~200 ms (`live off` stops it), or use the companion app's Live tab (`Dev/tools/companion/`).
 - **Grade needs the ECU.** Without ECU speed, a hill and acceleration look the same to the IMU, so GRADE shows `NO SPEED` and the G card shows lateral G only.
 
 ### IMU calibration (once, at the car)
 The IMU can sit at any angle. Two vectors tell the firmware how it's mounted. Both are stored in NVS (namespace `imu`) and survive power-off and app reflashes. The release *factory* image erases them.
-- **Up (level):** "up" is taken from gravity after 2 s of stillness. This happens automatically on first boot. To redo it, park on properly flat ground, engine idling, nobody moving in the car, then open SETTINGS (A+B, parked) → **CAR → LEVEL IMU** → B. Any slope at this point becomes a permanent grade offset. GRADE should then read about 0.0°.
+- **Up (level):** "up" is taken from gravity after 2 s of stillness. This happens automatically on first boot. To redo it, park on properly flat ground, engine idling, nobody moving in the car, then open SETTINGS (A+B) → **CAR → RE-LEARN LEVEL** → B. Any slope at this point becomes a permanent grade offset. GRADE should then read about 0.0°.
 - **Forward:** gravity can't tell which horizontal direction is the nose. Do one firm, straight brake from about 30 km/h on a level road, or a straight pull. The gauge learns forward from that push and locks it. Until then, the G direction may be wrong.
 - **Check:** the boot banner reads `level stored, fwd learned`. The console command `imu` prints the raw accel, the stored up and forward vectors, the level and learned flags, then a `PITCH` line (pitch in degrees, rest state, accel/gyro noise and gyro bias).
 - **Set it directly:** `imucal ux uy uz fx fy fz` stores up and forward in the sensor frame (any length; forward is made orthogonal to up) and marks both as calibrated, so nothing re-learns them. Use it to restore a known mount after a factory flash.

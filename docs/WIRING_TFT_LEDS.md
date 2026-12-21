@@ -177,7 +177,7 @@ Rules that keep it reliable:
 1. Flash the demo: `pio run -e demo -t upload` (from `Dev/`).
 2. **Within 1 s:** the LEDs do a rev blip (green → yellow → red flash across the bar and back
    down), then a warm white fades in and out on all 8. The screen stays dark (no white flash),
-   then fades in on the WELCOME TO / HONDA splash, which lasts 4.2 s. On the very first boot the
+   then ramps up with the "dutta" particle splash, which lasts 4.5 s. On the very first boot the
    recording storage is formatted first: a few seconds of black screen, once. If AUTO START GAUGE
    is OFF, the gauge stays dark instead: press either button to light it for 30 s.
 3. Then the gauge cycles through the demo drive. Check:

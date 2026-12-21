@@ -215,7 +215,7 @@ void tick(const TelemetryData& d, const InsightState& ins, uint32_t now) {
 }
 
 // ── the resolver ─────────────────────────────────────────────────────────────
-// VIEW RECORDINGS: list — A next run, B open, A hold back · run — A / B next chart, A hold back
+// VIEW RECORDINGS: list — A next run, B open, A hold back · run — A previous / B next chart, A hold back
 static uint8_t resolveViewer(uint8_t ev) {
     if (s_view == VIEW_LIST) {
         switch (ev) {
@@ -227,7 +227,8 @@ static uint8_t resolveViewer(uint8_t ev) {
         }
     }
     switch (ev) {
-        case EV_A_SHORT: case EV_B_SHORT: return ACT_V_CHART;
+        case EV_A_SHORT: return ACT_V_PREV;
+        case EV_B_SHORT: return ACT_V_CHART;
         case EV_A_LONG:  return ACT_V_BACK;
         case EV_BOTH:    return ACT_S_CLOSE;
         default:         return ACT_NONE;
@@ -300,6 +301,7 @@ const char* actLabel(uint8_t act) {
         case ACT_V_OPEN:    return "OPEN";
         case ACT_V_BACK:    return "BACK";
         case ACT_V_CHART:   return "NEXT";
+        case ACT_V_PREV:    return "PREV";
         case ACT_S_UP:      return r == ROW_TRIM ? "+10" : (r == ROW_GCUT ? "+.01" : (rowKind(r) == RK_CHOICE ? "SET" : "+"));
         case ACT_S_DOWN:    return r == ROW_TRIM ? "-10" : (r == ROW_GCUT ? "-.01" : (rowKind(r) == RK_CHOICE ? "SET" : "-"));
         case ACT_S_ARM:     return "SET";
@@ -419,6 +421,7 @@ uint8_t handle(uint8_t ev, uint32_t now) {
         case ACT_V_NEXT:      s_viewSel = (s_viewSel + 1) % (ui::runListCount() > 0 ? ui::runListCount() : 1); break;
         case ACT_V_OPEN:      s_view = VIEW_RUN; s_viewChart = 0; return FX_RUN_OPEN;
         case ACT_V_CHART:     s_viewChart = (s_viewChart + 1) % kViewCharts; break;
+        case ACT_V_PREV:      s_viewChart = (s_viewChart + kViewCharts - 1) % kViewCharts; break;
         case ACT_V_BACK:      s_view = s_view == VIEW_RUN ? VIEW_LIST : VIEW_NONE; break;
         case ACT_COOKED_NEXT: s_cookedRating = s_cookedRating % 10 + 1; break;
         case ACT_COOKED_SAVE: saveHowCookedRating(now); break;

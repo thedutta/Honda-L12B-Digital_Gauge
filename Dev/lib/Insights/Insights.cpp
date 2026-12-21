@@ -326,7 +326,7 @@ static void updateMessages(const TelemetryData& d, uint32_t now) {
     snprintf(t, sizeof(t), "OVERVOLTAGE %.1fV", d.batteryV);
     rule(MSG_VOLT_HIGH, live && d.batteryV > vehicle::kVoltHigh, 3000, 7, t, now);
 
-    rule(MSG_ECU_LOST, !live && s_everLive, 1500, 7, "ECU DATA LOST", now);
+    rule(MSG_ECU_LOST, !live && s_everLive, 1500, 3, "IGNITION OFF", now);   // status: the ECU went quiet (key off / ACC)
 
     snprintf(t, sizeof(t), "VOLTAGE LOW %.1fV", d.batteryV);
     rule(MSG_VOLT_LOW, live && s.running && s.runSeconds > 10.0f && d.batteryV >= vehicle::kVoltFailRunning &&

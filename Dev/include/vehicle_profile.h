@@ -35,7 +35,6 @@ constexpr float kWarmStartC       = 40.0f;  // warmth 0 at/below this
 constexpr float kWarmFullC        = 80.0f;  // warmth 1 at/above this
 constexpr float kColdBlueFullC    = 60.0f;  // LED8 full blue below this
 constexpr float kColdBlueOffC     = 75.0f;  // LED8 blue gone above this
-constexpr float kNoPushSeconds    = 30.0f;  // all-blue "don't move yet" after start
 
 // Calm mode: bar hides if no spirited driving; floor it once to wake.
 constexpr int   kCalmSpiritedRpm  = 3000;   // any rpm above this resets the timer

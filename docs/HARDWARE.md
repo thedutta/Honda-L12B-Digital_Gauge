@@ -43,8 +43,9 @@ keeps `config.h` and the TFT_eSPI flags in step. Wiring details:
 
 ## Power
 
-- Switched **12 V ignition** feed (fused in the car's fuse box) → an **automotive-grade
-  USB charger board** → 5 V rail on the perfboard (470 µF bulk + 0.1 µF per IC).
+- **12 V from the cigarette-lighter socket**, which the Brio switches with the ignition, so the gauge
+  is off (and draws nothing) when the car is off. On the perfboard, the internals of a **12 V car USB
+  charger** turn that into the 5 V rail (470 µF bulk + 0.1 µF per IC).
 - **3.3 V rail** from the SuperMini's onboard LDO feeds: ESP32-C3, GY-521, GY-BMEP280, VP230,
   TFT (VCC, which also supplies its backlight; see [WIRING_TFT_LEDS.md](WIRING_TFT_LEDS.md)).
 - **5 V rail** feeds: the WS2812 strip (through its 1N4007 drop, or a level shifter).
@@ -76,7 +77,7 @@ keeps `config.h` and the TFT_eSPI flags in step. Wiring details:
 
 - Blue pair (blue / blue-white): **CAN_H (OBD pin 6)** / **CAN_L (OBD pin 14)** — H and L on
   the same twisted pair. Keep the stub short.
-- Separate pairs: switched 12 V ignition, and chassis ground.
+- Separate pair: ground, from the OBD port. Power comes from the cigarette-lighter socket, not the OBD port.
 
 ## Bill of materials
 
@@ -89,6 +90,6 @@ keeps `config.h` and the TFT_eSPI flags in step. Wiring details:
 | Ambient sensor | GY-BMEP280 module (I²C, 0x76/0x77). The fitted die is a **BMP280** (chip ID 0x58: temperature + pressure, no humidity). A BME280 (0x60) is also detected, and only then does TEMPS show cabin humidity next to CABIN. Pressure drives the ALTITUDE card and the altitude in GRADE |
 | Shift-light | 8× WS2812B |
 | Buttons | 2× tactile |
-| Power | automotive USB charger board + 470 µF |
+| Power | 12 V cigarette-lighter plug + the internals of a 12 V car USB charger + 470 µF |
 | Wiring | Cat5 twisted pair to OBD-II |
 | *(future)* | ADS1115 + oil-pressure sender |

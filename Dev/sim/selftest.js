@@ -114,7 +114,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   const runAfter = I().runSeconds, ledAfter = name(__enum_LedMode, Sim.FW.revled.mode());
   if (gearDuring !== 0) fail('gear still shown with stale data');
   if (live) fail('insights.live true while CAN down');
-  if (!lostShown) fail('ECU DATA LOST not raised after 2 s dropout');
+  if (!lostShown) fail('IGNITION OFF not raised after 2 s dropout');
   if (runAfter < runBefore) fail('run timer restarted after a 2 s dropout (' + runBefore.toFixed(0) + ' -> ' + runAfter.toFixed(0) + ')');
   if (ledAfter === 'LED_NOPUSH') fail('cold-blue LED replayed after a dropout');
   log.push('reliability: 2 s CAN dropout -> gear ' + gearDuring + ', ECU_LOST ' + lostShown + ', run ' + runBefore.toFixed(0) + 's -> ' + runAfter.toFixed(0) + 's, LED ' + ledAfter);
@@ -293,7 +293,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     const list = SH().viewMode() === VIEW_LIST && Sim.FW.ui.runListCount() === 3;
     tap('aDown'); tap('bDown'); step(200);                   // 2nd run -> open
     const opened = SH().viewMode() === VIEW_RUN && SH().viewRun() === 11;
-    tap('aDown'); tap('bDown'); tap('aDown'); const ch = SH().viewChart();
+    tap('bDown'); tap('bDown'); tap('bDown'); tap('aDown'); const ch = SH().viewChart();   // B next x3, A back one
     hold('aDown'); const backList = SH().viewMode() === VIEW_LIST;
     hold('aDown'); const backTop = SH().viewMode() === VIEW_NONE && SH().settingsOpen();
     for (let k = 0; k < 7; k++) tap('aDown');                 // EXIT SETTINGS
@@ -301,7 +301,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     tap('bDown'); step(200); const closed = !SH().settingsOpen();
     if (sec !== SEC_TOP || rows !== 8) fail('moving A+B opened section ' + sec + ' with ' + rows + ' rows, want the full top list (8)');
     if (!stillOpen) fail('SETTINGS idled out (it must stay until EXIT)');
-    if (!list || !opened || ch !== 3 || !backList || !backTop) fail('recordings viewer: list ' + list + ', open ' + opened + ', chart ' + ch + ', back ' + backList + '/' + backTop);
+    if (!list || !opened || ch !== 2 || !backList || !backTop) fail('recordings viewer: list ' + list + ', open ' + opened + ', chart ' + ch + ', back ' + backList + '/' + backTop);
     if (!exitRow || !closed) fail('EXIT SETTINGS: row ' + exitRow + ', closed ' + closed);
     log.push('settings: full list while moving, no timeout, VIEW RECORDINGS list -> RUN 11 -> 4 charts -> back, EXIT row closes'); }
 
@@ -400,6 +400,15 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     tap('aDown'); step(300);
     if (p !== 'PRESET_RETUNE' || open || Sim.FW.ui.preset() !== PRESET_DYNAMIC) fail('REMAP: page ' + p + ', settings open ' + open + ', then ' + Sim.FW.ui.preset());
     log.push('REMAP: opens from SETTINGS, A -> DYNAMIC'); }
+  // 6i) layout changes fly as blocky particles (computed once per frame, bounded), then the cards settle
+  { Sim.setup(); manual(); step(31000);
+    Sim.FW.ui.showPage(PRESET_MORE, millis()); step(160);
+    const V = Sim.FW.ui.__vars; let n = 0;
+    for (let i = 0; i < V.s_brickCount; i++) n = Math.max(n, V.s_ptB[i]);
+    step(1500); let moving = 0;
+    for (let i = 0; i < V.s_brickCount; i++) if (V.s_bricks[i].moving) moving++;
+    if (n <= 0 || n > 900 || moving) fail('layout particles: ' + n + ' mid-flight, ' + moving + ' cards still moving after 1.5 s');
+    log.push('layout particles: ' + n + ' blocks mid-flight, all cards settled'); }
   Sim.h.source = 'demo';
   return { log, errs, warnings: __simWarnings };
 })()`;

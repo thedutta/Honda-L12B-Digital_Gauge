@@ -4,7 +4,7 @@ Arduino core on ESP32-C3 via PlatformIO (`Dev/`). The C3 is **single-core** RISC
 concurrency is FreeRTOS tasks time-slicing on one core, with the native TWAI driver's ISR
 buffering CAN RX independent of scheduling. Screen, LED and button behaviour is specified
 in [UX_SPEC.md](UX_SPEC.md); this doc covers how the code is put together. Firmware
-version: `FW_VERSION` in `Dev/include/config.h` (1.0.6); history in [CHANGELOG.md](../CHANGELOG.md).
+version: `FW_VERSION` in `Dev/include/config.h` (1.0.11); history in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Data flow
 
@@ -62,7 +62,7 @@ sim tests the real button map and SETTINGS model, not a copy.
 | `leds` | 3 | 60 Hz (`LED_FRAME_MS` = 16); 5 Hz while dark | `revled::compute` + `show` from the latest telemetry and a published copy of the insights |
 | `obd` | 2 | request/response | Connect sequence, Mode 01 polling (fast set ~8–10 Hz, slow set ~2 Hz, ~2 s extras), Mode 03 |
 | `rec` | 1 | every `REC_SYNC_MS` (1.5 s) | Drain the sample queue to flash, fsync, summary JSON every 5 s |
-| `loop` | 1 | continuous | Sensors (IMU 100 Hz, baro 10 Hz) or Demo, Insights, Recorder sampling, button events, UI frame every `UI_FRAME_MS` (33 ms, ~30 fps), then `settstore::service`, then the USB console |
+| `loop` | 1 | continuous | Sensors (IMU 100 Hz, baro 10 Hz) or Demo, Insights, Recorder sampling, button events, UI frame every `UI_FRAME_MS` (16 ms, up to ~60 fps), then `settstore::service`, then the USB console |
 
 - The loop watchdog is enabled at the end of `setup()` (after a possible first-boot
   format), so a hung loop resets the gauge in ~5 s.
@@ -87,7 +87,7 @@ The map itself (A moves, B does, A+B SETTINGS) is in [UX_SPEC.md](UX_SPEC.md) �
 
 ## Settings and the settings store
 
-- **Registry (`lib/Settings`):** `bright ledb hints autoon slp slpsrc homedm seenmap`, each an
+- **Registry (`lib/Settings`):** `bright ledb hints autoon slp slpsrc homedm seenmap cooked gcut`, each an
   int32 with a range and default. `bright` stays a `UChar`, the pre-1.0.6 key. Out-of-range or
   corrupt values load as the default. The console reaches the same registry (`settings`, `get`,
   `set`, `reset`).
@@ -130,8 +130,8 @@ The map itself (A moves, B does, A+B SETTINGS) is in [UX_SPEC.md](UX_SPEC.md) �
    5. The RevLed rev-blip startup and the `leds` task, then the splash. Both are skipped when
       the gauge boots dark.
    6. Sensors + Obd (or Demo), then the loop watchdog.
-3. The backlight fades in over 250 ms once the first splash frame is drawn. The splash
-   (WELCOME TO / HONDA / AIRLINES) lasts 4.2 s; any button skips it.
+3. The backlight ramps up (gamma-corrected) while the splash particles assemble. The "dutta"
+   splash lasts 4.5 s (`kSplashMs` in `theme.h`: 1.8 s assemble, 2 s hold, 0.7 s dive into the gauge); any button skips it.
 
 ## Data layer
 
@@ -140,9 +140,10 @@ The map itself (A moves, B does, A+B SETTINGS) is in [UX_SPEC.md](UX_SPEC.md) �
 - **Production (`lib/Obd`):**
   1. Try the stored bitrate, else 500 k then 250 k. Listen first: traffic at that bitrate
      confirms it without transmitting. Otherwise ask Mode 01 PID 00.
-  2. Address functionally (0x7DF), fall back to physical (0x7E0) if the ECU ignores it.
+  2. Address functionally (0x7DF), fall back to physical (0x7E0), then 29-bit functional (0x18DB33F1) and
+     physical; the address that answered is stored (NVS `obd`/`ra`). The Brio's ECU answers only on 29-bit.
   3. Read the supported-PID bitmaps (00/20/40) and poll only what the ECU has.
-  4. No reply for 1 s → `canOk` false (cards dim, ECU DATA LOST after 1.5 s), reconnect
+  4. No reply for 1 s → `canOk` false (cards dim, IGNITION OFF after 1.5 s), reconnect
      with back-off. Bus-off → driver restart.
 
 ## Derived signals
@@ -183,9 +184,9 @@ The map itself (A moves, B does, A+B SETTINGS) is in [UX_SPEC.md](UX_SPEC.md) �
 
   | Namespace | Keys | Owner |
   |---|---|---|
-  | `gauge` | `bright ledb hints autoon slp slpsrc homedm seenmap` | `lib/SettStore` |
+  | `gauge` | `bright ledb hints autoon slp slpsrc homedm seenmap cooked gcut` | `lib/SettStore` |
   | `imu` | `up`, `fwd`, `lv`, `fl` (calibration), `gb` (gyro bias) | `lib/Sensors` |
-  | `obd` | `br` (bitrate) | `lib/Obd` |
+  | `obd` | `br` (bitrate), `ra` (request address that answered) | `lib/Obd` |
 
   The release factory image overwrites the NVS partition (see [Dev/README.md](../Dev/README.md)),
   while the app image leaves it alone.
@@ -222,8 +223,8 @@ Brio_Gauge/
 │   ├── release/             brio_gauge_v<FW_VERSION>_{factory,app}.bin + SHA256SUMS.txt
 │   └── sim/                 browser simulator (transpiled firmware on a photo of the gauge) + self-test
 ├── docs/                    design, wiring and reference docs
-├── CAD/                     enclosure, faceplate, housing (STEP/STL), previews
-├── Media/                   renders and photos (the sim's photo comes from here)
+├── CAD/Build V2/           printed housing: STEP assembly + 3MF print files (main, cover, buttons, light panel)
+├── Media/                   photo of the installed gauge (the sim's photo comes from here), UI reference reel
 └── CHANGELOG.md             firmware versions
 ```
 

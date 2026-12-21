@@ -1,4 +1,5 @@
 #include "RevLed.h"
+#include "theme.h"
 #include "Settings.h"
 #include "config.h"
 #include "vehicle_profile.h"
@@ -13,15 +14,11 @@ static const uint8_t kWarm[3]   = {255, 220, 143};
 static const uint8_t kGreen[3]  = {0, 255, 40};
 static const uint8_t kYellow[3] = {255, 150, 0};
 static const uint8_t kRed[3]    = {255, 0, 0};
-static const uint8_t kBlue[3]   = {80, 190, 220};   // cold: pale teal-blue (was {30,80,255}; paler, nudged toward teal)
+static const uint8_t kBlue[3]   = {20, 110, 255};   // cold: a saturated blue, a touch of teal (was a pale {80,190,220})
 
-// Startup sweep timings (ms)
-// rev 3k → full bar (red flash at the top) → back down to 3k, then a calm white glow fades in and out
-static const int kDelayMs = 150, kRevMs = 550, kRedHoldMs = 190, kRevDownMs = 550,
-                 kWhiteInMs = 450, kWhiteHoldMs = 300, kOutMs = 700;
-static const uint8_t kCalmWhite[3] = {255, 178, 92};   // warmer than kWarm: less green and blue
 
 static Adafruit_NeoPixel strip(WS2812_COUNT, PIN_WS2812_DIN, NEO_GRB + NEO_KHZ800);
+static bool     s_waitSync = false;   // startup sweep waits for ui's first splash frame
 static uint32_t s_bootMs = 0, s_lastMs = 0, s_lastSpiritedMs = 0, s_testUntil = 0;
 static bool     s_calm = false;
 static bool     s_dark = false, s_noStartup = false;
@@ -57,6 +54,7 @@ void begin(uint32_t nowMs) {
     strip.show();
     s_bootMs = nowMs; s_lastMs = nowMs; s_lastSpiritedMs = nowMs;
     s_calm = false; s_mode = LED_STARTUP;
+    s_waitSync = true;                         // the splash starts the sweep with its first frame
     s_noStartup = !settings::value(S_AUTOON);  // AUTO START GAUGE off: no sweep, dark from the first frame
     s_dark = s_noStartup;
     if (s_dark) s_mode = LED_DARK;
@@ -74,20 +72,32 @@ void mark(int n) {
 }
 
 uint8_t mode() { return s_mode; }
+void syncStartup(uint32_t splashMs) { s_bootMs = splashMs; s_waitSync = false; }   // the splash drew its first frame
 void setDark(bool d) { s_dark = d; }
 bool dark() { return s_dark; }
 bool calm() { return s_calm; }
 
+// In step with the "dutta" splash (same start, same theme:: timings):
+//  assemble  the rev blip climbs 3k -> full bar as the particles fly in, red flash as the word lands
+//  hold      revs drop back, then the calm white glow holds while the word holds
+//  dive      white splits from the centre outward with orange edges, like the t's flying apart, and fades
+static const uint8_t kCalmWhite[3] = {255, 178, 92};   // warmer than kWarm: less green and blue
+static const uint8_t kSplitOrange[3] = {255, 100, 10};
 static bool startup(uint32_t now) {
     if (s_noStartup) return false;
-    int t = (int)(now - s_bootMs) - kDelayMs;
-    const int tTop = kRevMs, tDown = tTop + kRedHoldMs, tWhite = tDown + kRevDownMs,
-              tHold = tWhite + kWhiteInMs, tOut = tHold + kWhiteHoldMs, total = tOut + kOutMs;
+    if (s_waitSync) {                                        // dark until the splash's first frame (5 s fallback)
+        if (now - s_bootMs < 5000) return true;
+        s_waitSync = false; s_bootMs = now;
+    }
+    int t = (int)(now - s_bootMs);
+    const int tLand = theme::kSplashAsmMs, tZoom = tLand + theme::kSplashHoldMs, total = theme::kSplashMs;
+    const int kRevStart = 150, kRedHold = 250, kRevDown = 450, kWhiteIn = 400;
     if (t >= total) return false;
-    if (t < 0) return true;                                  // dark for a moment
-    if (t < tWhite) {                                        // a blip of revs: 3k → full bar → 3k, like the real one
-        float e = t < tTop ? (float)t / kRevMs : (t < tDown ? 1.0f : 1.0f - (float)(t - tDown) / kRevDownMs);
-        e = e * e * (3.0f - 2.0f * e);                       // eased at both ends
+    if (t < kRevStart) return true;                          // dark for a moment
+    const int tTop = tLand - kRedHold / 2, tDown = tTop + kRedHold, tWhite = tDown + kRevDown;
+    if (t < tWhite) {                                        // the rev blip: up with the particles, red on landing, back down
+        float e = t < tTop ? (float)(t - kRevStart) / (tTop - kRevStart) : (t < tDown ? 1.0f : 1.0f - (float)(t - tDown) / kRevDown);
+        e = e * e * (3.0f - 2.0f * e);
         float rpm = vehicle::kLedBarFromRpm + e * (vehicle::kLedBarToRpm - vehicle::kLedBarFromRpm);
         uint32_t periodMs = (uint32_t)(1000.0f / vehicle::kShiftFlashHz);
         bool flashOn = (now % periodMs) < periodMs / 2;
@@ -98,10 +108,19 @@ static bool startup(uint32_t now) {
         for (int i = 0; i < vehicle::kLedBarLeds; i++) put(i, col, off ? 0.0f : clamp01(lit - i));
         return true;
     }
-    // calm white on every LED: fade in, hold, fade out
-    float p = t < tHold ? easeInOut((float)(t - tWhite) / kWhiteInMs)
-            : (t < tOut ? 1.0f : 1.0f - easeInOut((float)(t - tOut) / kOutMs));
-    for (int i = 0; i < WS2812_COUNT; i++) put(i, kCalmWhite, 0.8f * p);
+    if (t < tZoom) {                                         // calm white, held with the word
+        float p = easeInOut((float)(t - tWhite) / kWhiteIn);
+        for (int i = 0; i < WS2812_COUNT; i++) put(i, kCalmWhite, 0.8f * p);
+        return true;
+    }
+    float z = clamp01((float)(t - tZoom) / theme::kSplashZoomMs);
+    float gap = z * z * (WS2812_COUNT * 0.5f + 0.5f);      // dark centre widening
+    for (int i = 0; i < WS2812_COUNT; i++) {
+        float d = fabsf(i - (WS2812_COUNT - 1) * 0.5f);
+        if (d < gap) { put(i, kCalmWhite, 0.0f); continue; }
+        bool edge = d < gap + 1.0f;                          // the LED at the split glows orange
+        put(i, edge ? kSplitOrange : kCalmWhite, 0.8f * (1.0f - z * z));
+    }
     return true;
 }
 
@@ -166,9 +185,6 @@ void compute(const TelemetryData& d, const InsightState& ins, uint32_t now, uint
         for (int i = 0; i < WS2812_COUNT; i++) put(i, kRed, p);
     } else if (!ins.running || !ins.live) {   // stale ECU data: the bar never shows old rpm
         s_mode = LED_OFF;
-    } else if (ins.runSeconds < vehicle::kNoPushSeconds) {
-        s_mode = LED_NOPUSH;
-        for (int i = 0; i < WS2812_COUNT; i++) put(i, kBlue, 0.5f);
     } else if (s_calm) {
         s_mode = LED_CALM;   // bar fades away; LED8 still says "cold" if it is
         float blue = coldness(d);

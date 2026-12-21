@@ -36,7 +36,7 @@ enum ShellAct : uint8_t {
     ACT_S_NEXT, ACT_S_BACK, ACT_S_CLOSE, ACT_S_ENTER, ACT_S_RUN, ACT_S_UP, ACT_S_DOWN,
     ACT_S_ARM, ACT_S_CONFIRM, ACT_S_DISARM, ACT_S_INFO, ACT_S_LOCKED,
     ACT_COOKED_NEXT, ACT_COOKED_SAVE, ACT_COOKED_NOPE,
-    ACT_V_NEXT, ACT_V_OPEN, ACT_V_BACK, ACT_V_CHART, ACT_COUNT
+    ACT_V_NEXT, ACT_V_OPEN, ACT_V_BACK, ACT_V_CHART, ACT_V_PREV, ACT_COUNT
 };
 
 // what main.cpp has to do in hardware after handle()
@@ -57,7 +57,7 @@ enum SetRow : uint8_t {
     ROW_COUNT
 };
 enum ViewMode : uint8_t { VIEW_NONE = 0, VIEW_LIST, VIEW_RUN };
-constexpr int kViewCharts = 4;             // SUMMARY · SPEED · RPM · G-G
+constexpr int kViewCharts = 9;             // SUMMARY · SPEED · RPM · THROTTLE · BHP · MILEAGE · COOLANT · GRADE · G-G
 enum RowKind : uint8_t { RK_SECTION = 0, RK_ACTION, RK_STEP, RK_CHOICE, RK_INFO };
 
 constexpr int kPeekMs          = 30000;   // a dark gauge wakes this long after the last press

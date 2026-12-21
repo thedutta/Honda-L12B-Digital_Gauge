@@ -83,7 +83,11 @@ constexpr int kLitBlendMs    = 130;   // style crossfade (e.g. READY → REC)
 constexpr int kGearSwapMs    = 120;
 constexpr int kInfoSlideMs   = 100;
 constexpr int kPresetToastMs = 900;   // how long a toast stays (not an animation)
-constexpr int kSplashMs      = 4200;  // the startup card, deliberately long
+constexpr int kSplashAsmMs   = 1800;  // "dutta": particles assemble (backlight ramps)
+constexpr int kSplashHoldMs  = 2000;  //          word holds (green scan line)
+constexpr int kSplashZoomMs  = 700;   //          dive between the t's into the gauge
+constexpr int kSplashScanMs  = 1143;  //          one scan-line sweep (LEDs chase in step)
+constexpr int kSplashMs      = kSplashAsmMs + kSplashHoldMs + kSplashZoomMs;
 constexpr int kSparkSampleMs = 400;   // micro sparkline sampling
 
 // ── Layout arbiter: urgent changes are instant, everything else settles ──────

@@ -29,6 +29,7 @@ enum LedMode : uint8_t { LED_STARTUP = 0, LED_ALERT, LED_NOPUSH, LED_CALM, LED_N
 namespace revled {
 
 void begin(uint32_t nowMs);                     // starts the startup sweep (none when the gauge boots dark)
+void syncStartup(uint32_t splashMs);           // restart the startup sweep in step with the splash's first frame
 void setDark(bool dark);                        // gauge dark: every LED off (ui::render sets it each frame)
 bool dark();
 void compute(const TelemetryData& d, const InsightState& ins, uint32_t nowMs,

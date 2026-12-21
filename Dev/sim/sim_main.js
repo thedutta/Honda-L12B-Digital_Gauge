@@ -89,8 +89,11 @@ const Sim = (() => {
           const t = i / N, kmh = 30 + 70 * Math.sin(Math.PI * t) ** 2 + 8 * Math.sin(t * 40);
           const rpm = 1500 + 4500 * Math.abs(Math.sin(t * 22)), lat = 0.5 * Math.sin(t * 31) * Math.sin(Math.PI * t), lon = 0.35 * Math.cos(t * 17);
           ui.tracePoint(i, kmh, rpm, lat, lon);
+          const tps = Math.min(100, 15 + 70 * Math.abs(Math.sin(t * 22))), hp = Math.min(86, rpm / 6500 * 80 * tps / 100);
+          ui.tracePoint2(i, tps, hp, 70 + 20 * Math.min(1, t * 4), 6 * Math.sin(t * 9), Math.max(4, Math.min(30, 22 - tps / 5)));
           pk = { kmh: Math.max(pk.kmh, kmh), rpm: Math.max(pk.rpm, rpm), lat: Math.max(pk.lat, Math.abs(lat)), acc: Math.max(pk.acc, lon), brk: Math.max(pk.brk, -lon) };
         }
+        ui.traceHas(true, true);
         ui.traceEnd(N, run === 10 ? 22 : 640, 6.4, pk.kmh, pk.rpm, pk.lat, pk.acc, pk.brk, 71, 2); break; }
       default: break;
     }

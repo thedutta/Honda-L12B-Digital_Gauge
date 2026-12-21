@@ -9,7 +9,7 @@
 //      right without transmitting a single bit (a wrong bitrate is silent and harmless).
 //   3. Otherwise ask the ECU (Mode 01 PID 00). A reply confirms the bitrate.
 //   4. Read the supported-PID bitmaps (00/20/40) and poll only what the ECU has.
-//  If replies stop for 1 s → canOk = false (the UI dims, ECU DATA LOST after 1.5 s),
+//  If replies stop for 1 s → canOk = false (the UI dims, IGNITION OFF note after 1.5 s),
 //  and the task reconnects with back-off. Bus-off → driver restart.
 //
 //  Schedule (one PID per request, ~10–20 ms each):

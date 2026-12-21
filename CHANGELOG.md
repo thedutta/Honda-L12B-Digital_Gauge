@@ -4,6 +4,74 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.11 — 2026-12-21
+
+- Splash on the real panel: its clock (and the LED sweep) now starts at the first drawn frame, not in
+  setup, so the particle assembly is no longer eaten by sensor/OBD start-up. The backlight fades in from
+  100 ms after the first frame over 2.5 s. Zoomed letters are scanline-filled only over the visible rows
+  (they used to walk thousands of off-screen rows per strip), black strips are sent once, and the end of
+  the splash forces one full redraw so no letter fragment sticks at the screen edge.
+- Display SPI 27 -> 40 MHz for higher frame rates.
+- Splash speed (the C3 has no FPU): particle paths are integer-only with lookup tables for the easing,
+  bow and colour ramp; the word's edges are prepared once per frame and filled per strip with integer
+  math; the card-transition particles use a polynomial ease instead of a cosine each. Under the dive the
+  cards are plain tiles already in place (content fades in after), and the dive ends as soon as the
+  window between the t's covers the screen. Measured on the gauge: draw time per strip 7.7 -> 0.7 ms;
+  assembly 13 -> 24 fps, hold 15 -> 26 fps, dive 9 frames at 91 ms -> 13-14 at ~48 ms. What's left is
+  the SPI send itself (6.2 ms per strip at 40 MHz). The boot log prints the splash frame times ("SPLASH: ...").
+- Tried and rejected: 80 MHz display SPI (artifacts on the hand-wired panel; the C3 can't do 60, it
+  divides 80 MHz by whole numbers) and TFT_eSPI strip DMA (initDMA aborts on this build: the SPI bus is
+  already owned by the Arduino driver). lib/Lcd wraps strip pushes so DMA can be retried later.
+- README rewritten (how it's built, what the firmware does); the old two-screen (TFT + OLED) CAD,
+  previews and concept renders removed; the UI reference reel moved to Media/.
+
+- Cold-engine LED is a saturated blue (20, 110, 255), was a pale teal (80, 190, 220).
+- Dropped the 30 s all-blue "don't push yet" hold after engine start; LED 8 alone shows blue while the engine is cold.
+
+- New boot animation: "dutta" in a heavy slanted white face. ~700 orange particles fly in from past
+  every edge, turning white as they land, while the backlight ramps up (gamma-corrected) with them;
+  a 2 s hold with a red split shadow, a pure green scan line and the odd glitch; then a dive into the
+  gap between the two t's, where the gauge shows through a window that grows to fill the screen.
+- Boot LEDs follow the splash: the rev blip climbs as the particles fly in, red flash as the word
+  lands, calm white through the hold, then splits from the centre with an orange edge on the dive.
+  Splash and LED timings share one set of constants in theme.h.
+
+- Layout changes (smart ranking, page changes, NOTES) are fine particles: a kept card dissolves into a
+  lattice of 2 px blocks that travels to its new rect and re-forms; a new card assembles from a small cloud.
+  Muted while travelling and brightening on arrival, eased in and out, with only a slight drift, so it
+  stays calm. Same 190 ms timing; content fades in after as before. Replaces the wireframe + echo outline.
+- LIVE MILEAGE in the 105 px column: the number drops to the 21 px font when the big digits + KM/L don't fit,
+  the AVG line shortens to AVG x.x when L/H doesn't fit, and is left out when it would hit the number
+  (was clipped / overlapping at 105×60-100).
+- NOTES as the hero: tips and advisories are amber, not the hero card's red (a FOG RISK read redder than
+  COOLANT HIGH).
+- GRADE: the number gets a black outline when the red line / dusk reaches it on steep grades; headers fit by
+  measured width (GRADE · NO SPEED / DESCENT were clipped in 105 px cards); no-speed hero shows a big "--".
+- G card: the no-ECU header (G-FORCE · ACCEL · NC GRADE) was cut to "NC G" by a 24-byte buffer.
+- BHP: the BHP / BHP · OF 88 label always has a thin black outline (it sits on the red fill); short cards
+  (< 64 px) use the 21 px digits so they don't hit the header.
+- TEMPS strip: CABIN · 55% becomes CAB · 55% when it would run into VOLT.
+- VIEW RECORDINGS G-G: the limit oval uses the brake limit below the centre (was the accel limit both ways).
+- Performance: in a partial redraw only cards in the pushed x-span are drawn (a G repaint no longer re-renders
+  the column); the G limit rings skip the sqrt/fmod for blocks outside the cone; GRADE's sky starts at the
+  strip; LIVE MILEAGE / ALTITUDE no longer repaint every 400 ms for micro-bars they don't draw.
+- Redraw keys: TEMPS keys on the truncated value it shows (could sit a degree stale), GRADE on the shown 0.1°,
+  LIVE MILEAGE hero on the shown trims.
+
+- G limit rings only on the side the G points to: a tight cone (cos^4, gone ~70 degrees off the push,
+  nothing behind) with a steep fade toward the centre. Past the limit the cone goes full strength and
+  flashes, instead of filling the whole card.
+- ECONOMY card with the engine off: laid out per size (small: one line; medium: ENGINE OFF where the
+  km/L number sits; large: centred with IGNITION ON), header ECONOMY · IGNITION ON.
+- ECU DATA LOST is now IGNITION OFF, a P3 status note (info dock only) instead of an orange warning.
+- ECONOMY card renamed LIVE MILEAGE. Engine off: small and medium sizes use a calmer font (ENGINE OFF +
+  IGNITION ON / trip average); large stays centred.
+- BHP card: the number always has the black outline (no plain/outlined flip as the fill passes it), and the
+  card repaints in 2 bhp steps, so revving tears less.
+- VIEW RECORDINGS: nine charts per run, A back / B forward (was B only): SUMMARY, SPEED, RPM, THROTTLE,
+  BHP, MILEAGE (live km/L over the run), COOLANT, GRADE, G-G. Header shows n/9. ECU and grade charts plot
+  only samples where that data was valid, and say so when a run has none.
+
 ## v1.0.10 — 2026-12-21
 
 - SETTINGS shows everything at any time: no reduced QUICK list while moving, no

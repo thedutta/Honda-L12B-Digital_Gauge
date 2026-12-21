@@ -41,6 +41,7 @@ struct Brick {
     uint16_t delay   = 0;
     bool     moving  = false;
     uint8_t  retained = 0;                        // 1 = kept across a change: blanks, re-sizes, rematerialises
+    uint8_t  morph   = 0;                         // this flight re-shapes a kept card (particles start in its old rect)
     float    light   = 0.0f;                      // 0 = bare wireframe … 1 = fill lit up
     float    content = 0.0f;                      // 0 = empty tile … 1 = content fully drawn
     float    lit     = 1.0f;                      // style crossfade prevStyle → style
@@ -113,6 +114,9 @@ uint16_t runListRun(int i);
 int      traceMax();                                  // chart points per run (decimate to this)
 void     traceBegin(uint16_t run);
 void     tracePoint(int i, float kmh, float rpm, float latG, float longG);
+// the rest of a chart point: throttle %, bhp, coolant C, grade %, live km/L; -999 = no valid sample in that bucket
+void     tracePoint2(int i, float tps, float hp, float ect, float grade, float kmpl);
+void     traceHas(bool ecu, bool grade);                // the run had ECU data / valid grade at all
 void     traceEnd(int n, float durS, float distKm, float peakKmh, float peakRpm,
                   float peakLatG, float peakAccelG, float peakBrakeG, float peakHp, int marks);
 void     traceFail(uint16_t run);

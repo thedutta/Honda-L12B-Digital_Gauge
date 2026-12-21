@@ -3,6 +3,7 @@
 #include "Settings.h"
 #include "Inputs.h"
 #include "RevLed.h"
+#include "Lcd.h"
 #include "config.h"
 #include "theme.h"
 #include "vehicle_profile.h"
@@ -74,6 +75,13 @@ static float    s_colWt[3];           // column weights, frozen at rebuild
 static uint32_t s_appliedKey = 0, s_pendKeyU = 0;
 static bool     s_forceFull = true;
 static bool     s_splash = false;
+static bool     s_splashZoom = false;   // the dive: gauge drawn, word overlaid
+static uint32_t s_spN[3] = {0, 0, 0}, s_spSum[3] = {0, 0, 0}, s_spMax[3] = {0, 0, 0};   // splash frame stats per phase
+static uint32_t s_dvGauge = 0, s_dvWord = 0, s_dvPush = 0, s_dvBands = 0, s_dvPre = 0;
+static uint32_t s_spDraw = 0, s_spPush = 0, s_spBands = 0;
+static uint32_t s_spT0 = 0, s_spR[3] = {0, 0, 0}, s_spRs = 0;   // render-only time (µs) per phase
+static int      s_spPh = -1;
+static bool     s_bandBlack[6] = {false, false, false, false, false, false};   // dive: strip already black on screen
 static uint32_t s_splashMs = 0;
 static const uint8_t* s_font = nullptr;
 
@@ -489,9 +497,10 @@ static void layoutAll() {
             // slide 2: the first ranked-out card big on the left, the rest + GEAR in a column
             if (i == 0 && s_brickCount > 1) setTarget(i, L, T, 200, H);
             else {
-                int m = s_brickCount - 1;
+                int m = s_brickCount > 1 ? s_brickCount - 1 : 1;   // a lone card: no divide by zero
+                int r = s_brickCount > 1 ? i - 1 : 0;
                 float sh = (H - (m - 1) * G) / m;
-                setTarget(i, L + 205, T + (i - 1) * (sh + G), W - 205, sh);
+                setTarget(i, L + 205, T + r * (sh + G), W - 205, sh);
             }
         } else if (s_preset == PRESET_RECORD) {
             float rh = (H - G) / 2.0f;
@@ -555,11 +564,13 @@ static void rebuild(bool transition) {
         if (found >= 0) {
             Brick kb = s_bricks[found];
             kb.retained = 1;
+            kb.morph = 1;
             s_next[i] = kb;
         } else {
             Brick nb;
             nb.widget = s_want[i];
             nb.retained = 0;
+            nb.morph = 0;
             s_next[i] = nb;
         }
     }
@@ -611,7 +622,7 @@ static const char* presetName(uint8_t p) {
 }
 static const char* widgetLabel(uint8_t w) {
     switch (w) {
-        case W_GEAR: return "GEAR";       case W_FUEL: return "ECONOMY";  case W_GFORCE: return "G-FORCE";
+        case W_GEAR: return "GEAR";       case W_FUEL: return "LIVE MILEAGE";  case W_GFORCE: return "G-FORCE";
         case W_ALT:     return "ALTITUDE";
         case W_INCLINE: return "GRADE";   case W_TEMPS: return "TEMPS";   case W_POWER: return "POWER";
         case W_NOTES: return "NOTES";     case W_ENGINE: return "ENGINE"; case W_REC: return "RECORDER";
@@ -673,15 +684,26 @@ static bool engineOff() { return D.canOk && D.rpm < 200.0f; }
 static void wFuel(int x, int y, int w, int h) {
     char b[28];
     if (engineOff()) {                                       // no fuel flowing: say so instead of a stale km/L
-        if (h < 56) {
-            txt("ENGINE OFF", x + theme::kPadX, y + h / 2 + 1, ML_DATUM, FONT_TITLE, s_cInk);
-            if (w >= 150) txt("IGN ON", x + w - theme::kPadX, y + h / 2, MR_DATUM, FONT_LABEL, s_cLab);
+        int room = w - 2 * theme::kPadX;
+        if (h < 56) {                                        // small: one modest line
+            txt("ENGINE OFF", x + theme::kPadX, y + h / 2 + 1, ML_DATUM, txtW("ENGINE OFF", FONT_TEXT) <= room ? FONT_TEXT : FONT_LABEL, s_cInk);
             return;
         }
-        header(x, y, w, "ECONOMY", s_cDim);
-        if (I.kmplTrip > 0.0f) { snprintf(b, sizeof(b), "TRIP AVG %.1f KM/L", s_v[V_TRIP]); txt(b, x + theme::kPadX, y + 24, TL_DATUM, FONT_LABEL, s_cLab); }
+        const char* hd = txtW("LIVE MILEAGE " DOT " IGN ON", FONT_LABEL) <= room - 8 ? "LIVE MILEAGE " DOT " IGN ON" : "LIVE MILEAGE";
+        header(x, y, w, hd, s_cDim);
+        if (h <= 120) {                                      // medium: a calm two-line status, bottom-left
+            txt("ENGINE OFF", x + theme::kPadX, y + h - 22, BL_DATUM, txtW("ENGINE OFF", FONT_TEXT) <= room ? FONT_TEXT : FONT_LABEL, s_cInk);
+            if (I.kmplTrip > 0.0f) snprintf(b, sizeof(b), "TRIP AVG %.1f", s_v[V_TRIP]);
+            else snprintf(b, sizeof(b), "IGNITION ON");
+            txt(b, x + theme::kPadX, y + h - 8, BL_DATUM, FONT_LABEL, s_cLab);
+            return;
+        }
+        if (I.kmplTrip > 0.0f) {                             // large: centred, trip average under the header
+            snprintf(b, sizeof(b), "TRIP AVG %.1f KM/L", s_v[V_TRIP]);
+            txt(b, x + theme::kPadX, y + 24, TL_DATUM, FONT_LABEL, s_cLab);
+        }
         int cy = y + h / 2 + 6;
-        txt("ENGINE OFF", x + w / 2, cy - 2, BC_DATUM, FONT_TITLE, s_cInk);
+        txt("ENGINE OFF", x + w / 2, cy - 2, BC_DATUM, txtW("ENGINE OFF", FONT_TITLE) <= room ? FONT_TITLE : FONT_TEXT, s_cInk);
         txt("IGNITION ON", x + w / 2, cy + 4, TC_DATUM, FONT_LABEL, s_cLab);
         return;
     }
@@ -695,16 +717,35 @@ static void wFuel(int x, int y, int w, int h) {
     }
     bool hero = h > 120;
     char hb[32];
-    snprintf(hb, sizeof(hb), "ECONOMY " DOT " %s", cut ? "FUEL CUT" : lambdaShort());
+    snprintf(hb, sizeof(hb), "LIVE MILEAGE " DOT " %s", cut ? "FUEL CUT" : lambdaShort());
+    if (txtW(hb, FONT_LABEL) > w - 2 * theme::kPadX - 8) snprintf(hb, sizeof(hb), "LIVE MILEAGE");
     bool fault = I.lambda == LAM_FAULT || fabsf(s_v[V_STFT] + s_v[V_LTFT]) > vehicle::kFuelTrimWarnPct;
     header(x, y, w, hb, fault ? theme::kSevAdv : s_cDim);
-    if (I.kmplTrip > 0.0f) snprintf(hb, sizeof(hb), "AVG %.1f  " DOT "  %.1f L/H", s_v[V_TRIP], s_v[V_LPH]);
-    else                   snprintf(hb, sizeof(hb), "AVG --  " DOT "  %.1f L/H", s_v[V_LPH]);
-    txt(hb, x + theme::kPadX, y + 24, TL_DATUM, FONT_LABEL, s_cLab);
-    int by = hero ? y + 84 : y + h - 10;
-    txt(b, x + theme::kPadX - 1, by, BL_DATUM, FONT_HERO, s_cInk);
-    int nw = txtW(b, FONT_HERO);
-    txt("KM/L", x + theme::kPadX + nw + 4, by - 3, BL_DATUM, FONT_LABEL, s_cLab);
+    // medium sizes: the big digits only where they fit with their unit, the AVG line only
+    // where it clears the number (a 105 px column card got clipped / overlapping text)
+    int room = w - 2 * theme::kPadX;
+    const uint8_t* nf = FONT_HERO;
+    if (!hero && (h < 72 || txtW(b, FONT_HERO) + 4 + txtW("KM/L", FONT_LABEL) > room)) nf = FONT_TITLE;
+    useFont(nf);
+    int by = hero ? y + 84 : y + h - (nf == FONT_HERO ? 10 : 8);
+    if (hero || by - spr.fontHeight() >= y + 37) {
+        if (I.kmplTrip > 0.0f) snprintf(hb, sizeof(hb), "AVG %.1f  " DOT "  %.1f L/H", s_v[V_TRIP], s_v[V_LPH]);
+        else                   snprintf(hb, sizeof(hb), "AVG --  " DOT "  %.1f L/H", s_v[V_LPH]);
+        if (txtW(hb, FONT_LABEL) > room) {
+            if (I.kmplTrip > 0.0f) snprintf(hb, sizeof(hb), "AVG %.1f", s_v[V_TRIP]);
+            else                   snprintf(hb, sizeof(hb), "AVG --");
+            useFont(nf);
+            if (by - spr.fontHeight() >= y + 52) {           // tall narrow card: L/H on its own line
+                char lb[16];
+                snprintf(lb, sizeof(lb), "%.1f L/H", s_v[V_LPH]);
+                txt(lb, x + theme::kPadX, y + 38, TL_DATUM, FONT_LABEL, s_cLab);
+            }
+        }
+        txt(hb, x + theme::kPadX, y + 24, TL_DATUM, FONT_LABEL, s_cLab);
+    }
+    txt(b, x + theme::kPadX - 1, by, BL_DATUM, nf, s_cInk);
+    int nw = txtW(b, nf);
+    txt("KM/L", x + theme::kPadX + nw + 4, by - (nf == FONT_HERO ? 3 : 1), BL_DATUM, FONT_LABEL, s_cLab);
     if (hero) {                                              // trims + recent history
         uint16_t trimC = fault ? theme::kSevAdv : s_cSeg;
         int sy = y + 100;
@@ -822,16 +863,22 @@ static bool gWarnOn() { return gUseNow() > 0.4f; }
 // the ring field of this frame, so the crosshair / reading know whether red is under them
 static bool  s_rgOn = false, s_rgOver = false;
 static float s_rgIn = 2.0f, s_rgG = 0.0f, s_rgUx = 0.0f, s_rgUy = 0.0f, s_rgCx = 0.0f, s_rgCy = 0.0f;
+// Ring intensity at a point (normalised dial coords): only on the side the G points to.
+// cos^4 of the angle off the push direction (gone by ~70 degrees off, nothing behind),
+// times a steep radial fade toward the centre. Past the limit it is full strength.
+static float gRingI(float xn, float yn, float rho) {
+    if (rho < s_rgIn || rho > 1.45f) return 0.0f;
+    float cs = rho > 1e-3f ? (xn * s_rgUx + yn * s_rgUy) / rho : 0.0f;
+    if (cs <= 0.0f) return 0.0f;
+    float dir = cs * cs; dir *= dir;                             // cos^4: a tight cone
+    float rad = clamp01((rho - s_rgIn) / (1.45f - s_rgIn + 1e-3f));
+    rad = rad * rad;                                             // fades hard toward the centre
+    return (s_rgOver ? 1.0f : s_rgG) * dir * (0.15f + 0.85f * rad) * (s_rgOver ? 1.6f : 1.0f);
+}
 static bool gRingsAt(float px, float py) {                   // red rings drawn at this point?
     if (!s_rgOn) return false;
     float xn = (px - s_rgCx) / s_gRx, yn = (py - s_rgCy) / s_gRy;
-    float rho = sqrtf(xn * xn + yn * yn);
-    if (rho < s_rgIn - 0.05f || rho > 1.5f) return false;
-    if (s_rgOver) return true;
-    float cs = rho > 1e-3f ? (xn * s_rgUx + yn * s_rgUy) / rho : 0.0f;
-    float dir = 0.3f + 0.7f * (cs > 0.0f ? cs : 0.0f);
-    float rad = clamp01((rho - s_rgIn) / (1.45f - s_rgIn + 1e-3f));
-    return s_rgG * dir * (0.35f + 0.65f * rad) > 0.12f;
+    return gRingI(xn, yn, sqrtf(xn * xn + yn * yn)) > 0.12f;
 }
 static bool gRingsUnder(int x0, int y0, int x1, int y1) {    // any of a box's corners / middle
     return gRingsAt(x0, y0) || gRingsAt(x1, y0) || gRingsAt(x0, y1) || gRingsAt(x1, y1) ||
@@ -853,7 +900,7 @@ static void gGlow(int x, int y, int w, int h, bool hero) {
     ux /= un; uy /= un;
     float cx = x + 0.5f * w, cy = y + 0.5f * h, rx = s_gRx, ry = s_gRy;
     const float kOut = 1.45f;                                // past the card corners
-    float rIn = over ? 0.0f : kOut - (0.35f + 0.95f * g);    // inner edge of the ring field
+    float rIn = over ? 0.2f : kOut - (0.35f + 0.95f * g);    // inner edge of the ring field
     if (rIn < 0.0f) rIn = 0.0f;
     s_rgOn = true; s_rgOver = over; s_rgIn = rIn; s_rgG = g; s_rgUx = ux; s_rgUy = uy; s_rgCx = cx; s_rgCy = cy;
     float rr = 0.5f * (rx + ry);
@@ -872,21 +919,19 @@ static void gGlow(int x, int y, int w, int h, bool hero) {
         for (int xx = x0; xx < x1; xx += B) {
             int xe = xx + B < x1 ? xx + B : x1;
             float xn = (0.5f * (xx + xe) - cx) / rx;
-            float rho = sqrtf(xn * xn + dn2);
+            float r2 = xn * xn + dn2, dot = xn * ux + dn * uy;
             uint16_t c = 0; bool on = false;
-            if (rho >= rIn && rho <= kOut) {
+            // cheap reject before the sqrt / fmod (soft float on the C3): outside the ring
+            // band, or outside the cone, where gRingI can't pass 0.12 (needs cos > 0.523)
+            if (r2 >= rIn * rIn && r2 <= kOut * kOut && dot > 0.0f && dot * dot > 0.27f * r2) {
+                float rho = sqrtf(r2);
                 float m = fmodf(kOut - rho + ph, P);         // 0 at the outer edge of a ring
                 if (m < ON) {
-                    if (over) { on = true; c = flash ? theme::kRedHot : theme::kRed; }
-                    else {
-                        float cs = rho > 1e-3f ? (xn * ux + dn * uy) / rho : 0.0f;
-                        float dir = 0.3f + 0.7f * (cs > 0.0f ? cs : 0.0f);         // push side strongest
-                        float rad = clamp01((rho - rIn) / (kOut - rIn + 1e-3f));   // fades toward centre
-                        float a = g * dir * (0.35f + 0.65f * rad);
-                        if (a > 0.12f) {
-                            on = true;
-                            c = a > 0.6f ? theme::kRedHot : (a > 0.3f ? theme::kRed : theme::kRedDeep);
-                        }
+                    float a = gRingI(xn, dn, rho);
+                    if (a > 0.12f) {
+                        on = true;
+                        if (over) c = a > 0.5f ? (flash ? theme::kRedHot : theme::kRed) : theme::kRedDeep;
+                        else      c = a > 0.6f ? theme::kRedHot : (a > 0.3f ? theme::kRed : theme::kRedDeep);
                     }
                 }
             }
@@ -926,7 +971,7 @@ static void txtOutline(const char* s, int x, int y, uint8_t datum, const uint8_t
     spr.drawString(s, x, Y(y));
 }
 static void wGForce(int x, int y, int w, int h) {
-    char b[24];
+    char b[40];                                              // "G-FORCE · ACCEL · NC GRADE" is 29 bytes (was cut at 24)
     float lat = s_v[V_LAT], lon = s_v[V_LONG];
     float mag = sqrtf(lat * lat + lon * lon);
     bool over = gUse(lat, lon) > 1.0f;
@@ -952,6 +997,7 @@ static void wGForce(int x, int y, int w, int h) {
     else if (hero)     snprintf(b, sizeof(b), "G-FORCE " DOT " %s", gWord());
     else if (w >= 90)  snprintf(b, sizeof(b), "G " DOT " %s", gWord());
     else               snprintf(b, sizeof(b), "G");
+    if (s_gLatOnly && hero && txtW(b, FONT_LABEL) > w - 2 * theme::kPadX - 8) snprintf(b, sizeof(b), "G " DOT " %s " DOT " NC GRADE", gWord());
     header(x, y, w, b, dot);
     // the reading, big and orange (red past your limit), bottom-left:
     // large card 38 px, medium 21 px; the crosshair is drawn over it last
@@ -1039,14 +1085,17 @@ static void wIncline(int x, int y, int w, int h) {
     if (!I.gradeOk) {                                        // no ECU speed: a hill can't be told from acceleration
         bool cmp = h < 56;
         if (cmp) {
-            txt(w < 100 ? "GRADE" : "GRADE " DOT " NO SPEED", x + theme::kPadX, y + (h - 9) / 2, ML_DATUM, FONT_LABEL, s_cLab);
-            if (w >= 100) return;
+            bool wide = txtW("GRADE " DOT " NO SPEED", FONT_LABEL) <= w - 2 * theme::kPadX;   // else GRADE  --
+            txt(wide ? "GRADE " DOT " NO SPEED" : "GRADE", x + theme::kPadX, y + (h - 9) / 2, ML_DATUM, FONT_LABEL, s_cLab);
+            if (wide) return;
             txt("--", x + w - theme::kPadX, y + (h - 9) / 2 + 1, MR_DATUM, FONT_VALUE, s_cDim);
             return;
         }
-        header(x, y, w, w < 100 ? "GRADE" : "GRADE " DOT " NO SPEED", s_cDim);
-        txt("--", x + theme::kPadX - 1, y + h - 7, BL_DATUM, FONT_VALUE, s_cDim);
-        gradeAlt(x, y, w, h, w > 150 && h > 120);
+        bool fits = txtW("GRADE " DOT " NO SPEED", FONT_LABEL) <= w - 2 * theme::kPadX - 8;   // 105 px cards clipped it
+        header(x, y, w, fits ? "GRADE " DOT " NO SPEED" : "GRADE", s_cDim);
+        bool big = w > 150 && h > 120;
+        txt("--", x + theme::kPadX - 1, y + h - (big ? 10 : 7), BL_DATUM, big ? FONT_HERO : FONT_VALUE, s_cDim);
+        gradeAlt(x, y, w, h, big);
         return;
     }
     float rad = atanf(s_v[V_GRADE] / 100.0f);
@@ -1068,9 +1117,11 @@ static void wIncline(int x, int y, int w, int h) {
         int ly = (int)(cyL - (xx - cx) * tn);
         if (ly < top) ly = top;
         if (ly > bot) ly = bot;
-        for (int yy = top; yy < ly; yy += 3) {               // sky: card grey → dark red at the horizon
+        int ys = top;                                        // first 3 px block that reaches this strip (same grid)
+        if (s_bandY > top) ys = top + (s_bandY - top) / 3 * 3;
+        for (int yy = ys; yy < ly && yy < s_bandY + theme::kBandH; yy += 3) {   // sky: card grey → dark red at the horizon
             int ye = yy + 3 < ly ? yy + 3 : ly;
-            if (ye <= s_bandY || yy >= s_bandY + theme::kBandH) continue;
+            if (ye <= s_bandY) continue;
             float t = clamp01(1.0f - (ly - yy) / (float)glow);
             vrun(xx, yy, ye, col(blend(sky, theme::kRedDeep, t * t)));
         }
@@ -1094,9 +1145,16 @@ static void wIncline(int x, int y, int w, int h) {
     const char* st = "GRADE " DOT " FLAT";
     if (deg > 2.0f)  st = "GRADE " DOT " CLIMB";
     if (deg < -2.0f) st = "GRADE " DOT " DESCENT";
-    header(x, y, w, w < 100 ? (deg > 2.0f ? "CLIMB" : (deg < -2.0f ? "DESCENT" : "GRADE")) : st,
+    header(x, y, w, txtW(st, FONT_LABEL) > w - 2 * theme::kPadX - 8 ? (deg > 2.0f ? "CLIMB" : (deg < -2.0f ? "DESCENT" : "GRADE")) : st,
            fabsf(deg) > 6.0f ? theme::kSevAdv : s_cDim);
-    txt(b, x + theme::kPadX - 1, y + h - (hero ? 10 : 7), BL_DATUM, hero ? FONT_HERO : FONT_VALUE, ink);
+    {   // the number: black outline when the red line / dusk reaches it (steep grades), plain on the ground
+        const uint8_t* nf = hero ? FONT_HERO : FONT_VALUE;
+        int nx = x + theme::kPadX - 1, ny = y + h - (hero ? 10 : 7);
+        int tw = txtW(b, nf), th = spr.fontHeight();
+        float lyL = cyL - (nx - cx) * tn, lyR = cyL - (nx + tw - cx) * tn;
+        if (ny - th < fmaxf(lyL, lyR) + 3.0f) txtOutline(b, nx, ny, BL_DATUM, nf, ink, hero ? 2 : 1);
+        else txt(b, nx, ny, BL_DATUM, nf, ink);
+    }
     gradeAlt(x, y, w, h, hero);
 }
 
@@ -1106,7 +1164,7 @@ static void wIncline(int x, int y, int w, int h) {
 // peak the front runs hot red.
 static void wPower(int x, int y, int w, int h) {
     char b[8];
-    float hp = s_v[V_HP];
+    float hp = 2.0f * lroundf(s_v[V_HP] * 0.5f);            // matches the 2 bhp redraw step
     float f = clamp01(hp / vehicle::kRatedHp);
     bool compact = h < 56, hero = w > 150 && h > 120;
     int L = x + 1, R = x + w - 1;
@@ -1135,17 +1193,16 @@ static void wPower(int x, int y, int w, int h) {
     }
     snprintf(b, sizeof(b), "%d", (int)lroundf(hp));
     if (compact) {
-        txt("BHP", x + theme::kPadX, y + h / 2, ML_DATUM, FONT_LABEL, s_cLab);
-        if (fx > x + w - theme::kPadX - txtW(b, FONT_TITLE)) txtOutline(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, FONT_TITLE, s_cInk, 1);
-        else txt(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, FONT_TITLE, s_cInk);
+        txtOutline("BHP", x + theme::kPadX, y + h / 2, ML_DATUM, FONT_LABEL, s_cLab, 1);   // the fill runs under it
+        txtOutline(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, FONT_TITLE, s_cInk, 1);   // always: reads over the fill
         return;
     }
     char hd[24];
     snprintf(hd, sizeof(hd), w >= 100 ? "BHP " DOT " OF %d" : "BHP", (int)lroundf(vehicle::kRatedHp));
-    header(x, y, w, hd, s_cDim);
-    const uint8_t* nf = hero || w >= 80 ? FONT_HERO : FONT_TITLE;
-    if (fx > x + w - theme::kPadX - txtW(b, nf)) txtOutline(b, x + w - theme::kPadX, y + h - 6, BR_DATUM, nf, s_cInk, 2);
-    else txt(b, x + w - theme::kPadX, y + h - 6, BR_DATUM, nf, s_cInk);
+    txtOutline(hd, x + theme::kPadX, y + theme::kPadY, TL_DATUM, FONT_LABEL, s_cLab, 1);   // header over the red fill
+    spr.fillCircle(x + w - 9, Y(y + 10), 2, col(s_cDim));
+    const uint8_t* nf = (hero || w >= 80) && h >= 64 ? FONT_HERO : FONT_TITLE;   // short cards: the big digits hit the header
+    txtOutline(b, x + w - theme::kPadX, y + h - 6, BR_DATUM, nf, s_cInk, 2);   // always: no plain/outlined flip as the fill passes
 }
 
 static uint16_t ectColor(float c) {
@@ -1199,6 +1256,8 @@ static void wTemps(int x, int y, int w, int h) {
             int cx = x + theme::kPadX + r * cw;
             if (r == 3) snprintf(b, sizeof(b), "%.1f", s_trV);
             else        snprintf(b, sizeof(b), "%d" DEG, (int)s_trV);
+            if (r == 2 && D.hasHumidity && isfinite(D.humidityPct) && txtW(s_trLab, FONT_LABEL) > cw - 8)   // "CABIN · 55%" ran into VOLT
+            {   snprintf(s_cabLab, sizeof(s_cabLab), "CAB " DOT " %d%%", (int)lroundf(D.humidityPct)); s_trLab = s_cabLab; }
             txt(s_trLab, cx, y + theme::kPadY, TL_DATUM, FONT_LABEL, s_cLab);
             txt(b, cx - 1, y + 42, BL_DATUM, FONT_TITLE, (s_trC == s_cSeg || s_trC == theme::kCold) ? s_cInk : s_trC);
             segBar(cx, y + h - 13, 7, 5, 4, 2, (s_trV - s_trLo) / (s_trHi - s_trLo), s_trC);
@@ -1248,7 +1307,7 @@ static void wNotes(int x, int y, int w, int h) {
             if (I.msgs[m].acked) c = blend(s_cFill, c, 0.45f);     // acknowledged critical: still listed
             spr.fillRect(x + theme::kPadX, Y(ry + 3), 3, rowH - 6, col(c));
             txt(I.msgs[m].text, x + theme::kPadX + 8, ry + rowH / 2 + 1, ML_DATUM, f,
-                I.msgs[m].sev >= SEV_WARN ? c : s_cInk);
+                I.msgs[m].sev >= SEV_WARN ? c : theme::kAmber);   // amber, not the hero card's red ink: a tip must not out-shout a warning
         }
         restoreClip();
     }
@@ -1374,23 +1433,80 @@ static void resolvePalette(int i) {
 }
 
 static int elapsed(int i) { return (int)(s_now - s_bricks[i].t0) - s_bricks[i].delay; }
+static int s_spanX0 = 0, s_spanX1 = theme::kScreenW;
+// ── layout change as blocky particles ────────────────────────────────────────
+// While a card flies (same kMoveMs timing as before), it is a lattice of 4 px blocks in
+// its own colours: a kept card dissolves from its old rect and re-forms in the new one,
+// a new card assembles from a cloud around its rect. Paths are a pure function of the
+// particle index and the flight time (integer hash, no float trig), computed once per
+// frame into these arrays so every 40 px strip draws the same frame.
+static const int kPtMax = 900, kPtBlock = 2;          // 2 px blocks on a 2 px grid: fine, smooth steps
+static int16_t  s_ptX[kPtMax], s_ptY[kPtMax];
+static uint16_t s_ptC[kPtMax];
+static int      s_ptA[kMaxBricks], s_ptB[kMaxBricks];   // brick i's particles: [A, B)
+static int ptHash(int i, int k) {                        // 0 … 999, integer only (no overflow, same in the sim)
+    int a = (i * 73 + k * 151 + 17) % 997, b = (i * 37 + k * 53 + 11) % 991;
+    return (a * b) % 1000;
+}
+static void computeParticles() {
+    int n = 0;
+    for (int i = 0; i < s_brickCount; i++) {
+        s_ptA[i] = n; s_ptB[i] = n;
+        int el = elapsed(i);
+        if (!s_bricks[i].moving || el < 0) continue;
+        float t = el / (float)theme::kMoveMs;
+        if (t > 1.0f) t = 1.0f;
+        float tw = s_bricks[i].tw, th = s_bricks[i].th;
+        int pitch = (int)ceilf(sqrtf(tw * th / 220.0f));     // ≤ ~220 per card
+        if (pitch < 8) pitch = 8;
+        int cols = (int)(tw / pitch), rows = (int)(th / pitch);
+        if (cols < 1) cols = 1;
+        if (rows < 1) rows = 1;
+        uint8_t st = s_bricks[i].style;
+        // muted while travelling, settling to the card's colours on arrival: calm, not a firework
+        uint16_t edge0 = st == STYLE_CORAL ? theme::kCoral : role(st, R_INK);
+        uint16_t body0 = st == STYLE_CORAL ? theme::kCoralDeep : blend(role(st, R_FILL), role(st, R_INK), 0.30f);
+        float glow = 0.45f + 0.55f * t * t;
+        uint16_t edge = blend(theme::kBg, edge0, glow), body = blend(theme::kBg, body0, glow);
+        bool morph = s_bricks[i].morph != 0;
+        for (int gy = 0; gy < rows && n < kPtMax; gy++) {
+            for (int gx = 0; gx < cols && n < kPtMax; gx++) {
+                int pid = i * 389 + gy * cols + gx;
+                float u = (gx + 0.5f) / cols, v = (gy + 0.5f) / rows;
+                float dx = s_bricks[i].tx + u * tw, dy = s_bricks[i].ty + v * th;
+                float sx = dx + (ptHash(pid, 0) - 500) * 0.032f;   // new card: a ±16 px cloud
+                float sy = dy + (ptHash(pid, 1) - 500) * 0.032f;
+                if (morph) { sx = s_bricks[i].fx + u * s_bricks[i].fw; sy = s_bricks[i].fy + v * s_bricks[i].fh; }
+                float d = ptHash(pid, 2) * 0.00025f;               // start 0 … 25 % into the flight
+                float e = clamp01((t - d) / 0.75f); e = e * e * (3.0f - 2.0f * e);   // soft start and landing (no trig)
+                float wob = 4.0f * e * (1.0f - e) * (ptHash(pid, 3) - 500) * 0.008f;  // ±4 px drift mid-way
+                int px = (int)(sx + (dx - sx) * e + wob), py = (int)(sy + (dy - sy) * e - wob * 0.6f);
+                s_ptX[n] = (int16_t)(px & ~(kPtBlock - 1));         // on the block grid: crisp, no AA
+                s_ptY[n] = (int16_t)(py & ~(kPtBlock - 1));
+                s_ptC[n] = (gx == 0 || gy == 0 || gx == cols - 1 || gy == rows - 1) ? edge : body;
+                n++;
+            }
+        }
+        s_ptB[i] = n;
+    }
+}   // x-span of the strip being pushed: cards outside it aren't drawn
 
 static void drawBrick(int i) {
     int x = (int)s_bricks[i].x, y = (int)s_bricks[i].y, w = (int)s_bricks[i].w, h = (int)s_bricks[i].h;
     int el = elapsed(i);
     bool flying = s_bricks[i].moving && el >= 0;
     if (s_bricks[i].moving && el < 0 && !s_bricks[i].retained) return;   // waiting to fly in
-    if (w < 8 || h < 8) return;
-    if (y + h + 12 < s_bandY || y - 12 >= s_bandY + theme::kBandH) return;
-    if (flying) {
-        // bare wireframe with a lagging echo — "under the hood"
-        tweenRect(i, (el - theme::kEchoLagMs) / (float)theme::kMoveMs);
-        spr.drawRoundRect((int)s_tx, Y(s_ty), (int)s_tw, (int)s_th, theme::kRadius, theme::kWire);
-        spr.drawRoundRect(x, Y(y), w, h, theme::kRadius, theme::kWireHi);
-        spr.drawFastHLine(x + theme::kPadX, Y(y + theme::kPadY + 4), 26, theme::kWireHi);    // ghost label
-        spr.fillCircle(x + w - 9, Y(y + 10), 2, theme::kWireHi);                            // ghost dot
+    if (flying) {                                    // blocky particles on their way (computeParticles)
+        for (int k = s_ptA[i]; k < s_ptB[i]; k++) {
+            int py = s_ptY[k];
+            if (py + kPtBlock <= s_bandY || py >= s_bandY + theme::kBandH) continue;
+            spr.fillRect(s_ptX[k], py - s_bandY, kPtBlock, kPtBlock, s_ptC[k]);
+        }
         return;
     }
+    if (w < 8 || h < 8) return;
+    if (y + h + 12 < s_bandY || y - 12 >= s_bandY + theme::kBandH) return;
+    if (x + w + 12 <= s_spanX0 || x - 12 >= s_spanX1) return;   // not pushed this pass (only when nothing moves)
     resolvePalette(i);
     s_tileY = y; s_tileH = h;
     tileBody(x, y, w, h, s_cFill, s_cFill2);
@@ -1447,9 +1563,10 @@ static uint32_t brickKey(int i) {
         case W_GEAR:    k = mix(k, s_gearShown); k = mix(k, q(I.gearFit, 0.2f));
                         if (s_now - s_gearSwapMs < (uint32_t)theme::kGearSwapMs + 40) k = mix(k, s_now / 16); break;
         case W_GFORCE:  k = mix(k, s_gLatOnly); if (gWarnOn()) k = mix(k, (int32_t)(s_now / 62)); k = mix(k, q(s_v[V_LAT], 0.01f)); k = mix(k, q(s_v[V_LONG], 0.01f)); k = mix(k, s_gSeq); break;
-        case W_ALT:     k = mix(k, D.baroOk); k = mix(k, (int32_t)lroundf(s_alt)); k = mix(k, (int32_t)(s_altRate * 4.0f)); k = mix(k, s_sparkSeq); break;
-        case W_INCLINE: k = mix(k, (int32_t)lroundf(s_alt)); k = mix(k, I.gradeOk); k = mix(k, q(s_v[V_GRADE], 0.15f)); k = mix(k, q(D.baroKpa, 0.1f)); break;
-        case W_POWER:   k = mix(k, (int)lroundf(s_v[V_HP])); break;
+        case W_ALT:     k = mix(k, D.baroOk); k = mix(k, (int32_t)lroundf(s_alt)); k = mix(k, (int32_t)(s_altRate * 4.0f)); if (bh >= 70 && bw >= 100) k = mix(k, s_sparkSeq); break;   // micro-bars only there
+        case W_INCLINE: k = mix(k, (int32_t)lroundf(s_alt)); k = mix(k, I.gradeOk); k = mix(k, q(s_v[V_GRADE], 0.15f)); k = mix(k, q(D.baroKpa, 0.1f));
+                        k = mix(k, (int32_t)lroundf(atanf(s_v[V_GRADE] / 100.0f) * 572.9578f)); break;   // the shown 0.1 deg
+        case W_POWER:   k = mix(k, (int)lroundf(s_v[V_HP] * 0.5f)); break;   // 2 bhp steps: fewer full-card repaints while revving
         case W_NOTES:   k = mix(k, s_noteHash); k = mix(k, s_noteN);
                         for (int r = 0; r < s_noteN; r++) {          // live text (e.g. rising coolant), ack dimming
                             int m = s_notes[r];
@@ -1457,10 +1574,12 @@ static uint32_t brickKey(int i) {
                             for (int c = 0; c < 30 && I.msgs[m].text[c]; c++) k = mix(k, I.msgs[m].text[c]);
                         }
                         k = mix(k, scrollOffset(s_noteN * notesRowH(bw, bh) - notesBody(bh))); break;
-        case W_TEMPS:   k = mix(k, q(s_v[V_ECT], 1)); k = mix(k, q(s_v[V_IAT], 1)); k = mix(k, q(s_v[V_CAB], 1)); k = mix(k, D.hasHumidity ? (int32_t)lroundf(D.humidityPct) : -1);
-                        k = mix(k, q(s_v[V_VOLT], 0.1f)); k = mix(k, q(I.warmth, 0.125f)); break;
+        case W_TEMPS:   k = mix(k, (int)s_v[V_ECT]); k = mix(k, (int)s_v[V_IAT]); k = mix(k, (int)s_v[V_CAB]);   // truncated, as drawn (%d of (int))
+                        k = mix(k, D.hasHumidity ? (int32_t)lroundf(D.humidityPct) : -1);
+                        k = mix(k, q(s_v[V_VOLT], 0.1f)); k = mix(k, (int)(I.warmth * 8.0f)); k = mix(k, I.warmth < 1.0f); k = mix(k, I.running); break;
         case W_FUEL:    k = mix(k, engineOff()); k = mix(k, q(s_v[V_KMPL], 0.1f)); k = mix(k, q(s_v[V_TRIP], 0.1f)); k = mix(k, q(s_v[V_LPH], 0.1f));
-                        k = mix(k, I.lambda); k = mix(k, q(s_v[V_STFT], 2.5f)); k = mix(k, q(s_v[V_LTFT], 2.5f)); k = mix(k, s_sparkSeq); break;
+                        k = mix(k, I.lambda); k = mix(k, q(s_v[V_STFT], 2.5f)); k = mix(k, q(s_v[V_LTFT], 2.5f)); k = mix(k, I.kmplTrip > 0.0f);
+                        if (bh > 120) { k = mix(k, (int)s_v[V_STFT]); k = mix(k, (int)s_v[V_LTFT]); k = mix(k, s_sparkSeq); } break;   // trims + bars: hero only
         case W_ENGINE:  k = mix(k, q(D.rpm, 25)); k = mix(k, (int)D.speedKmh); k = mix(k, (int)D.mapKpa); k = mix(k, (int)D.loadPct);
                         k = mix(k, (int)D.throttlePct); k = mix(k, q(D.timingAdv, 0.5f)); k = mix(k, q(D.stftPct, 0.1f));
                         k = mix(k, q(D.ltftPct, 0.1f)); k = mix(k, q(D.o2UpV, 0.01f)); k = mix(k, q(D.o2DownV, 0.01f));
@@ -1545,85 +1664,302 @@ static uint32_t infoKey() {
     return k;
 }
 
-// ── splash: the coral card (deliberately long; everything else is snappy) ────
-//   IGNITION · ON                    01/01
-//   WELCOME TO
-//   HONDA                         ·  ▫
-//   A I R L I N E S                ▁▃▅
-static void drawSplash() {
-    int t = (int)(s_now - s_splashMs);
-    spr.fillSprite(theme::kBg);
-    const int m = 12;                                                 // equal margin on all four edges
-    const int cw = theme::kScreenW - 2 * m, ch = theme::kScreenH - 2 * m;
-    int cx = m;
-    if (t < 160) {                                                    // bare wireframe, then its echo
-        spr.drawRoundRect(cx, Y(m + 50 + t / 4), cw, ch, 10, theme::kWire);
-        spr.drawRoundRect(cx, Y(m + 50), cw, ch, 10, theme::kWireHi);
-        return;
+// ── splash: "dutta" assembles from particles, holds, then the camera dives between the t's ──
+//  0 … kAsmMs     ~600 particles, scattered over and well past the screen edges, curve in on their
+//                 own paths, orange turning white as they land; the backlight ramps up with them.
+//                 Near the end the solid word fades in over them.
+//  … + kHoldMs    the word holds in pure white: heavy slanted block face, red split shadow,
+//                 a scan line, the odd chromatic glitch
+//  … + kZoomMs    zoom into the dark gap between the two t's: the letters fly past the edges,
+//                 then the gauge's cards fly in (endSplash)
+// The face is built from convex pieces (counters are gaps between them) in a 10-unit-tall grid, sheared
+// for the slant. Particle targets are sampled from inside the pieces once, in startSplash; each
+// frame's positions are computed once (first band) and every band just draws them.
+static constexpr int kAsmMs = theme::kSplashAsmMs, kHoldMs = theme::kSplashHoldMs, kZoomMs = theme::kSplashZoomMs;
+static constexpr float kSlant = 0.26f;                       // italic shear, units of x per unit of height
+static constexpr float kUnit  = 6.8f;                        // px per glyph unit (word ~270 x 68 px)
+static const int kSplashPiece[] = {   // letter, point count, offset into kSplashPts
+    0,4,0,  0,5,8,  0,4,18,  0,5,26,
+    1,4,36,  1,4,44,  1,5,26,
+    2,4,52,  2,4,60,  2,5,68,
+    3,4,52,  3,4,60,  3,5,68,
+    4,5,78,  4,4,88,  4,5,96,  4,4,106,  4,5,114,
+};
+static constexpr int kSplashPieces = 18;
+static const float kSplashPts[] = {   // x,y pairs, letter-local units, y down, baseline 10
+    5,0.9f, 7,0, 7,10, 5,10,
+    0,3.8f, 0.8f,3, 5,3, 5,5, 0,5,
+    0,5, 2,5, 2,8, 0,8,
+    0,8, 5,8, 5,10, 0.8f,10, 0,9.2f,
+    0,3, 2,3, 2,8, 0,8,
+    5,3, 7,3, 7,10, 5,10,
+    1,1.3f, 3,0.3f, 3,8, 1,8,
+    0,3, 6,3, 5.4f,5, 0,5,
+    1,8, 6,8, 6,10, 1.8f,10, 1,9.2f,
+    0.6f,3, 6.2f,3, 7,3.8f, 7,5, 0.6f,5,
+    5,5, 7,5, 7,10, 5,10,
+    0,6.8f, 0.8f,6, 5,6, 5,7.4f, 0,7.4f,
+    0,7.4f, 2,7.4f, 2,8.6f, 0,8.6f,
+    0,8.6f, 5,8.6f, 5,10, 0.8f,10, 0,9.2f,
+};
+static const float kLetterX[5] = { 0.0f, 8.2f, 16.4f, 23.6f, 30.8f };   // letter origins, units
+static constexpr float kWordUnitsW = 37.8f + 10.0f * kSlant;
+static constexpr float kWordX0 = (theme::kScreenW - kWordUnitsW * kUnit) * 0.5f;
+static constexpr float kWordY0 = (theme::kScreenH - 10.0f * kUnit) * 0.5f - 4.0f;
+// glyph units (letter-local) -> screen px, sheared about the baseline
+static float glyphSX(int letter, float x, float y) { return kWordX0 + (kLetterX[letter] + x + (10.0f - y) * kSlant) * kUnit; }
+static float glyphSY(float y) { return kWordY0 + y * kUnit; }
+static bool insidePiece(int pc, float x, float y) {          // letter-local units, convex test
+    int n = kSplashPiece[pc * 3 + 1], o = kSplashPiece[pc * 3 + 2];
+    int sgn = 0;
+    for (int k = 0; k < n; k++) {
+        float ax = kSplashPts[o + 2 * k], ay = kSplashPts[o + 2 * k + 1];
+        int k2 = (k + 1) % n;
+        float bx = kSplashPts[o + 2 * k2], by = kSplashPts[o + 2 * k2 + 1];
+        float cr = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+        int sg = cr > 0.0f ? 1 : (cr < 0.0f ? -1 : 0);
+        if (sg == 0) continue;
+        if (sgn == 0) sgn = sg; else if (sg != sgn) return false;
     }
-    float rise = easeOutBack((t - 160) / 650.0f);
-    int cy = m + (int)((1.0f - rise) * 50);
-    float out = clamp01((t - (theme::kSplashMs - 500)) / 500.0f);   // glitch-out at the end
-    uint16_t fill = blend(theme::kCoral, theme::kGhost, out);
-    uint16_t fill2 = blend(theme::kCoralDeep, theme::kGhost, out);
-    uint16_t bodyTop = blend(theme::kBg, fill, 1.0f - out * out);
-    uint16_t bodyBot = blend(theme::kBg, fill2, 1.0f - out * out);
-    if (out > 0.0f) {                                                 // red/amber split while it dies
-        int sh = 1 + (int)(out * 4);
-        spr.drawRoundRect(cx - sh, Y(cy), cw, ch, 10, blend(theme::kBg, theme::kSplitR, 1.0f - out));
-        spr.drawRoundRect(cx + sh, Y(cy), cw, ch, 10, blend(theme::kBg, theme::kSplitA, 1.0f - out));
+    return true;
+}
+static bool insideLetter(int letter, float x, float y) {
+    for (int pc = 0; pc < kSplashPieces; pc++)
+        if (kSplashPiece[pc * 3] == letter && insidePiece(pc, x, y)) return true;
+    return false;
+}
+// one piece, filled as a triangle fan; zoom scale zs about (zx, zy), offset (ox, oy)
+// The word is drawn from up to 3 prepared copies per frame (shadow, glitch, white). Each copy's
+// edges are set up once per frame in screen space (24.8 fixed point, rows clipped to the screen),
+// then every strip fills its rows with integer math only: the C3 has no FPU.
+static constexpr int kWSlots = 3, kWEdge = 6;
+static int16_t s_eY0[kWSlots * kSplashPieces * kWEdge], s_eY1[kWSlots * kSplashPieces * kWEdge];
+static int32_t s_eX[kWSlots * kSplashPieces * kWEdge], s_eDx[kWSlots * kSplashPieces * kWEdge];
+static int16_t s_pcR0[kWSlots * kSplashPieces], s_pcR1[kWSlots * kSplashPieces];
+static void splashPrep(int slot, float ox, float oy, float zs, float zx, float zy) {
+    for (int pc = 0; pc < kSplashPieces; pc++) {
+        int letter = kSplashPiece[pc * 3], n = kSplashPiece[pc * 3 + 1], o = kSplashPiece[pc * 3 + 2];
+        float vx[6], vy[6], xmin = 1e9f, xmax = -1e9f;
+        for (int k = 0; k < n; k++) {
+            float x = glyphSX(letter, kSplashPts[o + 2 * k], kSplashPts[o + 2 * k + 1]) + ox;
+            float y = glyphSY(kSplashPts[o + 2 * k + 1]) + oy;
+            vx[k] = zx + (x - zx) * zs; vy[k] = zy + (y - zy) * zs;
+            if (vx[k] < xmin) xmin = vx[k];
+            if (vx[k] > xmax) xmax = vx[k];
+        }
+        int pi = slot * kSplashPieces + pc, r0 = theme::kScreenH, r1 = 0;
+        for (int k = 0; k < kWEdge; k++) {
+            int ei = pi * kWEdge + k;
+            s_eY0[ei] = 0; s_eY1[ei] = 0;
+            if (k >= n || xmax < 0.0f || xmin >= theme::kScreenW) continue;
+            int k2 = k + 1 < n ? k + 1 : 0;
+            float ay = vy[k], by = vy[k2], ax = vx[k], bx = vx[k2];
+            if (ay == by) continue;
+            float lo = ay < by ? ay : by, hi = ay < by ? by : ay;
+            int e0 = (int)ceilf(lo - 0.5f), e1 = (int)ceilf(hi - 0.5f);   // rows whose centre is in [lo, hi)
+            if (e0 < 0) e0 = 0;
+            if (e1 > theme::kScreenH) e1 = theme::kScreenH;
+            if (e0 >= e1) continue;
+            float slope = (bx - ax) / (by - ay);
+            float xs = ax + (e0 + 0.5f - ay) * slope;
+            if (xs > 16000.0f) xs = 16000.0f;
+            if (xs < -16000.0f) xs = -16000.0f;
+            if (slope > 30000.0f) slope = 30000.0f;
+            if (slope < -30000.0f) slope = -30000.0f;
+            s_eY0[ei] = (int16_t)e0; s_eY1[ei] = (int16_t)e1;
+            s_eX[ei] = (int32_t)(xs * 256.0f); s_eDx[ei] = (int32_t)(slope * 256.0f);
+            if (e0 < r0) r0 = e0;
+            if (e1 > r1) r1 = e1;
+        }
+        s_pcR0[pi] = (int16_t)r0; s_pcR1[pi] = (int16_t)r1;
     }
-    tileBody(cx, cy, cw, ch, bodyTop, bodyBot);
-    s_cFill = bodyTop; s_cFill2 = bodyBot; s_tileY = cy; s_tileH = ch;
-    if (out < 0.9f) hatch(cx + cw / 2, cy + 8, cw / 2 - 8, ch - 16, blend(bodyBot, theme::kCoralDeep, 0.35f));
-    s_alpha = (1.0f - out) * clamp01((t - 500) / 300.0f);
-    txt("IGNITION " DOT " ON", cx + 16, cy + 14, TL_DATUM, FONT_LABEL, theme::kCoralLabel);
-    txt("V" FW_VERSION, cx + cw - 16, cy + 14, TR_DATUM, FONT_LABEL, theme::kCoralLabel);
-    s_alpha = 1.0f - out;
-    // heavy two-line title, letters arrive one by one through a wireframe cell
-    char c1[2] = {0, 0};
-    for (int line = 0; line < 2; line++) {
-        const char* s = line == 0 ? "WELCOME TO" : "HONDA";
-        int x = cx + 16, y = cy + ch / 2 + (line == 0 ? 2 : 32);   // title sits just below centre
-        for (int i = 0; s[i]; i++) {
-            c1[0] = s[i];
-            int w = advance(c1, FONT_TITLE);
-            int ti = t - 650 - (line * 10 + i) * 70;
-            if (ti > 0 && s[i] != ' ') {
-                if (ti < 120) spr.drawRect(x, Y(y - 18), w - 1, 20, blend(bodyTop, theme::kInk, 0.5f * (1.0f - out)));
-                else {
-                    float keep = s_alpha;
-                    s_alpha = keep * clamp01((ti - 120) / 180.0f);
-                    txt(c1, x, y, BL_DATUM, FONT_TITLE, theme::kInk);
-                    s_alpha = keep;
-                }
+}
+static void splashFill(int slot, uint16_t c) {               // this strip's rows of a prepared copy
+    int b0 = s_bandY, b1 = s_bandY + theme::kBandH;
+    for (int pc = 0; pc < kSplashPieces; pc++) {
+        int pi = slot * kSplashPieces + pc;
+        int r0 = s_pcR0[pi] > b0 ? s_pcR0[pi] : b0, r1 = s_pcR1[pi] < b1 ? s_pcR1[pi] : b1;
+        for (int r = r0; r < r1; r++) {
+            int xl = 0x7FFFFFFF, xr = -0x7FFFFFFF;
+            for (int k = 0; k < kWEdge; k++) {
+                int ei = pi * kWEdge + k;
+                if (r < s_eY0[ei] || r >= s_eY1[ei]) continue;
+                int x = s_eX[ei] + (r - s_eY0[ei]) * s_eDx[ei];
+                if (x < xl) xl = x;
+                if (x > xr) xr = x;
             }
-            x += w;
+            if (xr <= xl) continue;
+            int a = (xl + 128) >> 8, b = (xr + 128) >> 8;
+            if (a < 0) a = 0;
+            if (b > theme::kScreenW) b = theme::kScreenW;
+            if (b > a) spr.drawFastHLine(a, r - s_bandY, b - a, c);
         }
     }
-    // the joke, small and wide like the reel's "TAP TO OPEN"
-    const char* air = "AIRLINES";
-    int ax = cx + 16;
-    for (int i = 0; air[i]; i++) {
-        c1[0] = air[i];
-        float keep = s_alpha;
-        s_alpha = keep * clamp01((t - 2050 - i * 110) / 300.0f);
-        txt(c1, ax, cy + ch - 20, ML_DATUM, FONT_LABEL, theme::kCoralLabel);
-        s_alpha = keep;
-        ax += advance(c1, FONT_LABEL) + 6;
+}
+
+static float hash01(int i, int k) {                          // stable pseudo-random 0..1 (same in the sim)
+    float v = sinf(i * 12.9898f + k * 78.233f) * 43758.5453f;
+    return v - floorf(v);
+}
+// particles: targets + flight parameters (startSplash), positions per frame (first band).
+// The C3 has no FPU, so the per-frame path is integer only: 10-bit progress, lookup tables for
+// the easing, the sideways bow and the orange -> white colour ramp (filled once in splashInit).
+static constexpr int kMaxP = 720;                    // 3.5 px pitch fills all five letters with ~708
+static int16_t  s_qSx[kMaxP], s_qSy[kMaxP], s_qTx[kMaxP], s_qTy[kMaxP], s_qNx[kMaxP], s_qNy[kMaxP], s_qSw[kMaxP];
+static uint16_t s_qDel[kMaxP];
+static int32_t  s_qDurInv[kMaxP];                    // (1 << 20) / flight ms: progress = (dt * inv) >> 10, 0 … 1024
+static uint8_t  s_qWait[kMaxP];                      // 1 = a spark that hangs visible before it flies
+static int16_t  s_lutE[257], s_lutBow[257];          // easeOutCubic and 4·e·(1-e), 0 … 1024
+static uint16_t s_lutC[33];                          // colour by eased progress (e >> 5)
+static int16_t  s_pX[kMaxP], s_pY[kMaxP];
+static uint8_t  s_pS[kMaxP];
+static uint16_t s_pC[kMaxP];
+static int      s_pN = 0;
+static void splashInit() {
+    for (int k = 0; k <= 256; k++) {
+        float e = easeOutCubic(k / 256.0f);
+        s_lutE[k] = (int16_t)lroundf(e * 1024.0f);
+        s_lutBow[k] = (int16_t)lroundf(4.0f * e * (1.0f - e) * 1024.0f);
     }
-    // micro bars + twinkling pixel glyphs (the reel's card decorations)
-    for (int k = 0; k < 4; k++) {
-        int bh = 3 + ((k * 5 + t / 110) % 9);
-        spr.fillRect(cx + cw - 32 + k * 4, Y(cy + ch - 14 - bh), 2, bh, blend(bodyBot, theme::kInk, 0.8f * (1.0f - out)));
+    for (int k = 0; k <= 32; k++) {
+        float w = clamp01((k / 32.0f - 0.55f) / 0.45f);       // orange, turning white as it lands
+        s_lutC[k] = blend(theme::kOrange, 0xFFFF, w * w);
     }
-    const int gx[5] = {196, 220, 232, 208, 244};
-    const int gy[5] = {66, 54, 78, 90, 68};
-    for (int k = 0; k < 5; k++) {
-        if (((t / 170) + k * 3) % 5 == 0) continue;
-        spr.fillRect(cx + gx[k], Y(cy + gy[k]), 2, 3 + (k % 2) * 3, blend(bodyTop, theme::kInk, 0.45f * (1.0f - out)));
+    s_pN = 0;
+    const float g = 3.5f / kUnit;                            // sample pitch: one particle per 3.5 px (all 5 letters fit kMaxP)
+    for (int letter = 0; letter < 5; letter++)
+        for (float y = 0.15f; y < 10.0f; y += g)
+            for (float x = 0.15f; x < 7.0f; x += g) {
+                if (!insideLetter(letter, x, y) || s_pN >= kMaxP) continue;
+                int i = s_pN++;
+                float tx = glyphSX(letter, x, y) - 1.0f, ty = glyphSY(y) - 1.0f;
+                float ang = hash01(i, 3) * 6.2832f, rad = 190.0f + hash01(i, 4) * 170.0f;
+                float sx = theme::kScreenW * 0.5f + cosf(ang) * rad * 1.3f, sy = theme::kScreenH * 0.5f + sinf(ang) * rad;
+                float dx = tx - sx, dy = ty - sy, dl = sqrtf(dx * dx + dy * dy) + 1e-3f;
+                s_qTx[i] = (int16_t)lroundf(tx); s_qTy[i] = (int16_t)lroundf(ty);
+                s_qSx[i] = (int16_t)lroundf(sx); s_qSy[i] = (int16_t)lroundf(sy);
+                s_qNx[i] = (int16_t)lroundf(-dy / dl * 256.0f); s_qNy[i] = (int16_t)lroundf(dx / dl * 256.0f);   // unit normal ×256
+                s_qDel[i] = (uint16_t)(hash01(i, 1) * 700.0f);
+                s_qDurInv[i] = (int32_t)(1048576 / (800 + (int)(hash01(i, 2) * 300.0f)));
+                s_qSw[i] = (int16_t)lroundf((hash01(i, 5) - 0.5f) * 140.0f);
+                s_qWait[i] = hash01(i, 6) > 0.4f ? 0 : 1;
+            }
+}
+static void splashParticles(int t) {                         // positions + colours, once per frame (integer only)
+    for (int i = 0; i < s_pN; i++) {
+        int dt = t - s_qDel[i];
+        if (dt <= 0) {                                       // not launched: most wait unseen, a few sparks hang
+            s_pX[i] = s_qSx[i]; s_pY[i] = s_qSy[i];
+            s_pS[i] = s_qWait[i] ? 2 : 0; s_pC[i] = theme::kRedDeep;
+            continue;
+        }
+        int u = (dt * s_qDurInv[i]) >> 10;
+        if (u > 1024) u = 1024;
+        int li = u >> 2, e = s_lutE[li], bow = (s_qSw[i] * s_lutBow[li]) >> 10;
+        s_pX[i] = (int16_t)(s_qSx[i] + (((s_qTx[i] - s_qSx[i]) * e) >> 10) + ((s_qNx[i] * bow) >> 8));
+        s_pY[i] = (int16_t)(s_qSy[i] + (((s_qTy[i] - s_qSy[i]) * e) >> 10) + ((s_qNy[i] * bow) >> 8));
+        s_pS[i] = e > 512 ? 3 : 2;                           // 2-3 px: readable on the 2.8" panel
+        s_pC[i] = s_lutC[e >> 5];
     }
-    s_alpha = 1.0f;
+}
+
+static float splashZoomScale() {
+    float zu = clamp01(((int)(s_now - s_splashMs) - (kAsmMs + kHoldMs)) / (float)kZoomMs);
+    return zu > 0.0f ? powf(30.0f, zu * zu) : 1.0f;
+}
+static bool splashWindowIn(int y0, int y1) {          // does the dive's window reach rows [y0, y1)?
+    float zs = splashZoomScale(), zy = glyphSY(6.5f);
+    float top = zy + (kWordY0 - zy) * zs, bot = zy + (kWordY0 + 10.0f * kUnit - zy) * zs;
+    return bot >= y0 && top < y1;
+}
+// per-frame splash state, set by splashFrame() before the strips are drawn
+static float    s_sfZs = 1.0f;
+static int      s_sfT = 0;
+static bool     s_sfShadow = false, s_sfGlitch = false;
+static uint16_t s_sfShC = 0, s_sfWc = 0, s_sfGlC = 0;
+static float    s_sfSolid = 0.0f;
+static int32_t  s_mkL0 = 0, s_mkLd = 0, s_mkR0 = 0, s_mkRd = 0;   // window edges per screen row, 24.8
+static int      s_mkTop = 0, s_mkBot = 0;
+static void splashFrame(bool overlay) {
+    int t = (int)(s_now - s_splashMs);
+    s_sfT = t;
+    const int tHold = kAsmMs, tZoom = kAsmMs + kHoldMs;
+    if (!overlay && t < tHold + 200) splashParticles(t);
+    float zx = glyphSX(2, 6.6f, 6.5f), zy = glyphSY(6.5f);   // zoom centre: the gap between the t's
+    float zu = clamp01((t - tZoom) / (float)kZoomMs);
+    float zs = zu > 0.0f ? powf(30.0f, zu * zu) : 1.0f;      // accelerating dive
+    s_sfZs = zs;
+    float fadeOut = overlay ? 0.0f : clamp01((zu - 0.6f) / 0.4f);
+    float solid = clamp01((t - (tHold - 300)) / 300.0f);     // the solid word fades in over the particles
+    s_sfSolid = solid;
+    int gslot = t / 80;
+    bool glitch = t > tHold + 250 && t < tZoom && hash01(gslot, 7) > 0.88f;
+    s_sfGlitch = glitch && zs < 2.0f;
+    s_sfShadow = solid > 0.0f && zs < 2.0f;
+    if (s_sfShadow) {
+        float sh = glitch ? 6.0f : 3.0f;
+        s_sfShC = blend(theme::kBg, theme::kSplitR, (glitch ? 0.9f : 0.6f) * solid * (1.0f - fadeOut));
+        splashPrep(0, -sh, 1.0f, zs, zx, zy);
+    }
+    if (s_sfGlitch) { s_sfGlC = blend(theme::kBg, theme::kSplitA, 0.7f); splashPrep(1, 4.0f, -1.0f, zs, zx, zy); }
+    if (solid > 0.0f) {
+        s_sfWc = blend(theme::kBg, 0xFFFF, solid * (1.0f - fadeOut));
+        splashPrep(2, glitch && hash01(gslot, 9) > 0.5f ? 2.0f : 0.0f, 0.0f, zs, zx, zy);
+    }
+    if (overlay) {                                           // the window between the t's: two lines in y
+        float gy0 = (zy + (0.0f - zy) / zs - kWordY0) / kUnit, gy1 = (zy + (1.0f - zy) / zs - kWordY0) / kUnit;
+        float l0 = zx + (glyphSX(2, 3.0f, gy0) - zx) * zs, l1 = zx + (glyphSX(2, 3.0f, gy1) - zx) * zs;
+        float q0 = zx + (glyphSX(2, 8.2f, gy0) - zx) * zs, q1 = zx + (glyphSX(2, 8.2f, gy1) - zx) * zs;
+        s_mkL0 = (int32_t)(l0 * 256.0f); s_mkLd = (int32_t)((l1 - l0) * 256.0f);
+        s_mkR0 = (int32_t)(q0 * 256.0f); s_mkRd = (int32_t)((q1 - q0) * 256.0f);
+        float top = zy + (kWordY0 - zy) * zs, bot = zy + (kWordY0 + 10.0f * kUnit - zy) * zs;
+        s_mkTop = top < -1.0f ? -1 : (int)top; s_mkBot = bot > theme::kScreenH + 1 ? theme::kScreenH + 1 : (int)bot;
+    }
+}
+// the dive's window already covers the whole screen: nothing of the word is left to see
+static bool splashWindowFull() {
+    if (s_mkTop > 0 || s_mkBot < theme::kScreenH) return false;
+    int lTop = s_mkL0, lBot = s_mkL0 + (theme::kScreenH - 1) * s_mkLd;
+    int rTop = s_mkR0, rBot = s_mkR0 + (theme::kScreenH - 1) * s_mkRd;
+    return lTop < 0 && lBot < 0 && rTop >= theme::kScreenW * 256 && rBot >= theme::kScreenW * 256;
+}
+static void drawSplash(bool overlay) {   // one strip; overlay: the dive, drawn over the gauge cluster
+    int t = s_sfT;
+    const int tHold = kAsmMs;
+    if (!overlay) spr.fillSprite(theme::kBg);
+    if (overlay) {                                           // dive: black outside the window between the t's
+        for (int r = 0; r < theme::kBandH; r++) {
+            int y = s_bandY + r;
+            if (y < s_mkTop || y > s_mkBot) { spr.drawFastHLine(0, r, theme::kScreenW, theme::kBg); continue; }
+            int il = (s_mkL0 + y * s_mkLd) >> 8, ir = ((s_mkR0 + y * s_mkRd) >> 8) + 1;
+            if (il > 0) spr.drawFastHLine(0, r, il < theme::kScreenW ? il : theme::kScreenW, theme::kBg);
+            if (ir < theme::kScreenW) spr.drawFastHLine(ir > 0 ? ir : 0, r, theme::kScreenW - (ir > 0 ? ir : 0), theme::kBg);
+        }
+    }
+    if (!overlay && s_sfSolid < 1.0f) {                      // particles
+        for (int i = 0; i < s_pN; i++) {
+            int sz = s_pS[i]; if (!sz) continue;
+            int y = s_pY[i];
+            if (y + sz <= s_bandY || y >= s_bandY + theme::kBandH) continue;
+            spr.fillRect(s_pX[i], y - s_bandY, sz, sz, s_pC[i]);
+        }
+    }
+    if (s_sfSolid > 0.0f) {
+        if (s_sfShadow) splashFill(0, s_sfShC);
+        if (s_sfGlitch) splashFill(1, s_sfGlC);
+        splashFill(2, s_sfWc);
+        // scan line: a pure green line sweeping down through the white word
+        if (!overlay && t > tHold && s_sfZs < 1.05f) {
+            int sy = (int)(kWordY0 - 6 + fmodf((t - tHold) * (10.0f * kUnit + 12) / theme::kSplashScanMs, 10.0f * kUnit + 12));
+            if (sy >= s_bandY && sy < s_bandY + theme::kBandH)
+                spr.drawFastHLine(0, sy - s_bandY, theme::kScreenW, 0x07E0);
+        }
+    }
+    if (!overlay && t > tHold && s_sfZs < 1.05f) {           // version, tiny, bottom-right
+        s_alpha = clamp01((t - tHold) / 400.0f);
+        txt("V" FW_VERSION, theme::kScreenW - 10, theme::kScreenH - 8, BR_DATUM, FONT_LABEL, theme::kLabel);
+        s_alpha = 1.0f;
+    }
 }
 
 // Backlight at power-on and on a wake: off through panel init / sleep-out (an
@@ -1640,9 +1976,11 @@ static uint8_t dutyNow() {
 }
 static void backlightBoot(uint32_t now) {
     if (s_blLive) return;
-    if (!s_blFadeMs) s_blFadeMs = now | 1;
-    float f = clamp01((now - s_blFadeMs) / 250.0f);
-    backlight((uint8_t)(dutyNow() * f * f + 0.5f));
+    if (!s_blFadeMs) s_blFadeMs = now ? now : 1;   // never 0, never in the future
+    // splash: starts 100 ms after the first frame and ramps over 2.5 s, past the particles' landing
+    float f = s_splash ? clamp01(((float)(now - s_blFadeMs) - 100.0f) / 2500.0f)
+                       : clamp01((now - s_blFadeMs) / 250.0f);
+    backlight((uint8_t)(dutyNow() * powf(f, 2.2f) + 0.5f));                     // perceptual (gamma 2.2) ramp
     if (f >= 1.0f) s_blLive = true;
 }
 // after a frame: finish the fade-in, then follow BRIGHTNESS (SETTINGS, console) and the peek dim
@@ -1663,6 +2001,7 @@ static void backlight(uint8_t duty) {
 }
 
 static void endSplash();
+static void splashStat(uint32_t now);
 
 // ── legend chip (top right): what each button does on this page ──────────────
 // Mirrors the panel: a big ring top-right for A, a small ring bottom-left for B.
@@ -1766,6 +2105,9 @@ static int      s_trN = 0;                                   // 0 = not loaded /
 static bool     s_trFail = false;
 static uint32_t s_traceSeq = 0;
 static float    s_trKmh[kTraceN], s_trRpm[kTraceN], s_trLat[kTraceN], s_trLon[kTraceN];
+static float    s_trTps[kTraceN], s_trHp[kTraceN], s_trEct[kTraceN], s_trGrade[kTraceN], s_trKmpl[kTraceN];
+static bool     s_trHasEcu = false, s_trHasGrade = false;
+constexpr float kNoVal = -999.0f;                            // a bucket with no valid sample: the line breaks there
 static float    s_trDur = 0, s_trDist = 0, s_trPkKmh = 0, s_trPkRpm = 0, s_trPkLat = 0, s_trPkAcc = 0, s_trPkBrk = 0, s_trPkHp = 0;
 static int      s_trMarks = 0;
 void runListClear() { s_runListN = 0; s_runListSeq++; }
@@ -1776,7 +2118,12 @@ void runListAdd(uint16_t run, uint32_t bytes) {
 int runListCount() { return s_runListN; }
 uint16_t runListRun(int i) { return i >= 0 && i < s_runListN ? s_runList[i] : 0; }
 int traceMax() { return kTraceN; }
-void traceBegin(uint16_t run) { s_trRun = run; s_trN = 0; s_trFail = false; s_traceSeq++; }
+void traceBegin(uint16_t run) { s_trRun = run; s_trN = 0; s_trFail = false; s_trHasEcu = s_trHasGrade = false; s_traceSeq++; }
+void tracePoint2(int i, float tps, float hp, float ect, float grade, float kmpl) {
+    if (i < 0 || i >= kTraceN) return;
+    s_trTps[i] = tps; s_trHp[i] = hp; s_trEct[i] = ect; s_trGrade[i] = grade; s_trKmpl[i] = kmpl;
+}
+void traceHas(bool ecu, bool grade) { s_trHasEcu = ecu; s_trHasGrade = grade; }
 void tracePoint(int i, float kmh, float rpm, float latG, float longG) {
     if (i < 0 || i >= kTraceN) return;
     s_trKmh[i] = kmh; s_trRpm[i] = rpm; s_trLat[i] = latG; s_trLon[i] = longG;
@@ -1789,7 +2136,7 @@ void traceEnd(int n, float durS, float distKm, float pkKmh, float pkRpm, float p
 }
 void traceFail(uint16_t run) { s_trRun = run; s_trN = 0; s_trFail = true; s_traceSeq++; }
 
-static const char* kChartName[4] = { "SUMMARY", "SPEED", "RPM", "G-G" };
+static const char* kChartName[9] = { "SUMMARY", "SPEED", "RPM", "THROTTLE", "BHP", "MILEAGE", "COOLANT", "GRADE", "G-G" };
 static void drawRunList() {
     s_cFill = theme::kBg; s_cFill2 = theme::kBg; s_tileY = 0; s_tileH = theme::kScreenH;
     if (s_bandY == 0) txt("SETTINGS " DOT " RECORDINGS", theme::kMargin + 4, 11, TL_DATUM, FONT_LABEL, theme::kAmber);
@@ -1821,14 +2168,15 @@ static void drawRunList() {
         txt(b, x + w - 10, y + h / 2, MR_DATUM, FONT_LABEL, lab);
     }
 }
-// one line chart across the plot box, 0 … top
-static void chartLine(const float* v, int n, float top, int X0, int Y0, int X1, int Y1, uint16_t c) {
-    float px = 0, py = 0;
+// one line chart across the plot box, lo … hi; kNoVal points break the line
+static void chartLine(const float* v, int n, float lo, float hi, int X0, int Y0, int X1, int Y1, uint16_t c) {
+    float px = 0, py = 0; bool have = false;
     for (int i = 0; i < n; i++) {
+        if (v[i] <= kNoVal + 1.0f) { have = false; continue; }
         float x = X0 + (X1 - X0) * (n > 1 ? i / (float)(n - 1) : 0.0f);
-        float y = Y1 - (Y1 - Y0) * clamp01(v[i] / top);
-        if (i > 0) spr.drawWideLine(px, Y(py), x, Y(y), 2.0f, c, theme::kBg);
-        px = x; py = y;
+        float y = Y1 - (Y1 - Y0) * clamp01((v[i] - lo) / (hi - lo));
+        if (have) spr.drawWideLine(px, Y(py), x, Y(y), 2.0f, c, theme::kBg);
+        px = x; py = y; have = true;
     }
 }
 static void drawRunCharts() {
@@ -1836,7 +2184,7 @@ static void drawRunCharts() {
     char b[48];
     int ch = shell::viewChart();
     if (s_bandY == 0) {
-        snprintf(b, sizeof(b), "RUN %04u " DOT " %s", (unsigned)s_trRun, kChartName[ch]);
+        snprintf(b, sizeof(b), "RUN %04u " DOT " %s " DOT " %d/%d", (unsigned)s_trRun, kChartName[ch], ch + 1, kViewCharts);
         txt(b, theme::kMargin + 4, 11, TL_DATUM, FONT_LABEL, theme::kAmber);
     }
     if (s_trFail || s_trN < 2) {
@@ -1870,20 +2218,43 @@ static void drawRunCharts() {
         }
         return;
     }
-    if (ch == 1 || ch == 2) {                                // SPEED / RPM over the run
-        const float* v = ch == 1 ? s_trKmh : s_trRpm;
-        float pk = ch == 1 ? s_trPkKmh : s_trPkRpm;
-        float step = ch == 1 ? 20.0f : 1000.0f;
-        float top = step * ceilf(fmaxf(pk, step) / step);
+    if (ch >= 1 && ch <= 7) {                                // a value over the run
+        const float* v = s_trKmh; const char* unit = "KM/H"; float step = 20.0f; uint16_t c = theme::kOrange;
+        bool ecuCh = true, signedCh = false, showAvg = false;
+        switch (ch) {
+            case 1: v = s_trKmh;   unit = "KM/H"; step = 20.0f;   c = theme::kOrange; break;
+            case 2: v = s_trRpm;   unit = "RPM";  step = 1000.0f; c = theme::kRed;    break;
+            case 3: v = s_trTps;   unit = "THROTTLE %"; step = 25.0f; c = theme::kAmber; showAvg = true; break;
+            case 4: v = s_trHp;    unit = "BHP";  step = 20.0f;   c = theme::kRedHot; break;
+            case 5: v = s_trKmpl;  unit = "KM/L"; step = 5.0f;    c = theme::kAmber;  showAvg = true; break;
+            case 6: v = s_trEct;   unit = "COOLANT C"; step = 20.0f; c = theme::kOrange; break;
+            default: v = s_trGrade; unit = "GRADE %"; step = 5.0f; c = theme::kAmber; ecuCh = false; signedCh = true; break;
+        }
+        bool ok = ch == 7 ? s_trHasGrade : (ch == 1 || ch == 2 || !ecuCh || s_trHasEcu);
+        float mn = 1e9f, mx = -1e9f, sum = 0; int cnt = 0;
+        for (int i = 0; i < s_trN; i++) if (v[i] > kNoVal + 1.0f) { mn = fminf(mn, v[i]); mx = fmaxf(mx, v[i]); sum += v[i]; cnt++; }
+        if (!ok || cnt < 2) {
+            txt(ch == 7 ? "NO GRADE DATA IN THIS RUN" : "NO ECU DATA IN THIS RUN", theme::kScreenW / 2, 110, MC_DATUM, FONT_TEXT, theme::kLabel);
+            txt(ch == 7 ? "NEEDS ECU SPEED + A LEVELLED IMU" : "RECORDED WITHOUT THE OBD LINK", theme::kScreenW / 2, 132, MC_DATUM, FONT_LABEL, theme::kLabel);
+            return;
+        }
+        float hi = step * ceilf(fmaxf(mx, step) / step);
+        float lo = 0.0f;
+        if (ch == 6) { lo = step * floorf(mn / step); if (hi - lo < 2 * step) hi = lo + 2 * step; }
+        if (signedCh) { float m = step * ceilf(fmaxf(fmaxf(fabsf(mn), fabsf(mx)), step) / step); lo = -m; hi = m; }
         for (int k = 0; k <= 4; k++) {
             int y = Y1 - (Y1 - Y0) * k / 4;
-            if (y >= s_bandY && y < s_bandY + theme::kBandH) spr.drawFastHLine(X0, y - s_bandY, X1 - X0, grid);
-            snprintf(b, sizeof(b), "%d", (int)lroundf(top * k / 4));
+            if (y >= s_bandY && y < s_bandY + theme::kBandH) spr.drawFastHLine(X0, y - s_bandY, X1 - X0, (signedCh && k == 2) ? theme::kLabel : grid);
+            snprintf(b, sizeof(b), "%d", (int)lroundf(lo + (hi - lo) * k / 4));
             txt(b, X0 - 6, y, MR_DATUM, FONT_LABEL, theme::kLabel);
         }
-        chartLine(v, s_trN, top, X0, Y0, X1, Y1, ch == 1 ? theme::kOrange : theme::kRed);
-        if (s_trDur >= 60.0f) snprintf(b, sizeof(b), "%s " DOT " PEAK %d " DOT " %d:%02d", ch == 1 ? "KM/H" : "RPM", (int)lroundf(pk), (int)(s_trDur / 60), (int)s_trDur % 60);
-        else snprintf(b, sizeof(b), "%s " DOT " PEAK %d " DOT " %d S", ch == 1 ? "KM/H" : "RPM", (int)lroundf(pk), (int)s_trDur);
+        chartLine(v, s_trN, lo, hi, X0, Y0, X1, Y1, c);
+        char t[16];
+        if (s_trDur >= 60.0f) snprintf(t, sizeof(t), "%d:%02d", (int)(s_trDur / 60), (int)s_trDur % 60);
+        else snprintf(t, sizeof(t), "%d S", (int)s_trDur);
+        if (signedCh)     snprintf(b, sizeof(b), "%s " DOT " MAX %+.1f " DOT " MIN %+.1f " DOT " %s", unit, mx, mn, t);
+        else if (showAvg) snprintf(b, sizeof(b), "%s " DOT " AVG %.1f " DOT " MAX %.0f " DOT " %s", unit, sum / cnt, mx, t);
+        else              snprintf(b, sizeof(b), "%s " DOT " PEAK %d " DOT " %s", unit, (int)lroundf(mx), t);
         txt(b, X1, 208, BR_DATUM, FONT_LABEL, theme::kLabel);
         return;
     }
@@ -1892,7 +2263,13 @@ static void drawRunCharts() {
     float sc = R / 0.8f;                                     // ±0.8 g across the box
     if (cy >= s_bandY && cy < s_bandY + theme::kBandH) spr.drawFastHLine(cx - R, cy - s_bandY, 2 * R, grid);
     vrun(cx, cy - R, cy + R, grid);
-    spr.drawEllipse(cx, Y(cy), (int)(vehicle::kGLimLat * sc), (int)(vehicle::kGLimAccel * sc), theme::kRedDim);
+    for (int k = 0; k < 48; k++) {                           // your limit: accel limit above, brake limit below
+        float a0 = k * 6.2831853f / 48, a1 = (k + 1) * 6.2831853f / 48;
+        float c0 = cosf(a0), c1 = cosf(a1);
+        float x0 = cx + sinf(a0) * vehicle::kGLimLat * sc, y0 = cy - c0 * (c0 >= 0.0f ? vehicle::kGLimAccel : vehicle::kGLimBrake) * sc;
+        float x1 = cx + sinf(a1) * vehicle::kGLimLat * sc, y1 = cy - c1 * (c1 >= 0.0f ? vehicle::kGLimAccel : vehicle::kGLimBrake) * sc;
+        spr.drawLine((int)x0, Y(y0), (int)x1, Y(y1), theme::kRedDim);
+    }
     spr.drawEllipse(cx, Y(cy), (int)(0.4f * sc), (int)(0.4f * sc), grid);
     for (int i = 0; i < s_trN; i++) {
         int x = cx + (int)lroundf(fmaxf(-0.8f, fminf(0.8f, s_trLat[i])) * sc);
@@ -2118,11 +2495,12 @@ void begin() {
     backlight(0);                       // stays dark until the first frame is drawn
     s_litShown = settings::value(S_AUTOON) != 0;
     if (!s_litShown) {                  // AUTO START GAUGE off: dark from power-on
-        tft.writecommand(0x28);         // DISPOFF
-        tft.writecommand(0x10);         // SLPIN: the panel draws µA
+        lcd::flush(tft); tft.writecommand(0x28);         // DISPOFF
+        lcd::flush(tft); tft.writecommand(0x10);         // SLPIN: the panel draws µA
     }
     spr.setColorDepth(16);
     spr.createSprite(theme::kScreenW, theme::kBandH);
+    lcd::begin(tft);
     spr.setCallback(pixelUnder);
     for (int i = 0; i < V_COUNT; i++) s_v[i] = 0.0f;
     for (int k = 0; k < kGSeg; k++) s_gPeak[k] = 0.0f;
@@ -2134,23 +2512,48 @@ void begin() {
 
 // splash over → the gauge flies in. Also called by a button that lands in the gap between
 // the splash's end and the next frame, so that press is never lost.
+static void gaugeUnderSplash(bool landed) {       // the cluster: flying in after a skip, already landed under the dive
+    s_preset = PRESET_DYNAMIC;
+    collectNotes();
+    s_brickCount = 0;
+    rebuild(false);
+    if (landed)                                   // plain tiles in place: cheap to draw every dive frame
+        for (int i = 0; i < s_brickCount; i++) {
+            s_bricks[i].x = s_bricks[i].tx; s_bricks[i].y = s_bricks[i].ty;
+            s_bricks[i].w = s_bricks[i].tw; s_bricks[i].h = s_bricks[i].th;
+            s_bricks[i].moving = false; s_bricks[i].retained = 0;
+            s_bricks[i].light = 1.0f; s_bricks[i].lit = 1.0f; s_bricks[i].content = 0.0f;
+        }
+    firstLegend(s_now);
+}
 static void endSplash() {
     if (!s_splash) return;
     s_splash = false;
     if (!s_blLive) { s_blLive = true; backlight(dutyNow()); }   // skipped mid-fade
-    s_preset = PRESET_DYNAMIC;
-    collectNotes();
-    s_brickCount = 0;                             // fresh fly-in after the splash
-    rebuild(false);
-    firstLegend(s_now);
+    if (!s_splashZoom) gaugeUnderSplash(false);   // already built if the dive ran
+    s_splashZoom = false;
+    s_forceFull = true;                           // clear any letter fragment left outside the cards
+    if (s_spPh >= 0) { splashStat(s_now); s_spPh = -1; }
+    Serial.printf("SPLASH: %lu bands (assemble+hold): draw avg %lu us, push avg %lu us\n", (unsigned long)s_spBands,
+        (unsigned long)(s_spBands ? s_spDraw / s_spBands : 0), (unsigned long)(s_spBands ? s_spPush / s_spBands : 0));
+    Serial.printf("SPLASH: dive %lu bands: gauge avg %lu us, word avg %lu us, push avg %lu us; pre-band total %lu us\n",
+        (unsigned long)s_dvBands, (unsigned long)(s_dvBands ? s_dvGauge / s_dvBands : 0), (unsigned long)(s_dvBands ? s_dvWord / s_dvBands : 0),
+        (unsigned long)(s_dvBands ? s_dvPush / s_dvBands : 0), (unsigned long)s_dvPre);
+    for (int k = 0; k < 3; k++) Serial.printf("SPLASH: phase %d render avg %lu us\n", k, (unsigned long)(s_spN[k] ? s_spR[k] / s_spN[k] : 0));
+    Serial.printf("SPLASH: frames/avg/max ms  assemble %lu/%lu/%lu  hold %lu/%lu/%lu  dive %lu/%lu/%lu\n",
+        (unsigned long)s_spN[0], (unsigned long)(s_spN[0] ? s_spSum[0] / s_spN[0] : 0), (unsigned long)s_spMax[0],
+        (unsigned long)s_spN[1], (unsigned long)(s_spN[1] ? s_spSum[1] / s_spN[1] : 0), (unsigned long)s_spMax[1],
+        (unsigned long)s_spN[2], (unsigned long)(s_spN[2] ? s_spSum[2] / s_spN[2] : 0), (unsigned long)s_spMax[2]);
+    for (int b = 0; b < 6; b++) s_bandBlack[b] = false;
 }
 
 void startSplash(uint32_t now) {
     if (!settings::value(S_AUTOON)) return;       // a dark boot has no splash
-    s_splash = true; s_splashMs = now;
+    s_splash = true; s_splashMs = 0;              // the clock starts at the first drawn frame (setup may still be busy)
+    splashInit();
 }
-bool inSplash(uint32_t now) { return s_splash && (now - s_splashMs) < (uint32_t)theme::kSplashMs; }
-void skipSplash(uint32_t now) { if (s_splash) s_splashMs = now - theme::kSplashMs; }   // any button
+bool inSplash(uint32_t now) { return s_splash && (!s_splashMs || (now - s_splashMs) < (uint32_t)theme::kSplashMs); }
+void skipSplash(uint32_t now) { if (s_splash) { uint32_t t0 = now - theme::kSplashMs; s_splashMs = t0 ? t0 : 1; } }   // any button
 
 // A cycle: DYNAMIC → MORE → ENGINE → RECORD → DYNAMIC. REMAP (PRESET_RETUNE) is
 // reached from SETTINGS only; A from there goes on to DYNAMIC.
@@ -2296,10 +2699,24 @@ void interrupt() { s_abort = true; }
 static void panelSleep() {
     backlight(0);
     s_blLive = false; s_blFadeMs = 0;
-    tft.writecommand(0x28);             // DISPOFF
-    tft.writecommand(0x10);             // SLPIN
+    lcd::flush(tft); tft.writecommand(0x28);             // DISPOFF
+    lcd::flush(tft); tft.writecommand(0x10);             // SLPIN
 }
 
+static void splashStat(uint32_t now) {               // close out the previous frame's timing
+    if (s_spPh >= 0) {
+        uint32_t ms = millis() - s_spT0;
+        s_spN[s_spPh]++; s_spSum[s_spPh] += ms; if (ms > s_spMax[s_spPh]) s_spMax[s_spPh] = ms;
+    }
+    s_spPh = -1;
+    if (s_splash && s_splashMs) {
+        uint32_t st = now - s_splashMs;
+        s_spPh = st < (uint32_t)kAsmMs ? 0 : (st < (uint32_t)(kAsmMs + kHoldMs) ? 1 : 2);
+        s_spT0 = millis();
+    }
+    s_spRs = micros();
+}
+static void splashRenderDone() { if (s_spPh >= 0) s_spR[s_spPh] += micros() - s_spRs; }
 void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
     s_abort = false;
     D = d; I = ins;
@@ -2314,12 +2731,12 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
     if (lit != s_litShown) {
         s_litShown = lit;
         if (!lit) panelSleep();
-        else { tft.writecommand(0x11); s_waking = true; s_wakeMs = now; }   // SLPOUT; DISPON after 120 ms
+        else { lcd::flush(tft); tft.writecommand(0x11); s_waking = true; s_wakeMs = now; }   // SLPOUT; DISPON after 120 ms
     }
     if (!lit) return;                                  // dark: no drawing, no SPI
     if (s_waking) {
         if (now - s_wakeMs < 120) return;              // ILI9341: 120 ms after SLPOUT (non-blocking)
-        tft.writecommand(0x29);                        // DISPON
+        lcd::flush(tft); tft.writecommand(0x29);                        // DISPON
         s_waking = false;
         s_altInit = false;                             // re-seed the smoothed values from live data
         s_splash = false;
@@ -2331,16 +2748,36 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
         firstLegend(now);
     }
 
+    splashStat(now);
+    if (s_splash && !s_splashMs) {                     // first splash frame: start both clocks together
+        s_splashMs = now ? now : 1; s_now = now;      // never 0 (0 = "not started"), never in the future
+        revled::syncStartup(s_splashMs);
+    }
     if (s_splash) {
-        if (inSplash(now)) {
+        uint32_t st = now - s_splashMs;
+        if (inSplash(now) && st < (uint32_t)(kAsmMs + kHoldMs)) {
+            bool hold = st > (uint32_t)(kAsmMs + 450);    // word settled: only its strips (and the version) change
+            splashFrame(false);
             for (s_bandY = 0; s_bandY < theme::kScreenH; s_bandY += theme::kBandH) {
-                drawSplash();
-                spr.pushSprite(0, s_bandY);
+                if (hold && s_bandY + theme::kBandH < kWordY0 - 8 && s_bandY + theme::kBandH < theme::kScreenH - 20) continue;
+                if (hold && s_bandY > kWordY0 + 10 * kUnit + 8 && s_bandY < theme::kScreenH - theme::kBandH) continue;
+                uint32_t a0 = micros();
+                drawSplash(false);
+                uint32_t a1 = micros();
+                lcd::pushBand(tft, spr, s_bandY);
+                s_spDraw += a1 - a0; s_spPush += micros() - a1; s_spBands++;
             }
+            lcd::flush(tft);
             backlightBoot(now);                         // light up only once there's a picture
+            splashRenderDone();
             return;
         }
-        endSplash();
+        if (inSplash(now)) {                            // the dive: gauge underneath, word flies past
+            if (!s_splashZoom) { s_splashZoom = true; gaugeUnderSplash(true); }
+            splashFrame(true);
+            if (splashWindowFull()) endSplash();         // the window fills the screen: the dive is done
+            else s_forceFull = true;
+        } else endSplash();
     }
 
     prePass();
@@ -2371,9 +2808,10 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
             for (s_bandY = 0; s_bandY < theme::kScreenH; s_bandY += theme::kBandH) {
                 if (s_abort) { s_forceFull = true; return; }   // a press is waiting
                 drawSettings();
-                spr.pushSprite(0, s_bandY);
+                lcd::pushBand(tft, spr, s_bandY);
             }
         }
+        lcd::flush(tft);
         s_menuKey = mk;
         s_forceFull = false;
         backlightService(now);
@@ -2393,9 +2831,10 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
             for (s_bandY = 0; s_bandY < theme::kScreenH; s_bandY += theme::kBandH) {
                 if (s_abort) { s_forceFull = true; return; }
                 drawCookedDialog();
-                spr.pushSprite(0, s_bandY);
+                lcd::pushBand(tft, spr, s_bandY);
             }
         }
+        lcd::flush(tft);
         s_cookKey = ck; s_forceFull = false;
         backlightService(now);
         return;
@@ -2436,12 +2875,13 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
             }
         } else if (s_bricks[i].light < 1.0f) {
             s_bricks[i].light = clamp01(s_bricks[i].light + s_dt * 1000.0f / theme::kLightMs);
-        } else if (s_bricks[i].content < 1.0f) {
+        } else if (s_bricks[i].content < 1.0f && !s_splashZoom) {   // under the dive: tiles only, content after
             s_bricks[i].content = clamp01(s_bricks[i].content + s_dt * 1000.0f / theme::kContentFadeMs);
         }
     }
 
     bool full = s_forceFull || anyMoving;
+    if (anyMoving) computeParticles();                   // once per frame, before the strips
     for (int i = 0; i < s_brickCount; i++) {
         // the reveal's progress is part of the key: the frame where light/content
         // reaches 1.0 must be drawn too, or a slow frame leaves the card half revealed
@@ -2476,14 +2916,28 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
         if (x0 < 0) x0 = 0;
         if (x1 > theme::kScreenW) x1 = theme::kScreenW;
         spr.fillSprite(theme::kBg);
+        s_spanX0 = x0; s_spanX1 = x1;
+        if (s_splashZoom && (s_mkBot < s_bandY - 2 || s_mkTop >= s_bandY + theme::kBandH + 2)) {   // dive: no window, no letters: black
+            int bi = s_bandY / theme::kBandH;
+            if (!s_bandBlack[bi]) { lcd::pushBand(tft, spr, s_bandY); s_bandBlack[bi] = true; }   // already black on screen: skip
+            continue;
+        }
+        if (s_splashZoom) s_bandBlack[s_bandY / theme::kBandH] = false;
+        uint32_t d0 = micros();
         if (exiting) for (int i = 0; i < s_oldCount; i++) drawExit(i);
         for (int i = 0; i < s_brickCount; i++) drawBrick(i);
         drawInfoBar();
         drawLegend(la);
-        if (x0 == 0 && x1 == theme::kScreenW) spr.pushSprite(0, s_bandY);
-        else spr.pushSprite(x0, s_bandY, x0, 0, x1 - x0, theme::kBandH);
+        uint32_t d1 = micros();
+        if (s_splashZoom) drawSplash(true);
+        uint32_t d2 = micros();
+        if (x0 == 0 && x1 == theme::kScreenW) lcd::pushBand(tft, spr, s_bandY);
+        else { lcd::flush(tft); spr.pushSprite(x0, s_bandY, x0, 0, x1 - x0, theme::kBandH); }
+        if (s_splashZoom) { s_dvGauge += d1 - d0; s_dvWord += d2 - d1; s_dvPush += micros() - d2; s_dvBands++; }
     }
+    lcd::flush(tft);
     s_forceFull = anyMoving;
+    if (s_splashZoom) splashRenderDone();
     backlightService(now);
 }
 
