@@ -23,6 +23,7 @@ const char* key(uint8_t id) {
         case S_HOMEDM:  return "homedm";
         case S_SEENMAP: return "seenmap";
         case S_COOKED:  return "cooked";
+        case S_GCUT:    return "gcut";
         default:        return "";
     }
 }
@@ -41,6 +42,7 @@ int32_t def(uint8_t id) {
         case S_HINTS:   return HINTS_AUTO;
         case S_AUTOON:  return 1;
         case S_HOMEDM:  return (int32_t)lroundf(vehicle::kHomeElevationM * 10.0f);
+        case S_GCUT:    return (int32_t)lroundf(vehicle::kGNoiseG * 100.0f);
         default:        return 0;            // S_SLP 0 = standard, S_SLPSRC, S_SEENMAP
     }
 }
@@ -61,6 +63,7 @@ int32_t hi(uint8_t id) {
         case S_HOMEDM:  return 50000;        // 5000 m
         case S_SEENMAP: return 255;
         case S_COOKED:  return 10;
+        case S_GCUT:    return 20;           // 0.20 g
         default:        return 0;
     }
 }
@@ -106,6 +109,7 @@ const char* valueText(uint8_t id) {
         case S_AUTOON: snprintf(s_txt, sizeof(s_txt), "%s", v ? "ON" : "OFF"); break;
         case S_SLP:    snprintf(s_txt, sizeof(s_txt), "%.1f HPA", seaLevelKpa() * 10.0f); break;
         case S_HOMEDM: snprintf(s_txt, sizeof(s_txt), "%.1f M", v / 10.0f); break;
+        case S_GCUT:   snprintf(s_txt, sizeof(s_txt), "%d.%02d G", (int)(v / 100), (int)(v % 100)); break;
         default:       snprintf(s_txt, sizeof(s_txt), "%d", (int)v); break;
     }
     return s_txt;

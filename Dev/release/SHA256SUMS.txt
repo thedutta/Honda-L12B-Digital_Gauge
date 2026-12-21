@@ -1,2 +1,2 @@
-8cc490f1d28e2af230ecf8422ab21bad5ef0c19da4dd7598462260dc82705864  brio_gauge_v1.0.9_factory.bin
-ceb8cf2b00f74c54aa83752c4dfeee732f44c7c51e0305fef7de2946169aca53  brio_gauge_v1.0.9_app.bin
+efafe6dbed2039faba1ba18ffb40e1d8d3bf492ce8dacd62b658ae3dd846ea67  brio_gauge_v1.0.10_factory.bin
+8c2b6153209ff358a31e6db138771cb8092cf07eeb7a344b835410bcd33d3cd5  brio_gauge_v1.0.10_app.bin

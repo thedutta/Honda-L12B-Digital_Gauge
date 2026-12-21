@@ -667,8 +667,24 @@ static const char* lambdaShort() {
     }
 }
 
+// ECU answering but the engine isn't turning: ignition on, engine off.
+static bool engineOff() { return D.canOk && D.rpm < 200.0f; }
+
 static void wFuel(int x, int y, int w, int h) {
     char b[28];
+    if (engineOff()) {                                       // no fuel flowing: say so instead of a stale km/L
+        if (h < 56) {
+            txt("ENGINE OFF", x + theme::kPadX, y + h / 2 + 1, ML_DATUM, FONT_TITLE, s_cInk);
+            if (w >= 150) txt("IGN ON", x + w - theme::kPadX, y + h / 2, MR_DATUM, FONT_LABEL, s_cLab);
+            return;
+        }
+        header(x, y, w, "ECONOMY", s_cDim);
+        if (I.kmplTrip > 0.0f) { snprintf(b, sizeof(b), "TRIP AVG %.1f KM/L", s_v[V_TRIP]); txt(b, x + theme::kPadX, y + 24, TL_DATUM, FONT_LABEL, s_cLab); }
+        int cy = y + h / 2 + 6;
+        txt("ENGINE OFF", x + w / 2, cy - 2, BC_DATUM, FONT_TITLE, s_cInk);
+        txt("IGNITION ON", x + w / 2, cy + 4, TC_DATUM, FONT_LABEL, s_cLab);
+        return;
+    }
     bool cut = I.lambda == LAM_FUELCUT || s_v[V_KMPL] >= 99.0f;
     if (cut) snprintf(b, sizeof(b), "--");
     else     snprintf(b, sizeof(b), "%.1f", s_v[V_KMPL]);
@@ -735,7 +751,7 @@ static void gDot(int cx, int cy, bool big) {
     int a = big ? 7 : 5;                                     // crosshair arm
     px = fminf(fmaxf(px, (float)(s_gX0 + a + 1)), (float)(s_gX1 - a - 1));   // never off the card
     py = fminf(fmaxf(py, (float)(s_gY0 + a + 1)), (float)(s_gY1 - a - 1));
-    if (mag > vehicle::kGNoiseG) spr.drawWideLine(cx, Y(cy), px, Y(py), big ? 2.0f : 1.5f, col(theme::kRedDim), fillAt(cy));
+    if (mag > settings::value(S_GCUT) * 0.01f) spr.drawWideLine(cx, Y(cy), px, Y(py), big ? 2.0f : 1.5f, col(theme::kRedDim), fillAt(cy));
     float t = big ? 2.0f : 1.5f;
     uint16_t c = col(theme::kRedHot), k = col(TFT_BLACK);
     float o = big ? 3.0f : 2.0f;                             // black outline, only when red is under it
@@ -1443,7 +1459,7 @@ static uint32_t brickKey(int i) {
                         k = mix(k, scrollOffset(s_noteN * notesRowH(bw, bh) - notesBody(bh))); break;
         case W_TEMPS:   k = mix(k, q(s_v[V_ECT], 1)); k = mix(k, q(s_v[V_IAT], 1)); k = mix(k, q(s_v[V_CAB], 1)); k = mix(k, D.hasHumidity ? (int32_t)lroundf(D.humidityPct) : -1);
                         k = mix(k, q(s_v[V_VOLT], 0.1f)); k = mix(k, q(I.warmth, 0.125f)); break;
-        case W_FUEL:    k = mix(k, q(s_v[V_KMPL], 0.1f)); k = mix(k, q(s_v[V_TRIP], 0.1f)); k = mix(k, q(s_v[V_LPH], 0.1f));
+        case W_FUEL:    k = mix(k, engineOff()); k = mix(k, q(s_v[V_KMPL], 0.1f)); k = mix(k, q(s_v[V_TRIP], 0.1f)); k = mix(k, q(s_v[V_LPH], 0.1f));
                         k = mix(k, I.lambda); k = mix(k, q(s_v[V_STFT], 2.5f)); k = mix(k, q(s_v[V_LTFT], 2.5f)); k = mix(k, s_sparkSeq); break;
         case W_ENGINE:  k = mix(k, q(D.rpm, 25)); k = mix(k, (int)D.speedKmh); k = mix(k, (int)D.mapKpa); k = mix(k, (int)D.loadPct);
                         k = mix(k, (int)D.throttlePct); k = mix(k, q(D.timingAdv, 0.5f)); k = mix(k, q(D.stftPct, 0.1f));
@@ -1490,8 +1506,9 @@ static void drawInfoBar() {
     bool onCard = notesCardShown() && I.topMsg < MSG_COUNT && I.topPrio >= 4;
     if (inSet && !toastOn) {                                   // SETTINGS: the selected row's one-line hint
         uint8_t r = shell::selectedRow();
-        const char* h = shell::rowLocked(r) ? "PARK TO CHANGE THIS" : shell::rowHint(r);
-        if (shell::section() == SEC_QUICK && !shell::armed()) h = "MORE SETTINGS WHEN PARKED";
+        const char* h = shell::rowHint(r);
+        if (shell::viewMode() == VIEW_LIST) h = "A NEXT RUN " DOT " B OPEN " DOT " HOLD A BACK";
+        if (shell::viewMode() == VIEW_RUN)  h = "A / B NEXT CHART " DOT " HOLD A BACK TO LIST";
         if (shell::armed()) h = "HOLD B TO CONFIRM " DOT " ANY OTHER PRESS CANCELS";
         txt(h, tx, cy, ML_DATUM, FONT_LABEL, shell::armed() ? theme::kSevCrit : theme::kLabel);
     } else if (toastOn) {
@@ -1737,6 +1754,166 @@ static void firstLegend(uint32_t now) {
     s_toastMs = now; s_toastDur = 5000;
 }
 
+// ── VIEW RECORDINGS: what main.cpp loaded from flash (the sim fakes it) ───────
+static const int kRunListMax = 32;
+static const int kTraceN = 200;                                // chart points per run
+static uint16_t s_runList[kRunListMax];
+static uint32_t s_runBytes[kRunListMax];
+static int      s_runListN = 0;
+static uint32_t s_runListSeq = 0;
+static uint16_t s_trRun = 0;
+static int      s_trN = 0;                                   // 0 = not loaded / empty
+static bool     s_trFail = false;
+static uint32_t s_traceSeq = 0;
+static float    s_trKmh[kTraceN], s_trRpm[kTraceN], s_trLat[kTraceN], s_trLon[kTraceN];
+static float    s_trDur = 0, s_trDist = 0, s_trPkKmh = 0, s_trPkRpm = 0, s_trPkLat = 0, s_trPkAcc = 0, s_trPkBrk = 0, s_trPkHp = 0;
+static int      s_trMarks = 0;
+void runListClear() { s_runListN = 0; s_runListSeq++; }
+void runListAdd(uint16_t run, uint32_t bytes) {
+    if (s_runListN >= kRunListMax) return;
+    s_runList[s_runListN] = run; s_runBytes[s_runListN] = bytes; s_runListN++; s_runListSeq++;
+}
+int runListCount() { return s_runListN; }
+uint16_t runListRun(int i) { return i >= 0 && i < s_runListN ? s_runList[i] : 0; }
+int traceMax() { return kTraceN; }
+void traceBegin(uint16_t run) { s_trRun = run; s_trN = 0; s_trFail = false; s_traceSeq++; }
+void tracePoint(int i, float kmh, float rpm, float latG, float longG) {
+    if (i < 0 || i >= kTraceN) return;
+    s_trKmh[i] = kmh; s_trRpm[i] = rpm; s_trLat[i] = latG; s_trLon[i] = longG;
+}
+void traceEnd(int n, float durS, float distKm, float pkKmh, float pkRpm, float pkLat, float pkAcc, float pkBrk, float pkHp, int marks) {
+    s_trN = n < kTraceN ? n : kTraceN;
+    s_trDur = durS; s_trDist = distKm; s_trPkKmh = pkKmh; s_trPkRpm = pkRpm;
+    s_trPkLat = pkLat; s_trPkAcc = pkAcc; s_trPkBrk = pkBrk; s_trPkHp = pkHp; s_trMarks = marks;
+    s_traceSeq++;
+}
+void traceFail(uint16_t run) { s_trRun = run; s_trN = 0; s_trFail = true; s_traceSeq++; }
+
+static const char* kChartName[4] = { "SUMMARY", "SPEED", "RPM", "G-G" };
+static void drawRunList() {
+    s_cFill = theme::kBg; s_cFill2 = theme::kBg; s_tileY = 0; s_tileH = theme::kScreenH;
+    if (s_bandY == 0) txt("SETTINGS " DOT " RECORDINGS", theme::kMargin + 4, 11, TL_DATUM, FONT_LABEL, theme::kAmber);
+    char b[40];
+    if (s_runListN == 0) {
+        txt(S.fsOk ? "NO RECORDINGS YET" : "STORAGE ERROR", theme::kScreenW / 2, 110, MC_DATUM, FONT_TITLE, theme::kLabel);
+        txt("HOLD B ON ANY PAGE TO RECORD A RUN", theme::kScreenW / 2, 138, MC_DATUM, FONT_LABEL, theme::kLabel);
+        return;
+    }
+    const int vis = 6, h = 27;
+    int sel = shell::viewSel();
+    int first = sel - (vis - 1); if (first < 0) first = 0;
+    if (first > s_runListN - vis) first = s_runListN - vis > 0 ? s_runListN - vis : 0;
+    for (int i = first; i < s_runListN && i < first + vis; i++) {
+        int y = 31 + (i - first) * (h + 4);
+        if (y > s_bandY + theme::kBandH || y + h < s_bandY) continue;
+        bool on = i == sel;
+        int x = theme::kMargin, w = theme::kScreenW - 2 * theme::kMargin;
+        uint16_t top = on ? theme::kCoral : theme::kSurface, bot = on ? theme::kCoralDeep : theme::kSurfaceLo;
+        tileBody(x, y, w, h, top, bot);
+        s_cFill = top; s_cFill2 = bot; s_tileY = y; s_tileH = h;
+        uint16_t ink = on ? theme::kInk : theme::kAmber, lab = on ? theme::kInk : theme::kLabel;
+        snprintf(b, sizeof(b), "RUN %04u", (unsigned)s_runList[i]);
+        txt(b, x + 10, y + h / 2 + 1, ML_DATUM, FONT_TEXT, ink);
+        uint32_t smp = s_runBytes[i] > 16 ? (s_runBytes[i] - 16) / 28 : 0;
+        float min = smp / 600.0f;                            // 10 Hz
+        if (min < 1.0f) snprintf(b, sizeof(b), "%d S " DOT " %luK", (int)(smp / 10), (unsigned long)(s_runBytes[i] / 1024));
+        else snprintf(b, sizeof(b), "%.1f MIN " DOT " %luK", min, (unsigned long)(s_runBytes[i] / 1024));
+        txt(b, x + w - 10, y + h / 2, MR_DATUM, FONT_LABEL, lab);
+    }
+}
+// one line chart across the plot box, 0 … top
+static void chartLine(const float* v, int n, float top, int X0, int Y0, int X1, int Y1, uint16_t c) {
+    float px = 0, py = 0;
+    for (int i = 0; i < n; i++) {
+        float x = X0 + (X1 - X0) * (n > 1 ? i / (float)(n - 1) : 0.0f);
+        float y = Y1 - (Y1 - Y0) * clamp01(v[i] / top);
+        if (i > 0) spr.drawWideLine(px, Y(py), x, Y(y), 2.0f, c, theme::kBg);
+        px = x; py = y;
+    }
+}
+static void drawRunCharts() {
+    s_cFill = theme::kBg; s_cFill2 = theme::kBg; s_tileY = 0; s_tileH = theme::kScreenH;
+    char b[48];
+    int ch = shell::viewChart();
+    if (s_bandY == 0) {
+        snprintf(b, sizeof(b), "RUN %04u " DOT " %s", (unsigned)s_trRun, kChartName[ch]);
+        txt(b, theme::kMargin + 4, 11, TL_DATUM, FONT_LABEL, theme::kAmber);
+    }
+    if (s_trFail || s_trN < 2) {
+        txt(s_trFail ? "CAN'T READ THIS RUN" : "RUN TOO SHORT", theme::kScreenW / 2, 115, MC_DATUM, FONT_TITLE, theme::kLabel);
+        return;
+    }
+    const int X0 = 40, Y0 = 36, X1 = theme::kScreenW - 12, Y1 = 196;
+    uint16_t grid = theme::kWire;
+    if (ch == 0) {                                           // SUMMARY: two columns of figures
+        const char* lab[8] = { "TIME", "DISTANCE", "TOP SPEED", "PEAK RPM", "PEAK BHP", "CORNER G", "ACCEL G", "BRAKE G" };
+        for (int i = 0; i < 8; i++) {
+            int col_ = i / 4, row = i % 4;
+            int x = 16 + col_ * 152, y = 44 + row * 40;
+            switch (i) {
+                case 0: if (s_trDur >= 60.0f) snprintf(b, sizeof(b), "%d:%02d", (int)(s_trDur / 60), (int)s_trDur % 60);
+                        else snprintf(b, sizeof(b), "%d S", (int)s_trDur); break;
+                case 1: snprintf(b, sizeof(b), "%.1f KM", s_trDist); break;
+                case 2: snprintf(b, sizeof(b), "%d KM/H", (int)lroundf(s_trPkKmh)); break;
+                case 3: snprintf(b, sizeof(b), "%d", (int)lroundf(s_trPkRpm)); break;
+                case 4: snprintf(b, sizeof(b), "%d", (int)lroundf(s_trPkHp)); break;
+                case 5: snprintf(b, sizeof(b), "%.2f", s_trPkLat); break;
+                case 6: snprintf(b, sizeof(b), "%.2f", s_trPkAcc); break;
+                default: snprintf(b, sizeof(b), "%.2f", s_trPkBrk); break;
+            }
+            txt(lab[i], x, y, TL_DATUM, FONT_LABEL, theme::kLabel);
+            txt(b, x, y + 12, TL_DATUM, FONT_TITLE, theme::kAmber);
+        }
+        if (s_trMarks > 0) {
+            snprintf(b, sizeof(b), "%d LAP MARKS", s_trMarks);
+            txt(b, theme::kScreenW - 14, 204, BR_DATUM, FONT_LABEL, theme::kLabel);
+        }
+        return;
+    }
+    if (ch == 1 || ch == 2) {                                // SPEED / RPM over the run
+        const float* v = ch == 1 ? s_trKmh : s_trRpm;
+        float pk = ch == 1 ? s_trPkKmh : s_trPkRpm;
+        float step = ch == 1 ? 20.0f : 1000.0f;
+        float top = step * ceilf(fmaxf(pk, step) / step);
+        for (int k = 0; k <= 4; k++) {
+            int y = Y1 - (Y1 - Y0) * k / 4;
+            if (y >= s_bandY && y < s_bandY + theme::kBandH) spr.drawFastHLine(X0, y - s_bandY, X1 - X0, grid);
+            snprintf(b, sizeof(b), "%d", (int)lroundf(top * k / 4));
+            txt(b, X0 - 6, y, MR_DATUM, FONT_LABEL, theme::kLabel);
+        }
+        chartLine(v, s_trN, top, X0, Y0, X1, Y1, ch == 1 ? theme::kOrange : theme::kRed);
+        if (s_trDur >= 60.0f) snprintf(b, sizeof(b), "%s " DOT " PEAK %d " DOT " %d:%02d", ch == 1 ? "KM/H" : "RPM", (int)lroundf(pk), (int)(s_trDur / 60), (int)s_trDur % 60);
+        else snprintf(b, sizeof(b), "%s " DOT " PEAK %d " DOT " %d S", ch == 1 ? "KM/H" : "RPM", (int)lroundf(pk), (int)s_trDur);
+        txt(b, X1, 208, BR_DATUM, FONT_LABEL, theme::kLabel);
+        return;
+    }
+    // G-G: every point lat (x) against long (y), your limit oval in red
+    int cx = theme::kScreenW / 2, cy = (Y0 + Y1) / 2, R = (Y1 - Y0) / 2;
+    float sc = R / 0.8f;                                     // ±0.8 g across the box
+    if (cy >= s_bandY && cy < s_bandY + theme::kBandH) spr.drawFastHLine(cx - R, cy - s_bandY, 2 * R, grid);
+    vrun(cx, cy - R, cy + R, grid);
+    spr.drawEllipse(cx, Y(cy), (int)(vehicle::kGLimLat * sc), (int)(vehicle::kGLimAccel * sc), theme::kRedDim);
+    spr.drawEllipse(cx, Y(cy), (int)(0.4f * sc), (int)(0.4f * sc), grid);
+    for (int i = 0; i < s_trN; i++) {
+        int x = cx + (int)lroundf(fmaxf(-0.8f, fminf(0.8f, s_trLat[i])) * sc);
+        int y = cy - (int)lroundf(fmaxf(-0.8f, fminf(0.8f, s_trLon[i])) * sc);
+        if (y + 2 < s_bandY || y - 1 >= s_bandY + theme::kBandH) continue;
+        spr.fillRect(x - 1, y - 1 - s_bandY, 3, 3, theme::kOrange);
+    }
+    txt("ACCEL", cx, Y0 - 2, BC_DATUM, FONT_LABEL, theme::kLabel);
+    txt("BRAKE", cx, Y1 + 12, BC_DATUM, FONT_LABEL, theme::kLabel);
+    snprintf(b, sizeof(b), "L %.2f", s_trPkLat);
+    txt(b, 16, cy, ML_DATUM, FONT_LABEL, theme::kLabel);
+    txt("0.4 G RING", theme::kScreenW - 14, Y1 + 12, BR_DATUM, FONT_LABEL, theme::kLabel);
+}
+static void drawRunViewer() {
+    spr.fillSprite(theme::kBg);
+    if (shell::viewMode() == VIEW_LIST) drawRunList(); else drawRunCharts();
+    s_alpha = 1.0f;
+    drawLegend(1.0f);
+    drawInfoBar();
+}
+
 // ── SETTINGS: the reel's list style — numbered rows, the selected one coral ──
 static char s_rowBuf[40];
 static char s_hdrBuf[48];
@@ -1777,7 +1954,14 @@ static const char* rowValue(uint8_t r) {
         case ROW_LEDB:   return settings::valueText(S_LEDB);
         case ROW_HINTS:  return settings::valueText(S_HINTS);
         case ROW_AUTOON: return settings::valueText(S_AUTOON);
-        case ROW_LEVEL:  snprintf(s_rowBuf, sizeof(s_rowBuf), "%s", S.imuId ? "PARK FLAT" : "IMU MISSING"); break;
+        case ROW_LEVEL:  snprintf(s_rowBuf, sizeof(s_rowBuf), "%s", S.imuId ? "HOLD STILL 2 S" : "IMU MISSING"); break;
+        case ROW_GCUT:   return settings::valueText(S_GCUT);
+        case ROW_RUNS:
+            if (S.fsOk) snprintf(s_rowBuf, sizeof(s_rowBuf), "%d RUNS", (int)S.runs);
+            else snprintf(s_rowBuf, sizeof(s_rowBuf), "STORAGE ERROR");
+            break;
+        case ROW_EXIT:   snprintf(s_rowBuf, sizeof(s_rowBuf), "A+B ALSO"); break;
+        case ROW_CLRDTC: snprintf(s_rowBuf, sizeof(s_rowBuf), "%s", S.canBitrate ? "ECU MODE 04" : "NO ECU"); break;
         case ROW_TRIP:
             if (I.kmplTrip > 0.0f) snprintf(s_rowBuf, sizeof(s_rowBuf), "AVG %.1f KM/L", I.kmplTrip);
             else snprintf(s_rowBuf, sizeof(s_rowBuf), "AVG --");
@@ -1804,6 +1988,8 @@ static uint32_t settingsKey() {
     k = mix(k, S.freeKB / 4); k = mix(k, S.runs); k = mix(k, S.fsOk); k = mix(k, S.imuId); k = mix(k, S.fwdLearned);
     k = mix(k, S.canBitrate / 1000); k = mix(k, q(I.kmplTrip, 0.1f));
     if (shell::armed()) k = mix(k, (s_now - shell::armedMs()) / 100);
+    k = mix(k, shell::viewMode()); k = mix(k, shell::viewSel()); k = mix(k, shell::viewChart());
+    k = mix(k, s_runListSeq); k = mix(k, s_traceSeq);
     return k;
 }
 static bool menuAnimating() {
@@ -1856,6 +2042,7 @@ static void drawCookedDialog() {
 }
 
 static void drawSettings() {
+    if (shell::viewMode() != VIEW_NONE) { drawRunViewer(); return; }
     spr.fillSprite(theme::kBg);
     uint8_t sec = shell::section();
     // header (y 5–28): section title, the altitude reference on ALTITUDE; the chip sits on the right
@@ -1868,9 +2055,11 @@ static void drawSettings() {
     }
     char num[4];
     int n = shell::rowCount(sec);
-    for (int r = 0; r < n; r++) {
+    const int vis = 6;                                       // rows on screen; the list scrolls past that
+    int first = shell::selected() - (vis - 1); if (first < 0) first = 0;
+    for (int r = first; r < n && r < first + vis; r++) {
         const int h = 27;
-        int y = 31 + r * (h + 4);
+        int y = 31 + (r - first) * (h + 4);
         if (y > s_bandY + theme::kBandH || y + h < s_bandY) continue;
         float e = easeOutCubic(((int)(s_now - s_menuMs) - r * theme::kStaggerMs) / (float)theme::kMoveMs);
         if (e <= 0.0f) continue;
@@ -2010,7 +2199,7 @@ static void prePass() {
         float gm = sqrtf(gl * gl + gn * gn);
         // hard floor: under kGNoiseG it reads 0.00. No smoothing here: the G card follows the
         // IMU frame by frame (the sensor's own 44 Hz low-pass is the only filter).
-        bool real = isfinite(gm) && gm >= vehicle::kGNoiseG;
+        bool real = isfinite(gm) && gm >= settings::value(S_GCUT) * 0.01f;   // SETTINGS → CAR → G CUTOFF
         s_v[V_LAT]  = real && isfinite(gl) ? gl : 0.0f;
         s_v[V_LONG] = real && isfinite(gn) ? gn : 0.0f;
     }

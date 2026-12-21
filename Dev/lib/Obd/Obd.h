@@ -28,6 +28,11 @@ void     begin();            // starts the poller task
 State    state();
 uint32_t bitrate();          // 0 until found
 uint16_t requestsPerSec();   // health readout
-uint32_t requestId();        // 0x7DF functional or 0x7E0 physical (whichever the ECU answers)
+uint32_t requestId();
+void     diag(char* out, size_t n);
+// Clear stored fault codes + MIL (OBD Mode 04). Asynchronous: the poller sends it on its next cycle.
+enum ClearResult : uint8_t { CLR_NONE = 0, CLR_OK, CLR_REFUSED, CLR_NO_REPLY, CLR_NO_ECU };
+void        requestClearDtc();
+ClearResult takeClearResult();   // once per request; CLR_NONE while pending   // last search: frames heard, tx ok/fail, replies, bus errors per bitrate        // 0x7DF functional or 0x7E0 physical (whichever the ECU answers)
 
 }  // namespace obd

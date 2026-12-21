@@ -1,5 +1,7 @@
 #include "Console.h"
+#include "CanBus.h"
 #include "Insights.h"
+#include "Obd.h"
 #include "Recorder.h"
 #include "RevLed.h"
 #include "Sensors.h"
@@ -237,6 +239,15 @@ static void dispatch(char* line) {
         if (!strcmp(arg, "on"))       { s_live = true;  s_liveLastMs = 0; say("OK live on"); }
         else if (!strcmp(arg, "off")) { s_live = false; say("OK live off"); }
         else say("ERR live on|off");
+    }
+    else if (!strcmp(line, "can")) {
+        char b[320];
+        static const char* kS[] = { "IDLE", "SEARCHING", "LIVE" };
+        snprintf(b, sizeof(b), "CAN obd %s br %lu req 0x%03lX rps %u", kS[obd::state() <= 2 ? obd::state() : 0],
+                 (unsigned long)obd::bitrate(), (unsigned long)obd::requestId(), obd::requestsPerSec());
+        say(b);
+        obd::diag(b, sizeof(b)); say(String("CAN probe ") + b);
+        canbus::statusLine(b, sizeof(b)); say(String("CAN now ") + b);
     }
     else if (!strcmp(line, "imu")) {
         float a[3], u[3], f[3]; bool lv, fl;

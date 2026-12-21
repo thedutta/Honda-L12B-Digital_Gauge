@@ -105,4 +105,16 @@ bool  baroValid();
 float baroMeanKpa();                            // ~2 s mean of the barometer (I'M HOME, TRIM)
 float altitudeM();                              // shown altitude, against settings::seaLevelKpa()
 
+// VIEW RECORDINGS (SETTINGS): main.cpp fills these from flash on FX_RUNS_LIST / FX_RUN_OPEN
+void     runListClear();
+void     runListAdd(uint16_t run, uint32_t bytes);   // newest first
+int      runListCount();
+uint16_t runListRun(int i);
+int      traceMax();                                  // chart points per run (decimate to this)
+void     traceBegin(uint16_t run);
+void     tracePoint(int i, float kmh, float rpm, float latG, float longG);
+void     traceEnd(int n, float durS, float distKm, float peakKmh, float peakRpm,
+                  float peakLatG, float peakAccelG, float peakBrakeG, float peakHp, int marks);
+void     traceFail(uint16_t run);
+
 }  // namespace ui

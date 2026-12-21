@@ -668,6 +668,31 @@ size_t listRuns(RunInfo* out, size_t maxRuns) {
     return n;
 }
 
+bool readRun(uint16_t run, SampleFn each, void* ctx) {
+    if (!s_fsOk || runBusy(run) || !each) return false;
+    char p[40];
+    binPath(run, p, sizeof(p));
+    File f = LittleFS.open(p, "r");
+    if (!f) return false;
+    RecHeader h;
+    if (f.read((uint8_t*)&h, sizeof(h)) != sizeof(h) || memcmp(h.magic, "BRR1", 4) != 0 || h.sampleSize != sizeof(RecSample)) {
+        f.close(); return false;
+    }
+    uint32_t n = (f.size() - sizeof(RecHeader)) / sizeof(RecSample);
+    static RecSample buf[32];                                  // 896 B per read
+    uint32_t i = 0;
+    while (i < n) {
+        size_t want = n - i < 32 ? n - i : 32;
+        size_t got = f.read((uint8_t*)buf, want * sizeof(RecSample)) / sizeof(RecSample);
+        if (got == 0) break;
+        for (size_t k = 0; k < got; k++) each(buf[k], i + k, n, ctx);
+        i += got;
+        yield();
+    }
+    f.close();
+    return i > 0;
+}
+
 bool runBusy(uint16_t run) {
     if (run == 0) return false;
     return (s_active && run == s_curRun) || run == s_openRun || run == s_pendingClose;

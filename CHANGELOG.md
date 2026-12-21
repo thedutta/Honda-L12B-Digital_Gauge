@@ -4,6 +4,27 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.10 — 2026-12-21
+
+- SETTINGS shows everything at any time: no reduced QUICK list while moving, no
+  parked-only locks, and it no longer closes itself after 20 s. New EXIT SETTINGS row
+  (A+B and A hold at the top still close it). The list scrolls past six rows.
+- VIEW RECORDINGS (top of SETTINGS): the runs on the gauge, newest first, with length and
+  size. B opens one; A / B page through SUMMARY (time, distance, top speed, peak rpm /
+  bhp, corner / accel / brake G, lap marks), SPEED and RPM over the run, and a G-G plot
+  of every point against your limit oval. A hold goes back.
+- CAR: LEVEL IMU is now RE-LEARN LEVEL; new G CUTOFF (0.00-0.20 g, default 0.04, B up /
+  hold B down): the G card reads 0.00 below it.
+- OBD: the Brio's ECU answers only on 29-bit addressing (0x18DB33F1 -> 0x18DAF110). The poller now tries
+  11-bit 0x7DF/0x7E0 then 29-bit functional/physical, remembers the address that answered (NVS "ra"),
+  and reads stored fault codes (Mode 03, ISO-TP) on 29-bit too, so the note shows the raw codes.
+- OBD: one quick software retry when a request loses arbitration to car traffic (tx stays single-shot).
+- OBD diagnostics: boot log explains each failed search (CAN RX pin level, frames heard per bitrate, IDs
+  heard, tx ok/fail, replies, TWAI error counters); "OBD: lost" says why; new console command `can`.
+- SETTINGS > CAR > CLEAR FAULT CODES (tap, then hold B): OBD Mode 04 clears stored codes and the check-engine
+  light; a toast reports CLEARED / ECU REFUSED (try engine off) / NO REPLY / NO ECU. Codes that come back are real.
+- ECONOMY card: ECU answering but engine not turning shows ENGINE OFF / IGNITION ON instead of a stale km/L.
+
 ## v1.0.9 — 2026-12-21
 
 - G card limit warning reworked: wide red rings concentric on the dial centre (on the

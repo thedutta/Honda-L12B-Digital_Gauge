@@ -35,28 +35,33 @@ enum ShellAct : uint8_t {
     ACT_NEXT_PAGE, ACT_HOME, ACT_ACK, ACT_MARK, ACT_REC, ACT_SETTINGS, ACT_REFUSE,
     ACT_S_NEXT, ACT_S_BACK, ACT_S_CLOSE, ACT_S_ENTER, ACT_S_RUN, ACT_S_UP, ACT_S_DOWN,
     ACT_S_ARM, ACT_S_CONFIRM, ACT_S_DISARM, ACT_S_INFO, ACT_S_LOCKED,
-    ACT_COOKED_NEXT, ACT_COOKED_SAVE, ACT_COOKED_NOPE, ACT_COUNT
+    ACT_COOKED_NEXT, ACT_COOKED_SAVE, ACT_COOKED_NOPE,
+    ACT_V_NEXT, ACT_V_OPEN, ACT_V_BACK, ACT_V_CHART, ACT_COUNT
 };
 
 // what main.cpp has to do in hardware after handle()
-enum ShellFx : uint8_t { FX_NONE = 0, FX_REC_TOGGLE, FX_REC_MARK, FX_LEVEL_IMU, FX_STORE_CLEAR };
+enum ShellFx : uint8_t { FX_NONE = 0, FX_REC_TOGGLE, FX_REC_MARK, FX_LEVEL_IMU, FX_STORE_CLEAR,
+                        FX_RUNS_LIST,   // VIEW RECORDINGS opened: main fills ui::runList*
+                        FX_RUN_OPEN,    // a run picked: main loads shell::viewRun() into ui::trace*
+                        FX_CLEAR_DTC }; // CLEAR FAULT CODES confirmed: main asks the OBD task (Mode 04)
 
 enum SetSection : uint8_t { SEC_TOP = 0, SEC_ALT, SEC_REC, SEC_DISP, SEC_CAR, SEC_SYS, SEC_QUICK, SEC_COUNT };
 
 enum SetRow : uint8_t {
-    ROW_ALT = 0, ROW_REC, ROW_DISP, ROW_CAR, ROW_SYS, ROW_REMAP,          // top level
+    ROW_RUNS = 0, ROW_ALT, ROW_REC, ROW_DISP, ROW_CAR, ROW_SYS, ROW_REMAP, ROW_EXIT,   // top level
     ROW_HOME, ROW_TRIM, ROW_STD,                                         // ALTITUDE
     ROW_STORAGE, ROW_LAP,                                                // RECORDING
     ROW_BRIGHT, ROW_LEDB, ROW_HINTS,                                     // DISPLAY
-    ROW_LEVEL, ROW_TRIP,                                                 // CAR
+    ROW_LEVEL, ROW_GCUT, ROW_TRIP, ROW_CLRDTC,                           // CAR
     ROW_ABOUT, ROW_AUTOON, ROW_RESET,                                    // SYSTEM
     ROW_COUNT
 };
+enum ViewMode : uint8_t { VIEW_NONE = 0, VIEW_LIST, VIEW_RUN };
+constexpr int kViewCharts = 4;             // SUMMARY · SPEED · RPM · G-G
 enum RowKind : uint8_t { RK_SECTION = 0, RK_ACTION, RK_STEP, RK_CHOICE, RK_INFO };
 
 constexpr int kPeekMs          = 30000;   // a dark gauge wakes this long after the last press
 constexpr int kPeekDimMs       = 3000;    // the last 3 s of a peek dim the backlight to half
-constexpr int kSettingsIdleMs  = 20000;   // SETTINGS closes itself
 constexpr int kArmMs           = 3000;    // an armed destructive row disarms itself
 constexpr int kParkHoldMs      = 2000;    // standstill this long = parked
 constexpr int kParkKmh         = 5;
@@ -80,6 +85,11 @@ bool     parked();
 
 // ── SETTINGS page model ──
 bool    settingsOpen();
+// VIEW RECORDINGS (inside SETTINGS): a run list, then one run's charts
+uint8_t viewMode();
+int     viewSel();                         // index into ui::runList
+uint16_t viewRun();                        // the run number picked
+int     viewChart();
 // ── the troll: pull more than 2 g and the gauge asks how cooked you are ──
 constexpr float kCookedG       = 2.0f;    // no Brio corners at 2 g. Something happened.
 constexpr int   kCookedSavedMs = 1600;    // green tick on screen this long

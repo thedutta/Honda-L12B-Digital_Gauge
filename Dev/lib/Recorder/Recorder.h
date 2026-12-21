@@ -150,6 +150,9 @@ bool runBusy(uint16_t run);          // recording, or not yet closed by the writ
 bool removeRun(uint16_t run);        // refuses busy runs
 int  removeAll();                    // -1 while recording, else count removed
 void binPath(uint16_t run, char* buf, size_t len);
+// Read a finished run's samples in order: each(sample, index, total, ctx). False if it can't.
+typedef void (*SampleFn)(const RecSample& s, uint32_t i, uint32_t n, void* ctx);
+bool readRun(uint16_t run, SampleFn each, void* ctx);
 void jsonPath(uint16_t run, char* buf, size_t len);
 
 }  // namespace recorder

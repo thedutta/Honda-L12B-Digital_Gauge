@@ -151,8 +151,8 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   Sim.setup(); step(6000);
   both(900);
   if (!Sim.FW.shell.settingsOpen()) fail('A+B did not open SETTINGS');
-  tap('aDown'); tap('aDown');
-  if (Sim.FW.shell.selected() !== 2) fail('SETTINGS A did not advance (sel ' + Sim.FW.shell.selected() + ')');
+  tap('aDown'); tap('aDown'); tap('aDown');
+  if (Sim.FW.shell.selected() !== 3) fail('SETTINGS A did not advance (sel ' + Sim.FW.shell.selected() + ')');
   tap('bDown');                                            // DISPLAY
   const b0 = Sim.FW.settings.value(S_BRIGHT);
   hold('bDown');                                           // BRIGHTNESS: hold = dimmer
@@ -160,14 +160,15 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   tap('bDown');
   if (Sim.FW.settings.value(S_BRIGHT) !== b0) fail('BRIGHTNESS tap did not step up');
   hold('aDown');                                           // back to the top level
-  if (Sim.FW.shell.section() !== SEC_TOP || Sim.FW.shell.selected() !== 2) fail('A hold did not go back to the section row');
+  if (Sim.FW.shell.section() !== SEC_TOP || Sim.FW.shell.selected() !== 3) fail('A hold did not go back to the section row');
   both(900);
   if (Sim.FW.shell.settingsOpen()) fail('A+B did not close SETTINGS');
   step(800);
   const cards = U().s_brickCount;
   both(900); step(21000);
-  if (Sim.FW.shell.settingsOpen()) fail('SETTINGS did not close after 20 s idle');
-  log.push('reliability: SETTINGS open/next/enter/step/back/close/idle-close ok, ' + cards + ' cards back');
+  if (!Sim.FW.shell.settingsOpen()) fail('SETTINGS closed by itself (it must stay until EXIT)');
+  both(900);
+  log.push('reliability: SETTINGS open/next/enter/step/back/close ok, no idle close, ' + cards + ' cards back');
 
   // 5i) P9 active: A does not leave DYNAMIC (no double rebuild)
   Sim.setup(); step(45000); Sim.jump('cruise'); step(3000);
@@ -262,7 +263,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     Sim.h.faults = new Set();
     // settings context: rows of every kind
     Sim.setup(); manual(); step(6000); both(900);
-    const want = [[EV_A_SHORT, 'ACT_S_NEXT'], [EV_A_LONG, 'ACT_S_BACK'], [EV_B_SHORT, 'ACT_S_ENTER'], [EV_B_LONG, 'ACT_NONE'], [EV_BOTH, 'ACT_S_CLOSE']];
+    const want = [[EV_A_SHORT, 'ACT_S_NEXT'], [EV_A_LONG, 'ACT_S_BACK'], [EV_B_SHORT, 'ACT_S_RUN'], [EV_B_LONG, 'ACT_NONE'], [EV_BOTH, 'ACT_S_CLOSE']];
     want.forEach(([ev, w]) => { if (act(SH().resolve(ev)) !== w) fail('map SETTINGS top ' + name(__enum_InputEvent, ev) + ' -> ' + act(SH().resolve(ev))); });
     log.push('button map: ' + rows + ' contexts x 5 gestures match the table; legend words = resolver words'); }
 
@@ -283,30 +284,32 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     if (hw !== 'REC' || !(hf > 0.3 && hf < 1)) fail('B hold preview: "' + hw + '" fill ' + hf);
     log.push('legend: never uninvited on DYNAMIC (20 s), on after a press, off 3.25 s after it, always in SETTINGS, hold preview "' + hw + '" ' + hf.toFixed(2)); }
 
-  // 6e) lockout + QUICK: moving -> QUICK; parked-only row refuses while moving; parked -> full SETTINGS
+  // 6e) no lockout: moving A+B opens the full list; no idle timeout; EXIT row closes; VIEW RECORDINGS list -> run -> charts -> back
   { Sim.setup(); manual({ speedKmh: 60, rpm: 2500 }); step(8000);
     both(900);
-    const q = SH().section();
-    both(900);
-    manual({ speedKmh: 0 }); step(2500);
-    both(900);
-    const full = SH().section();
-    tap('bDown');                                            // ALTITUDE
-    manual({ speedKmh: 40 }); step(300);
-    const lockAct = act(SH().resolve(EV_B_SHORT));
-    const slp0 = ST().value(S_SLP);
-    tap('bDown');                                            // I'M HOME while moving
-    if (q !== SEC_QUICK) fail('moving A+B opened section ' + q + ', not QUICK');
-    if (full !== SEC_TOP) fail('parked A+B opened section ' + full + ', not the top level');
-    if (lockAct !== 'ACT_S_LOCKED' || ST().value(S_SLP) !== slp0) fail('parked-only row not locked while moving (' + lockAct + ')');
-    both(900);
-    log.push("lockout: moving -> QUICK, parked -> SETTINGS, I'M HOME while moving -> " + lockAct); }
+    const sec = SH().section(), rows = SH().rowCount(sec);
+    step(30000); const stillOpen = SH().settingsOpen();
+    tap('bDown'); step(200);                                 // VIEW RECORDINGS
+    const list = SH().viewMode() === VIEW_LIST && Sim.FW.ui.runListCount() === 3;
+    tap('aDown'); tap('bDown'); step(200);                   // 2nd run -> open
+    const opened = SH().viewMode() === VIEW_RUN && SH().viewRun() === 11;
+    tap('aDown'); tap('bDown'); tap('aDown'); const ch = SH().viewChart();
+    hold('aDown'); const backList = SH().viewMode() === VIEW_LIST;
+    hold('aDown'); const backTop = SH().viewMode() === VIEW_NONE && SH().settingsOpen();
+    for (let k = 0; k < 7; k++) tap('aDown');                 // EXIT SETTINGS
+    const exitRow = SH().selectedRow() === ROW_EXIT;
+    tap('bDown'); step(200); const closed = !SH().settingsOpen();
+    if (sec !== SEC_TOP || rows !== 8) fail('moving A+B opened section ' + sec + ' with ' + rows + ' rows, want the full top list (8)');
+    if (!stillOpen) fail('SETTINGS idled out (it must stay until EXIT)');
+    if (!list || !opened || ch !== 3 || !backList || !backTop) fail('recordings viewer: list ' + list + ', open ' + opened + ', chart ' + ch + ', back ' + backList + '/' + backTop);
+    if (!exitRow || !closed) fail('EXIT SETTINGS: row ' + exitRow + ', closed ' + closed);
+    log.push('settings: full list while moving, no timeout, VIEW RECORDINGS list -> RUN 11 -> 4 charts -> back, EXIT row closes'); }
 
   // 6f) altimeter round trip at 1008.0 hPa: I'M HOME -> 9 m, TRIM + -> 19 m, RESET (arm + hold) -> 43.8 m
   { Sim.h.store = {}; Sim.setup(); manual({ baroKpa: 100.8 }); step(9000);
     const alt = () => Sim.FW.ui.altitudeM();
     const a0 = alt();
-    both(900); tap('bDown');                                // SETTINGS -> ALTITUDE
+    both(900); tap('aDown'); tap('bDown');                  // SETTINGS -> ALTITUDE
     tap('bDown'); step(2500); const aHome = alt();          // I'M HOME
     tap('aDown'); tap('bDown'); step(2500); const aTrim = alt();   // TRIM +10
     hold('bDown'); step(2500); const aTrimDn = alt();       // TRIM -10
@@ -334,13 +337,13 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   { Sim.h.store = {}; Sim.setup(); step(6000); Sim.jump('cruise'); step(3000);
     // via the screen: stop the car first (SYSTEM isn't on QUICK's list... AUTO START is; use the full list parked)
     manual(); step(2500);
-    both(900); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown');   // SYSTEM
+    both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown');   // SYSTEM
     tap('aDown');                                                        // AUTO START GAUGE
     tap('bDown'); const armedOff = SH().armed() && ST().value(S_AUTOON) === 1;
     hold('bDown'); step(100);
     const storedAtOnce = Sim.h.store.autoon === 0;
     step(19000); const litInSettings = SH().lit() && SH().settingsOpen();   // SETTINGS pauses the countdown…
-    step(2000); const closed = !SH().settingsOpen();                     // …until it idles out at 20 s
+    both(900); step(1100); const closed = !SH().settingsOpen();          // …until it's closed
     step(26000); const litBefore = SH().lit();                           // ~27 s after the close
     step(5000);
     const dark = !SH().lit(), ledDark = Sim.FW.revled.mode() === LED_DARK && Sim.led.every((c) => c.every((v) => v === 0));
@@ -348,7 +351,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     const tripBefore = I().tripKm; step(8000);
     const pushes = Sim.h.stats.frames.reduce((a, f) => a + f.pushes, 0), moved = I().tripKm > tripBefore;
     if (!armedOff || !storedAtOnce) fail('AUTO START OFF: armed ' + armedOff + ', committed at once ' + storedAtOnce);
-    if (!litInSettings || !closed || !litBefore) fail('peek around SETTINGS: lit in SETTINGS ' + litInSettings + ', idle-closed ' + closed + ', lit 29 s after ' + litBefore);
+    if (!litInSettings || !closed || !litBefore) fail('peek around SETTINGS: lit in SETTINGS ' + litInSettings + ', closed ' + closed + ', lit 29 s after ' + litBefore);
     if (!dark || !ledDark) fail('not dark 30 s after closing SETTINGS (lit ' + SH().lit() + ', LED ' + name(__enum_LedMode, Sim.FW.revled.mode()) + ')');
     if (pushes) fail('dark gauge still pushed ' + pushes + ' strips');
     if (!moved) fail('Insights stopped while dark');
@@ -381,7 +384,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     if (!after || SH().lit()) fail('after the P9: lit ' + after + ' then dark ' + !SH().lit());
     // peek -> SETTINGS -> AUTO START ON: stays on, and across a power cycle
     tap('bDown'); step(300);
-    both(900); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown'); tap('aDown');
+    both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown'); tap('aDown');
     tap('bDown'); step(100);                                             // OFF -> ON: no confirm needed
     both(900); step(40000);
     const stays = SH().lit() && Sim.h.store.autoon === 1;
@@ -392,7 +395,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
 
   // 6h) REMAP: SETTINGS -> REMAP opens the placeholder page; A goes on to DYNAMIC
   { Sim.setup(); manual(); step(6000);
-    both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown'); step(300);
+    both(900); for (let k = 0; k < 6; k++) tap('aDown'); tap('bDown'); step(300);
     const p = name(__enum_Preset, Sim.FW.ui.preset()), open = SH().settingsOpen();
     tap('aDown'); step(300);
     if (p !== 'PRESET_RETUNE' || open || Sim.FW.ui.preset() !== PRESET_DYNAMIC) fail('REMAP: page ' + p + ', settings open ' + open + ', then ' + Sim.FW.ui.preset());

@@ -1,5 +1,5 @@
 // ---- build info ----
-const SIM_BUILD = {"spiHz": 27000000, "builtAt": "2026-12-21 08:24", "srcHash": "e272c4df", "warnings": ["config.h: preprocessor conditional ignored (both branches kept): #ifndef BL_MOSI_SWAPPED", "Ui.cpp: preprocessor conditional ignored (both branches kept): #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3", "Ui.cpp: preprocessor conditional ignored (both branches kept): #else", "ui: unknown namespace/object \"text\" stubbed (returns 0)"], "telemetryFields": [{"name": "rpm", "type": "float"}, {"name": "speedKmh", "type": "float"}, {"name": "coolantC", "type": "float"}, {"name": "iatC", "type": "float"}, {"name": "mapKpa", "type": "float"}, {"name": "timingAdv", "type": "float"}, {"name": "stftPct", "type": "float"}, {"name": "ltftPct", "type": "float"}, {"name": "throttlePct", "type": "float"}, {"name": "loadPct", "type": "float"}, {"name": "batteryV", "type": "float"}, {"name": "o2UpV", "type": "float"}, {"name": "o2DownV", "type": "float"}, {"name": "fuelSys", "type": "uint8_t"}, {"name": "dtcCount", "type": "uint8_t"}, {"name": "mil", "type": "bool"}, {"name": "latG", "type": "float"}, {"name": "longG", "type": "float"}, {"name": "yawDps", "type": "float"}, {"name": "pitchSin", "type": "float"}, {"name": "pitchOk", "type": "bool"}, {"name": "cabinC", "type": "float"}, {"name": "baroKpa", "type": "float"}, {"name": "humidityPct", "type": "float"}, {"name": "canOk", "type": "bool"}, {"name": "imuOk", "type": "bool"}, {"name": "baroOk", "type": "bool"}, {"name": "hasHumidity", "type": "bool"}, {"name": "lastCanMs", "type": "uint32_t"}, {"name": "recording", "type": "bool"}, {"name": "runNumber", "type": "uint16_t"}, {"name": "sampleCount", "type": "uint32_t"}], "modules": ["Telemetry", "settings", "insights", "revled", "inputs", "shell", "ui", "demo"]};
+const SIM_BUILD = {"spiHz": 27000000, "builtAt": "2026-12-21 16:40", "srcHash": "93b8d84f", "warnings": ["config.h: preprocessor conditional ignored (both branches kept): #ifndef BL_MOSI_SWAPPED", "Ui.cpp: preprocessor conditional ignored (both branches kept): #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3", "Ui.cpp: preprocessor conditional ignored (both branches kept): #else", "ui: unknown namespace/object \"text\" stubbed (returns 0)"], "telemetryFields": [{"name": "rpm", "type": "float"}, {"name": "speedKmh", "type": "float"}, {"name": "coolantC", "type": "float"}, {"name": "iatC", "type": "float"}, {"name": "mapKpa", "type": "float"}, {"name": "timingAdv", "type": "float"}, {"name": "stftPct", "type": "float"}, {"name": "ltftPct", "type": "float"}, {"name": "throttlePct", "type": "float"}, {"name": "loadPct", "type": "float"}, {"name": "batteryV", "type": "float"}, {"name": "o2UpV", "type": "float"}, {"name": "o2DownV", "type": "float"}, {"name": "fuelSys", "type": "uint8_t"}, {"name": "dtcCount", "type": "uint8_t"}, {"name": "mil", "type": "bool"}, {"name": "latG", "type": "float"}, {"name": "longG", "type": "float"}, {"name": "yawDps", "type": "float"}, {"name": "pitchSin", "type": "float"}, {"name": "pitchOk", "type": "bool"}, {"name": "cabinC", "type": "float"}, {"name": "baroKpa", "type": "float"}, {"name": "humidityPct", "type": "float"}, {"name": "canOk", "type": "bool"}, {"name": "imuOk", "type": "bool"}, {"name": "baroOk", "type": "bool"}, {"name": "hasHumidity", "type": "bool"}, {"name": "lastCanMs", "type": "uint32_t"}, {"name": "recording", "type": "bool"}, {"name": "runNumber", "type": "uint16_t"}, {"name": "sampleCount", "type": "uint32_t"}], "modules": ["Telemetry", "settings", "insights", "revled", "inputs", "shell", "ui", "demo"]};
 // ─────────────────────────────────────────────────────────────────────────────
 //  shim.js — crude TFT_eSPI / Arduino stand-ins for the browser sim.
 //  Inlined into dist/index.html by build_sim.py. Works in node too (no canvas
@@ -461,7 +461,7 @@ var BL_LEDC_RES_BITS; try { BL_LEDC_RES_BITS = (8); } catch (e) { BL_LEDC_RES_BI
 var BL_DEFAULT_LEVEL; try { BL_DEFAULT_LEVEL = (190); } catch (e) { BL_DEFAULT_LEVEL = undefined; }
 var UI_FRAME_MS; try { UI_FRAME_MS = (16); } catch (e) { UI_FRAME_MS = undefined; }
 var FW_NAME; try { FW_NAME = ("Brio Gauge"); } catch (e) { FW_NAME = undefined; }
-var FW_VERSION; try { FW_VERSION = ("1.0.9"); } catch (e) { FW_VERSION = undefined; }
+var FW_VERSION; try { FW_VERSION = ("1.0.10"); } catch (e) { FW_VERSION = undefined; }
 // ---- theme.h ----
 const theme = (function () {
 
@@ -767,8 +767,9 @@ const S_SLPSRC = 5;
 const S_HOMEDM = 6;
 const S_SEENMAP = 7;
 const S_COOKED = 8;
-const S_COUNT = 9;
-const __enum_SettingId = {S_BRIGHT: 0, S_LEDB: 1, S_HINTS: 2, S_AUTOON: 3, S_SLP: 4, S_SLPSRC: 5, S_HOMEDM: 6, S_SEENMAP: 7, S_COOKED: 8, S_COUNT: 9};
+const S_GCUT = 9;
+const S_COUNT = 10;
+const __enum_SettingId = {S_BRIGHT: 0, S_LEDB: 1, S_HINTS: 2, S_AUTOON: 3, S_SLP: 4, S_SLPSRC: 5, S_HOMEDM: 6, S_SEENMAP: 7, S_COOKED: 8, S_GCUT: 9, S_COUNT: 10};
 
 const ST_INT = 0;
 const ST_BOOL = 1;
@@ -948,15 +949,22 @@ const ACT_S_LOCKED = 21;
 const ACT_COOKED_NEXT = 22;
 const ACT_COOKED_SAVE = 23;
 const ACT_COOKED_NOPE = 24;
-const ACT_COUNT = 25;
-const __enum_ShellAct = {ACT_NONE: 0, ACT_SKIP_SPLASH: 1, ACT_WAKE: 2, ACT_NEXT_PAGE: 3, ACT_HOME: 4, ACT_ACK: 5, ACT_MARK: 6, ACT_REC: 7, ACT_SETTINGS: 8, ACT_REFUSE: 9, ACT_S_NEXT: 10, ACT_S_BACK: 11, ACT_S_CLOSE: 12, ACT_S_ENTER: 13, ACT_S_RUN: 14, ACT_S_UP: 15, ACT_S_DOWN: 16, ACT_S_ARM: 17, ACT_S_CONFIRM: 18, ACT_S_DISARM: 19, ACT_S_INFO: 20, ACT_S_LOCKED: 21, ACT_COOKED_NEXT: 22, ACT_COOKED_SAVE: 23, ACT_COOKED_NOPE: 24, ACT_COUNT: 25};
+const ACT_V_NEXT = 25;
+const ACT_V_OPEN = 26;
+const ACT_V_BACK = 27;
+const ACT_V_CHART = 28;
+const ACT_COUNT = 29;
+const __enum_ShellAct = {ACT_NONE: 0, ACT_SKIP_SPLASH: 1, ACT_WAKE: 2, ACT_NEXT_PAGE: 3, ACT_HOME: 4, ACT_ACK: 5, ACT_MARK: 6, ACT_REC: 7, ACT_SETTINGS: 8, ACT_REFUSE: 9, ACT_S_NEXT: 10, ACT_S_BACK: 11, ACT_S_CLOSE: 12, ACT_S_ENTER: 13, ACT_S_RUN: 14, ACT_S_UP: 15, ACT_S_DOWN: 16, ACT_S_ARM: 17, ACT_S_CONFIRM: 18, ACT_S_DISARM: 19, ACT_S_INFO: 20, ACT_S_LOCKED: 21, ACT_COOKED_NEXT: 22, ACT_COOKED_SAVE: 23, ACT_COOKED_NOPE: 24, ACT_V_NEXT: 25, ACT_V_OPEN: 26, ACT_V_BACK: 27, ACT_V_CHART: 28, ACT_COUNT: 29};
 
 const FX_NONE = 0;
 const FX_REC_TOGGLE = 1;
 const FX_REC_MARK = 2;
 const FX_LEVEL_IMU = 3;
 const FX_STORE_CLEAR = 4;
-const __enum_ShellFx = {FX_NONE: 0, FX_REC_TOGGLE: 1, FX_REC_MARK: 2, FX_LEVEL_IMU: 3, FX_STORE_CLEAR: 4};
+const FX_RUNS_LIST = 5;
+const FX_RUN_OPEN = 6;
+const FX_CLEAR_DTC = 7;
+const __enum_ShellFx = {FX_NONE: 0, FX_REC_TOGGLE: 1, FX_REC_MARK: 2, FX_LEVEL_IMU: 3, FX_STORE_CLEAR: 4, FX_RUNS_LIST: 5, FX_RUN_OPEN: 6, FX_CLEAR_DTC: 7};
 
 const SEC_TOP = 0;
 const SEC_ALT = 1;
@@ -968,28 +976,38 @@ const SEC_QUICK = 6;
 const SEC_COUNT = 7;
 const __enum_SetSection = {SEC_TOP: 0, SEC_ALT: 1, SEC_REC: 2, SEC_DISP: 3, SEC_CAR: 4, SEC_SYS: 5, SEC_QUICK: 6, SEC_COUNT: 7};
 
-const ROW_ALT = 0;
-const ROW_REC = 1;
-const ROW_DISP = 2;
-const ROW_CAR = 3;
-const ROW_SYS = 4;
-const ROW_REMAP = 5;
-const ROW_HOME = 6;
-const ROW_TRIM = 7;
-const ROW_STD = 8;
-const ROW_STORAGE = 9;
-const ROW_LAP = 10;
-const ROW_BRIGHT = 11;
-const ROW_LEDB = 12;
-const ROW_HINTS = 13;
-const ROW_LEVEL = 14;
-const ROW_TRIP = 15;
-const ROW_ABOUT = 16;
-const ROW_AUTOON = 17;
-const ROW_RESET = 18;
-const ROW_COUNT = 19;
-const __enum_SetRow = {ROW_ALT: 0, ROW_REC: 1, ROW_DISP: 2, ROW_CAR: 3, ROW_SYS: 4, ROW_REMAP: 5, ROW_HOME: 6, ROW_TRIM: 7, ROW_STD: 8, ROW_STORAGE: 9, ROW_LAP: 10, ROW_BRIGHT: 11, ROW_LEDB: 12, ROW_HINTS: 13, ROW_LEVEL: 14, ROW_TRIP: 15, ROW_ABOUT: 16, ROW_AUTOON: 17, ROW_RESET: 18, ROW_COUNT: 19};
+const ROW_RUNS = 0;
+const ROW_ALT = 1;
+const ROW_REC = 2;
+const ROW_DISP = 3;
+const ROW_CAR = 4;
+const ROW_SYS = 5;
+const ROW_REMAP = 6;
+const ROW_EXIT = 7;
+const ROW_HOME = 8;
+const ROW_TRIM = 9;
+const ROW_STD = 10;
+const ROW_STORAGE = 11;
+const ROW_LAP = 12;
+const ROW_BRIGHT = 13;
+const ROW_LEDB = 14;
+const ROW_HINTS = 15;
+const ROW_LEVEL = 16;
+const ROW_GCUT = 17;
+const ROW_TRIP = 18;
+const ROW_CLRDTC = 19;
+const ROW_ABOUT = 20;
+const ROW_AUTOON = 21;
+const ROW_RESET = 22;
+const ROW_COUNT = 23;
+const __enum_SetRow = {ROW_RUNS: 0, ROW_ALT: 1, ROW_REC: 2, ROW_DISP: 3, ROW_CAR: 4, ROW_SYS: 5, ROW_REMAP: 6, ROW_EXIT: 7, ROW_HOME: 8, ROW_TRIM: 9, ROW_STD: 10, ROW_STORAGE: 11, ROW_LAP: 12, ROW_BRIGHT: 13, ROW_LEDB: 14, ROW_HINTS: 15, ROW_LEVEL: 16, ROW_GCUT: 17, ROW_TRIP: 18, ROW_CLRDTC: 19, ROW_ABOUT: 20, ROW_AUTOON: 21, ROW_RESET: 22, ROW_COUNT: 23};
 
+const VIEW_NONE = 0;
+const VIEW_LIST = 1;
+const VIEW_RUN = 2;
+const __enum_ViewMode = {VIEW_NONE: 0, VIEW_LIST: 1, VIEW_RUN: 2};
+
+let kViewCharts = ~~(4);
 const RK_SECTION = 0;
 const RK_ACTION = 1;
 const RK_STEP = 2;
@@ -999,7 +1017,6 @@ const __enum_RowKind = {RK_SECTION: 0, RK_ACTION: 1, RK_STEP: 2, RK_CHOICE: 3, R
 
 let kPeekMs = ~~(30000);
 let kPeekDimMs = ~~(3000);
-let kSettingsIdleMs = ~~(20000);
 let kArmMs = ~~(3000);
 let kParkHoldMs = ~~(2000);
 let kParkKmh = ~~(5);
@@ -1200,6 +1217,7 @@ function key(id) {
         case S_HOMEDM:  return "homedm";
         case S_SEENMAP: return "seenmap";
         case S_COOKED:  return "cooked";
+        case S_GCUT:    return "gcut";
         default:        return "";
     }
 }
@@ -1218,6 +1236,7 @@ function def(id) {
         case S_HINTS:   return HINTS_AUTO;
         case S_AUTOON:  return 1;
         case S_HOMEDM:  return ~~lroundf(vehicle.kHomeElevationM * 10.0);
+        case S_GCUT:    return ~~lroundf(vehicle.kGNoiseG * 100.0);
         default:        return 0;            
     }
 }
@@ -1238,6 +1257,7 @@ function hi(id) {
         case S_HOMEDM:  return 50000;        
         case S_SEENMAP: return 255;
         case S_COOKED:  return 10;
+        case S_GCUT:    return 20;           
         default:        return 0;
     }
 }
@@ -1277,6 +1297,7 @@ function valueText(id) {
         case S_AUTOON: s_txt = __snprintf( (28), "%s", v ? "ON" : "OFF"); break;
         case S_SLP:    s_txt = __snprintf( (28), "%.1f HPA", seaLevelKpa() * 10.0); break;
         case S_HOMEDM: s_txt = __snprintf( (28), "%.1f M", v / 10.0); break;
+        case S_GCUT:   s_txt = __snprintf( (28), "%d.%02d G", ~~(~~(v / 100)), ~~(v % 100)); break;
         default:       s_txt = __snprintf( (28), "%d", ~~v); break;
     }
     return s_txt;
@@ -1972,6 +1993,8 @@ let s_topSel = ~~(0);
 let s_armed = false;
 let s_armMs = ~~(0), s_inMs = ~~(0);
 let s_about = ~~(0);
+let s_view = ~~(VIEW_NONE);
+let s_viewSel = ~~(0), s_viewChart = ~~(0);
 let s_peek = false;
 let s_peekMs = ~~(0);
 let s_crit = false;
@@ -1984,27 +2007,23 @@ let s_stillMs = ~~(0);
 let s_toastBuf = "";
 function rowCount(sec) {
     switch (sec) {
-        case SEC_TOP:   return 6;
+        case SEC_TOP:   return 8;
         case SEC_ALT:   return 3;
         case SEC_REC:   return 2;
         case SEC_DISP:  return 3;
-        case SEC_CAR:   return 2;
+        case SEC_CAR:   return 4;
         case SEC_SYS:   return 3;
-        case SEC_QUICK: return 4;
         default:        return 0;
     }
 }
 function rowAt(sec, i) {
     switch (sec) {
-        case SEC_TOP:   return ~~(ROW_ALT + i);
+        case SEC_TOP:   return ~~(ROW_RUNS + i);
         case SEC_ALT:   return ~~(ROW_HOME + i);
         case SEC_REC:   return ~~(ROW_STORAGE + i);
         case SEC_DISP:  return ~~(ROW_BRIGHT + i);
         case SEC_CAR:   return ~~(ROW_LEVEL + i);
         case SEC_SYS:   return ~~(ROW_ABOUT + i);
-        case SEC_QUICK: {                                    
-            switch (i) { case 0: return ROW_BRIGHT; case 1: return ROW_LEDB; case 2: return ROW_TRIP; default: return ROW_AUTOON; }
-        }
         default: return ROW_ALT;
     }
 }
@@ -2017,33 +2036,37 @@ function sectionOf(r) {
 function rowKind(r) {
     switch (r) {
         case ROW_ALT: case ROW_REC: case ROW_DISP: case ROW_CAR: case ROW_SYS: return RK_SECTION;
-        case ROW_TRIM: case ROW_BRIGHT: case ROW_LEDB: return RK_STEP;
+        case ROW_TRIM: case ROW_BRIGHT: case ROW_LEDB: case ROW_GCUT: return RK_STEP;
         case ROW_HINTS: case ROW_AUTOON: return RK_CHOICE;
         case ROW_STORAGE: case ROW_LAP: case ROW_ABOUT: return RK_INFO;
         default: return RK_ACTION;          
     }
 }
-function rowParkedOnly(r) { return r == ROW_HOME || r == ROW_LEVEL || r == ROW_RESET; }
-function rowConfirm(r) { return r == ROW_STD || r == ROW_RESET; }
+function rowParkedOnly(r) { r; return false; }
+function rowConfirm(r) { return r == ROW_STD || r == ROW_RESET || r == ROW_CLRDTC; }
 function rowLocked(r) { return rowParkedOnly(r) && !s_parked; }
 function rowTitle(r) {
     switch (r) {
+        case ROW_RUNS: return "VIEW RECORDINGS"; case ROW_EXIT: return "EXIT SETTINGS";
         case ROW_ALT: return "ALTITUDE";        case ROW_REC: return "RECORDING";   case ROW_DISP: return "DISPLAY";
         case ROW_CAR: return "CAR";             case ROW_SYS: return "SYSTEM";      case ROW_REMAP: return "REMAP";
         case ROW_HOME: return "I'M HOME";       case ROW_TRIM: return "TRIM";       case ROW_STD: return "RESET TO STANDARD";
         case ROW_STORAGE: return "STORAGE";     case ROW_LAP: return "LAP MARK";
         case ROW_BRIGHT: return "BRIGHTNESS";   case ROW_LEDB: return "LED BRIGHTNESS"; case ROW_HINTS: return "BUTTON HINTS";
-        case ROW_LEVEL: return "LEVEL IMU";     case ROW_TRIP: return "RESET TRIP";
+        case ROW_LEVEL: return "RE-LEARN LEVEL"; case ROW_GCUT: return "G CUTOFF"; case ROW_TRIP: return "RESET TRIP";
+        case ROW_CLRDTC: return "CLEAR FAULT CODES";
         case ROW_ABOUT: return "ABOUT";         case ROW_AUTOON: return "AUTO START GAUGE"; case ROW_RESET: return "RESET SETTINGS";
         default: return "";
     }
 }
 function rowHint(r) {
     switch (r) {
+        case ROW_RUNS:    return "B OPENS THE RUN LIST " + DOT + " CHARTS PER RUN";
+        case ROW_EXIT:    return "BACK TO THE GAUGE";
         case ROW_ALT:     return "HOME REFERENCE " + DOT + " TRIM " + DOT + " STANDARD";
         case ROW_REC:     return "B HOLD ON ANY PAGE STARTS / STOPS A RUN";
         case ROW_DISP:    return "SCREEN, LEDS, BUTTON HINTS";
-        case ROW_CAR:     return "LEVEL THE IMU " + DOT + " RESET THE TRIP";
+        case ROW_CAR:     return "LEVEL " + DOT + " G CUTOFF " + DOT + " TRIP " + DOT + " FAULT CODES";
         case ROW_SYS:     return "ABOUT " + DOT + " AUTO START " + DOT + " RESET";
         case ROW_REMAP:   return "LIVE ECU MAPS " + DOT + " COMING WITH THE L SWAP";
         case ROW_HOME:    return "SETS ALTITUDE TO HOME HERE " + DOT + " PARK AT HOME";
@@ -2054,8 +2077,10 @@ function rowHint(r) {
         case ROW_BRIGHT:  return "B BRIGHTER " + DOT + " HOLD B DIMMER";
         case ROW_LEDB:    return "SHIFT-LIGHT BAR LEVEL";
         case ROW_HINTS:   return "THE BUTTON CHIP, TOP RIGHT";
-        case ROW_LEVEL:   return "PARK ON FLAT GROUND " + DOT + " LEVELS IN 2 S STILL";
+        case ROW_LEVEL:   return "FLAT GROUND, STILL " + DOT + " LEVELS IN 2 S";
+        case ROW_GCUT:    return "G BELOW THIS READS 0.00 " + DOT + " B UP " + DOT + " HOLD B DOWN";
         case ROW_TRIP:    return "RESETS THE TRIP ECONOMY";
+        case ROW_CLRDTC:  return "ERASES ECU CODES + CEL " + DOT + " TAP, THEN HOLD B";
         case ROW_ABOUT:   return "B FOR MORE";
         case ROW_AUTOON:  return "OFF = DARK UNTIL A BUTTON " + DOT + " LOGGING RUNS ON";
         case ROW_RESET:   return "KEEPS IMU CAL + RUNS " + DOT + " TAP, THEN HOLD B";
@@ -2069,7 +2094,6 @@ function sectionTitle(sec) {
         case SEC_DISP:  return "SETTINGS " + DOT + " DISPLAY";
         case SEC_CAR:   return "SETTINGS " + DOT + " CAR";
         case SEC_SYS:   return "SETTINGS " + DOT + " SYSTEM";
-        case SEC_QUICK: return "QUICK " + DOT + " MOVING";
         default:        return "SETTINGS";
     }
 }
@@ -2081,6 +2105,10 @@ function armed() { return s_armed; }
 function armedMs() { return s_armMs; }
 function aboutPage() { return s_about; }
 function parked() { return s_parked; }
+function viewMode() { return s_view; }
+function viewSel() { return s_viewSel; }
+function viewRun() { return s_viewSel < ui.runListCount() ? ui.runListRun(s_viewSel) : 0; }
+function viewChart() { return s_viewChart; }
 function setImuRest(rest) { s_imuRest = rest; }
 function lit() {
     if (settings.value(S_AUTOON) || s_open || s_crit) return true;
@@ -2093,7 +2121,8 @@ function peekLeftMs() {
 }
 function openSettings(now) {
     s_open = true;
-    s_sec = s_parked ? SEC_TOP : SEC_QUICK;
+    s_sec = SEC_TOP;                
+    s_view = VIEW_NONE;
     s_sel = 0; s_topSel = 0;
     s_armed = false;
     s_about = 0;
@@ -2103,6 +2132,7 @@ function closeSettings(now) {
     if (!s_open) return;
     s_open = false;
     s_armed = false;
+    s_view = VIEW_NONE;
     s_peekMs = now;                 
     settings.flushSoon();
 }
@@ -2136,7 +2166,6 @@ function tick(d, ins, now) {
     if (s_open) {
         s_peekMs = now;                                       
         if (ins.topMsg < MSG_COUNT && ins.topPrio >= 9) { closeSettings(now); ui.toast("ALERT", now); }   
-        else if (now - s_inMs > ~~kSettingsIdleMs) closeSettings(now);
         if (s_armed && now - s_armMs > ~~kArmMs) s_armed = false;
     }
     if (s_peek && (now - s_peekMs) >= ~~kPeekMs) s_peek = false;
@@ -2145,7 +2174,25 @@ function tick(d, ins, now) {
     if (peakG > kCookedG && s_cookedReArmed && !s_open) askHowCookedAreYou1to10();
     if (peakG < 1.0) s_cookedReArmed = true;                
 }
+function resolveViewer(ev) {
+    if (s_view == VIEW_LIST) {
+        switch (ev) {
+            case EV_A_SHORT: return ui.runListCount() > 1 ? ACT_V_NEXT : ACT_NONE;
+            case EV_B_SHORT: return ui.runListCount() > 0 ? ACT_V_OPEN : ACT_NONE;
+            case EV_A_LONG:  return ACT_V_BACK;
+            case EV_BOTH:    return ACT_S_CLOSE;
+            default:         return ACT_NONE;
+        }
+    }
+    switch (ev) {
+        case EV_A_SHORT: case EV_B_SHORT: return ACT_V_CHART;
+        case EV_A_LONG:  return ACT_V_BACK;
+        case EV_BOTH:    return ACT_S_CLOSE;
+        default:         return ACT_NONE;
+    }
+}
 function resolveSettings(ev) {
+    if (s_view != VIEW_NONE) return resolveViewer(ev);
     let r = ~~(rowAt(s_sec, s_sel));
     let k = ~~(rowKind(r));
     switch (ev) {
@@ -2201,12 +2248,16 @@ function actLabel(act) {
         case ACT_REC:       return ui.recording() ? "STOP" : "REC";
         case ACT_SETTINGS:  return "SET";
         case ACT_S_NEXT:    return "NEXT";
-        case ACT_S_BACK:    return (s_sec == SEC_TOP || s_sec == SEC_QUICK) ? "EXIT" : "BACK";
+        case ACT_S_BACK:    return s_sec == SEC_TOP ? "EXIT" : "BACK";
         case ACT_S_CLOSE:   return "EXIT";
         case ACT_S_ENTER:   return "OPEN";
-        case ACT_S_RUN:     return r == ROW_REMAP ? "OPEN" : "SET";
-        case ACT_S_UP:      return r == ROW_TRIM ? "+10" : (rowKind(r) == RK_CHOICE ? "SET" : "+");
-        case ACT_S_DOWN:    return r == ROW_TRIM ? "-10" : (rowKind(r) == RK_CHOICE ? "SET" : "-");
+        case ACT_S_RUN:     return (r == ROW_REMAP || r == ROW_RUNS) ? "OPEN" : (r == ROW_EXIT ? "EXIT" : "SET");
+        case ACT_V_NEXT:    return "NEXT";
+        case ACT_V_OPEN:    return "OPEN";
+        case ACT_V_BACK:    return "BACK";
+        case ACT_V_CHART:   return "NEXT";
+        case ACT_S_UP:      return r == ROW_TRIM ? "+10" : (r == ROW_GCUT ? "+.01" : (rowKind(r) == RK_CHOICE ? "SET" : "+"));
+        case ACT_S_DOWN:    return r == ROW_TRIM ? "-10" : (r == ROW_GCUT ? "-.01" : (rowKind(r) == RK_CHOICE ? "SET" : "-"));
         case ACT_S_ARM:     return "SET";
         case ACT_S_CONFIRM: return "HOLD";
         case ACT_S_DISARM:  return "UNDO";
@@ -2249,6 +2300,8 @@ function altTrim(dm, now) {
 function runRow(r, now) {
     switch (r) {
         case ROW_REMAP:  closeSettings(now); ui.showPage(PRESET_RETUNE, now); return FX_NONE;
+        case ROW_EXIT:   closeSettings(now); return FX_NONE;
+        case ROW_RUNS:   s_view = VIEW_LIST; s_viewSel = 0; s_viewChart = 0; return FX_RUNS_LIST;
         case ROW_HOME:   altHome(now); return FX_NONE;
         case ROW_STD:
             settings.setValue(S_SLP, 0, now); settings.setValue(S_SLPSRC, SLP_STD, now);
@@ -2256,6 +2309,7 @@ function runRow(r, now) {
             return FX_NONE;
         case ROW_LEVEL:  return FX_LEVEL_IMU;
         case ROW_TRIP:   insights.resetTrip(); ui.toast("TRIP RESET", now); return FX_NONE;
+        case ROW_CLRDTC: ui.toast("CLEARING FAULT CODES", now); return FX_CLEAR_DTC;
         case ROW_AUTOON:                                     
             settings.setValue(S_AUTOON, 0, now);
             ui.toast("DARK 30 S AFTER SETTINGS", now);
@@ -2273,6 +2327,7 @@ function stepRow(r, dir, now) {
         case ROW_TRIM:   altTrim(dir * kAltTrimM, now); break;
         case ROW_BRIGHT: settings.step(S_BRIGHT, dir, now); break;
         case ROW_LEDB:   settings.step(S_LEDB, dir, now); break;
+        case ROW_GCUT:   settings.step(S_GCUT, dir, now); break;
         case ROW_HINTS:  settings.step(S_HINTS, dir, now); break;
         case ROW_AUTOON: settings.setValue(S_AUTOON, 1, now); ui.toast("AUTO START " + DOT + " ON", now); break;
         default: break;
@@ -2299,7 +2354,7 @@ function handle(ev, now) {
         case ACT_S_NEXT:      s_armed = false; s_about = 0; s_sel = (s_sel + 1) % rowCount(s_sec); break;
         case ACT_S_BACK:
             s_armed = false; s_about = 0;
-            if (s_sec == SEC_TOP || s_sec == SEC_QUICK) closeSettings(now);
+            if (s_sec == SEC_TOP) closeSettings(now);
             else { s_sec = SEC_TOP; s_sel = s_topSel; }
             break;
         case ACT_S_CLOSE:     closeSettings(now); break;
@@ -2312,6 +2367,10 @@ function handle(ev, now) {
         case ACT_S_CONFIRM:   s_armed = false; return runRow(r, now);
         case ACT_S_INFO:      s_about = (s_about + 1) % 3; break;
         case ACT_S_LOCKED:    ui.toast("PARK TO CHANGE", now); break;
+        case ACT_V_NEXT:      s_viewSel = (s_viewSel + 1) % (ui.runListCount() > 0 ? ui.runListCount() : 1); break;
+        case ACT_V_OPEN:      s_view = VIEW_RUN; s_viewChart = 0; return FX_RUN_OPEN;
+        case ACT_V_CHART:     s_viewChart = (s_viewChart + 1) % kViewCharts; break;
+        case ACT_V_BACK:      s_view = s_view == VIEW_RUN ? VIEW_LIST : VIEW_NONE; break;
         case ACT_COOKED_NEXT: s_cookedRating = s_cookedRating % 10 + 1; break;
         case ACT_COOKED_SAVE: saveHowCookedRating(now); break;
         case ACT_COOKED_NOPE: s_cookedOpen = false; break;
@@ -2319,7 +2378,7 @@ function handle(ev, now) {
     }
     return FX_NONE;
 }
-return { aboutPage, actLabel, altHome, altTrim, armed, armedMs, askHowCookedAreYou1to10, closeSettings, cookedDialogOpen, cookedRating, cookedRatingJustSaved, cookedSavedMs, handle, lit, openSettings, parked, peekLeftMs, resolve, resolveSettings, rowAt, rowConfirm, rowCount, rowHint, rowKind, rowLocked, rowParkedOnly, rowTitle, runRow, saveHowCookedRating, section, sectionOf, sectionTitle, selected, selectedRow, setImuRest, settingsOpen, stepRow, storeSeaLevel, tick, __vars: { get s_about() { return s_about; }, set s_about(x) { s_about = x; }, get s_aoInit() { return s_aoInit; }, set s_aoInit(x) { s_aoInit = x; }, get s_aoWas() { return s_aoWas; }, set s_aoWas(x) { s_aoWas = x; }, get s_armMs() { return s_armMs; }, set s_armMs(x) { s_armMs = x; }, get s_armed() { return s_armed; }, set s_armed(x) { s_armed = x; }, get s_cookedOpen() { return s_cookedOpen; }, set s_cookedOpen(x) { s_cookedOpen = x; }, get s_cookedRating() { return s_cookedRating; }, set s_cookedRating(x) { s_cookedRating = x; }, get s_cookedReArmed() { return s_cookedReArmed; }, set s_cookedReArmed(x) { s_cookedReArmed = x; }, get s_cookedSaved() { return s_cookedSaved; }, set s_cookedSaved(x) { s_cookedSaved = x; }, get s_cookedSavedMs() { return s_cookedSavedMs; }, set s_cookedSavedMs(x) { s_cookedSavedMs = x; }, get s_crit() { return s_crit; }, set s_crit(x) { s_crit = x; }, get s_imuRest() { return s_imuRest; }, set s_imuRest(x) { s_imuRest = x; }, get s_inMs() { return s_inMs; }, set s_inMs(x) { s_inMs = x; }, get s_now() { return s_now; }, set s_now(x) { s_now = x; }, get s_open() { return s_open; }, set s_open(x) { s_open = x; }, get s_parked() { return s_parked; }, set s_parked(x) { s_parked = x; }, get s_peek() { return s_peek; }, set s_peek(x) { s_peek = x; }, get s_peekMs() { return s_peekMs; }, set s_peekMs(x) { s_peekMs = x; }, get s_sec() { return s_sec; }, set s_sec(x) { s_sec = x; }, get s_sel() { return s_sel; }, set s_sel(x) { s_sel = x; }, get s_stillMs() { return s_stillMs; }, set s_stillMs(x) { s_stillMs = x; }, get s_toastBuf() { return s_toastBuf; }, set s_toastBuf(x) { s_toastBuf = x; }, get s_topSel() { return s_topSel; }, set s_topSel(x) { s_topSel = x; }, get s_wasStill() { return s_wasStill; }, set s_wasStill(x) { s_wasStill = x; } } };
+return { aboutPage, actLabel, altHome, altTrim, armed, armedMs, askHowCookedAreYou1to10, closeSettings, cookedDialogOpen, cookedRating, cookedRatingJustSaved, cookedSavedMs, handle, lit, openSettings, parked, peekLeftMs, resolve, resolveSettings, resolveViewer, rowAt, rowConfirm, rowCount, rowHint, rowKind, rowLocked, rowParkedOnly, rowTitle, runRow, saveHowCookedRating, section, sectionOf, sectionTitle, selected, selectedRow, setImuRest, settingsOpen, stepRow, storeSeaLevel, tick, viewChart, viewMode, viewRun, viewSel, __vars: { get s_about() { return s_about; }, set s_about(x) { s_about = x; }, get s_aoInit() { return s_aoInit; }, set s_aoInit(x) { s_aoInit = x; }, get s_aoWas() { return s_aoWas; }, set s_aoWas(x) { s_aoWas = x; }, get s_armMs() { return s_armMs; }, set s_armMs(x) { s_armMs = x; }, get s_armed() { return s_armed; }, set s_armed(x) { s_armed = x; }, get s_cookedOpen() { return s_cookedOpen; }, set s_cookedOpen(x) { s_cookedOpen = x; }, get s_cookedRating() { return s_cookedRating; }, set s_cookedRating(x) { s_cookedRating = x; }, get s_cookedReArmed() { return s_cookedReArmed; }, set s_cookedReArmed(x) { s_cookedReArmed = x; }, get s_cookedSaved() { return s_cookedSaved; }, set s_cookedSaved(x) { s_cookedSaved = x; }, get s_cookedSavedMs() { return s_cookedSavedMs; }, set s_cookedSavedMs(x) { s_cookedSavedMs = x; }, get s_crit() { return s_crit; }, set s_crit(x) { s_crit = x; }, get s_imuRest() { return s_imuRest; }, set s_imuRest(x) { s_imuRest = x; }, get s_inMs() { return s_inMs; }, set s_inMs(x) { s_inMs = x; }, get s_now() { return s_now; }, set s_now(x) { s_now = x; }, get s_open() { return s_open; }, set s_open(x) { s_open = x; }, get s_parked() { return s_parked; }, set s_parked(x) { s_parked = x; }, get s_peek() { return s_peek; }, set s_peek(x) { s_peek = x; }, get s_peekMs() { return s_peekMs; }, set s_peekMs(x) { s_peekMs = x; }, get s_sec() { return s_sec; }, set s_sec(x) { s_sec = x; }, get s_sel() { return s_sel; }, set s_sel(x) { s_sel = x; }, get s_stillMs() { return s_stillMs; }, set s_stillMs(x) { s_stillMs = x; }, get s_toastBuf() { return s_toastBuf; }, set s_toastBuf(x) { s_toastBuf = x; }, get s_topSel() { return s_topSel; }, set s_topSel(x) { s_topSel = x; }, get s_view() { return s_view; }, set s_view(x) { s_view = x; }, get s_viewChart() { return s_viewChart; }, set s_viewChart(x) { s_viewChart = x; }, get s_viewSel() { return s_viewSel; }, set s_viewSel(x) { s_viewSel = x; }, get s_wasStill() { return s_wasStill; }, set s_wasStill(x) { s_wasStill = x; } } };
 })();
 // ---- ui: transpiled from Ui.cpp ----
 const ui = (function () {
@@ -2909,8 +2968,22 @@ function lambdaShort() {
         case LAM_FUELCUT: return "CUT";   case LAM_FAULT: return "FAULT";      default: return "--";
     }
 }
+function engineOff() { return D.canOk && D.rpm < 200.0; }
 function wFuel(x, y, w, h) {
     let b = "";
+    if (engineOff()) {                                       
+        if (h < 56) {
+            txt("ENGINE OFF", x + theme.kPadX, y + ~~(h / 2) + 1, ML_DATUM, FONT_TITLE, s_cInk);
+            if (w >= 150) txt("IGN ON", x + w - theme.kPadX, y + ~~(h / 2), MR_DATUM, FONT_LABEL, s_cLab);
+            return;
+        }
+        header(x, y, w, "ECONOMY", s_cDim);
+        if (I.kmplTrip > 0.0) { b = __snprintf( (28), "TRIP AVG %.1f KM/L", s_v[V_TRIP]); txt(b, x + theme.kPadX, y + 24, TL_DATUM, FONT_LABEL, s_cLab); }
+        let cy = ~~(y + ~~(h / 2) + 6);
+        txt("ENGINE OFF", x + ~~(w / 2), cy - 2, BC_DATUM, FONT_TITLE, s_cInk);
+        txt("IGNITION ON", x + ~~(w / 2), cy + 4, TC_DATUM, FONT_LABEL, s_cLab);
+        return;
+    }
     let cut = I.lambda == LAM_FUELCUT || s_v[V_KMPL] >= 99.0;
     if (cut) b = __snprintf( (28), "--");
     else     b = __snprintf( (28), "%.1f", s_v[V_KMPL]);
@@ -2966,7 +3039,7 @@ function gDot(cx, cy, big) {
     let a = ~~(big ? 7 : 5);                                     
     px = fminf(fmaxf(px, +(s_gX0 + a + 1)), +(s_gX1 - a - 1));   
     py = fminf(fmaxf(py, +(s_gY0 + a + 1)), +(s_gY1 - a - 1));
-    if (mag > vehicle.kGNoiseG) spr.drawWideLine(cx, Y(cy), px, Y(py), big ? 2.0 : 1.5, col(theme.kRedDim), fillAt(cy));
+    if (mag > settings.value(S_GCUT) * 0.01) spr.drawWideLine(cx, Y(cy), px, Y(py), big ? 2.0 : 1.5, col(theme.kRedDim), fillAt(cy));
     let t = big ? 2.0 : 1.5;
     let c = ~~(col(theme.kRedHot)), k = ~~(col(TFT_BLACK));
     let o = big ? 3.0 : 2.0;                             
@@ -3631,7 +3704,7 @@ function brickKey(i) {
                         k = mix(k, scrollOffset(s_noteN * notesRowH(bw, bh) - notesBody(bh))); break;
         case W_TEMPS:   k = mix(k, q(s_v[V_ECT], 1)); k = mix(k, q(s_v[V_IAT], 1)); k = mix(k, q(s_v[V_CAB], 1)); k = mix(k, D.hasHumidity ? ~~lroundf(D.humidityPct) : -1);
                         k = mix(k, q(s_v[V_VOLT], 0.1)); k = mix(k, q(I.warmth, 0.125)); break;
-        case W_FUEL:    k = mix(k, q(s_v[V_KMPL], 0.1)); k = mix(k, q(s_v[V_TRIP], 0.1)); k = mix(k, q(s_v[V_LPH], 0.1));
+        case W_FUEL:    k = mix(k, engineOff()); k = mix(k, q(s_v[V_KMPL], 0.1)); k = mix(k, q(s_v[V_TRIP], 0.1)); k = mix(k, q(s_v[V_LPH], 0.1));
                         k = mix(k, I.lambda); k = mix(k, q(s_v[V_STFT], 2.5)); k = mix(k, q(s_v[V_LTFT], 2.5)); k = mix(k, s_sparkSeq); break;
         case W_ENGINE:  k = mix(k, q(D.rpm, 25)); k = mix(k, ~~D.speedKmh); k = mix(k, ~~D.mapKpa); k = mix(k, ~~D.loadPct);
                         k = mix(k, ~~D.throttlePct); k = mix(k, q(D.timingAdv, 0.5)); k = mix(k, q(D.stftPct, 0.1));
@@ -3676,8 +3749,9 @@ function drawInfoBar() {
     let onCard = notesCardShown() && I.topMsg < MSG_COUNT && I.topPrio >= 4;
     if (inSet && !toastOn) {                                   
         let r = ~~(shell.selectedRow());
-        let h = shell.rowLocked(r) ? "PARK TO CHANGE THIS" : shell.rowHint(r);
-        if (shell.section() == SEC_QUICK && !shell.armed()) h = "MORE SETTINGS WHEN PARKED";
+        let h = shell.rowHint(r);
+        if (shell.viewMode() == VIEW_LIST) h = "A NEXT RUN " + DOT + " B OPEN " + DOT + " HOLD A BACK";
+        if (shell.viewMode() == VIEW_RUN)  h = "A / B NEXT CHART " + DOT + " HOLD A BACK TO LIST";
         if (shell.armed()) h = "HOLD B TO CONFIRM " + DOT + " ANY OTHER PRESS CANCELS";
         txt(h, tx, cy, ML_DATUM, FONT_LABEL, shell.armed() ? theme.kSevCrit : theme.kLabel);
     } else if (toastOn) {
@@ -3895,6 +3969,162 @@ function firstLegend(now) {
     s_toast = __snprintf( (40), "NEW BUTTONS " + DOT + " SEE TOP RIGHT");
     s_toastMs = now; s_toastDur = 5000;
 }
+let kRunListMax = ~~(32);
+let kTraceN = ~~(200);
+let s_runList = __arr(kRunListMax, 0);
+let s_runBytes = __arr(kRunListMax, 0);
+let s_runListN = ~~(0);
+let s_runListSeq = ~~(0);
+let s_trRun = ~~(0);
+let s_trN = ~~(0);
+let s_trFail = false;
+let s_traceSeq = ~~(0);
+let s_trKmh = __arr(kTraceN, 0), s_trRpm = __arr(kTraceN, 0), s_trLat = __arr(kTraceN, 0), s_trLon = __arr(kTraceN, 0);
+let s_trDur = 0, s_trDist = 0, s_trPkKmh = 0, s_trPkRpm = 0, s_trPkLat = 0, s_trPkAcc = 0, s_trPkBrk = 0, s_trPkHp = 0;
+let s_trMarks = ~~(0);
+function runListClear() { s_runListN = 0; s_runListSeq++; }
+function runListAdd(run, bytes) {
+    if (s_runListN >= kRunListMax) return;
+    s_runList[s_runListN] = run; s_runBytes[s_runListN] = bytes; s_runListN++; s_runListSeq++;
+}
+function runListCount() { return s_runListN; }
+function runListRun(i) { return i >= 0 && i < s_runListN ? s_runList[i] : 0; }
+function traceMax() { return kTraceN; }
+function traceBegin(run) { s_trRun = run; s_trN = 0; s_trFail = false; s_traceSeq++; }
+function tracePoint(i, kmh, rpm, latG, longG) {
+    if (i < 0 || i >= kTraceN) return;
+    s_trKmh[i] = kmh; s_trRpm[i] = rpm; s_trLat[i] = latG; s_trLon[i] = longG;
+}
+function traceEnd(n, durS, distKm, pkKmh, pkRpm, pkLat, pkAcc, pkBrk, pkHp, marks) {
+    s_trN = n < kTraceN ? n : kTraceN;
+    s_trDur = durS; s_trDist = distKm; s_trPkKmh = pkKmh; s_trPkRpm = pkRpm;
+    s_trPkLat = pkLat; s_trPkAcc = pkAcc; s_trPkBrk = pkBrk; s_trPkHp = pkHp; s_trMarks = marks;
+    s_traceSeq++;
+}
+function traceFail(run) { s_trRun = run; s_trN = 0; s_trFail = true; s_traceSeq++; }
+let kChartName = [ "SUMMARY", "SPEED", "RPM", "G-G" ];
+function drawRunList() {
+    s_cFill = theme.kBg; s_cFill2 = theme.kBg; s_tileY = 0; s_tileH = theme.kScreenH;
+    if (s_bandY == 0) txt("SETTINGS " + DOT + " RECORDINGS", theme.kMargin + 4, 11, TL_DATUM, FONT_LABEL, theme.kAmber);
+    let b = "";
+    if (s_runListN == 0) {
+        txt(S.fsOk ? "NO RECORDINGS YET" : "STORAGE ERROR", theme.kScreenW / 2, 110, MC_DATUM, FONT_TITLE, theme.kLabel);
+        txt("HOLD B ON ANY PAGE TO RECORD A RUN", theme.kScreenW / 2, 138, MC_DATUM, FONT_LABEL, theme.kLabel);
+        return;
+    }
+    let vis = ~~(6), h = ~~(27);
+    let sel = ~~(shell.viewSel());
+    let first = ~~(sel - (vis - 1)); if (first < 0) first = 0;
+    if (first > s_runListN - vis) first = s_runListN - vis > 0 ? s_runListN - vis : 0;
+    for (let i = ~~(first); i < s_runListN && i < first + vis; i++) {
+        let y = ~~(31 + (i - first) * (h + 4));
+        if (y > s_bandY + theme.kBandH || y + h < s_bandY) continue;
+        let on = i == sel;
+        let x = ~~(theme.kMargin), w = ~~(theme.kScreenW - 2 * theme.kMargin);
+        let top = ~~(on ? theme.kCoral : theme.kSurface), bot = ~~(on ? theme.kCoralDeep : theme.kSurfaceLo);
+        tileBody(x, y, w, h, top, bot);
+        s_cFill = top; s_cFill2 = bot; s_tileY = y; s_tileH = h;
+        let ink = ~~(on ? theme.kInk : theme.kAmber), lab = ~~(on ? theme.kInk : theme.kLabel);
+        b = __snprintf( (40), "RUN %04u", ~~s_runList[i]);
+        txt(b, x + 10, y + ~~(h / 2) + 1, ML_DATUM, FONT_TEXT, ink);
+        let smp = ~~(s_runBytes[i] > 16 ? (s_runBytes[i] - 16) / 28 : 0);
+        let min = smp / 600.0;                            
+        if (min < 1.0) b = __snprintf( (40), "%d S " + DOT + " %luK", ~~(~~(smp / 10)), ~~(s_runBytes[i] / 1024));
+        else b = __snprintf( (40), "%.1f MIN " + DOT + " %luK", min, ~~(s_runBytes[i] / 1024));
+        txt(b, x + w - 10, y + ~~(h / 2), MR_DATUM, FONT_LABEL, lab);
+    }
+}
+function chartLine(v, n, top, X0, Y0, X1, Y1, c) {
+    let px = 0, py = 0;
+    for (let i = ~~(0); i < n; i++) {
+        let x = X0 + (X1 - X0) * (n > 1 ? i / +(n - 1) : 0.0);
+        let y = Y1 - (Y1 - Y0) * clamp01(v[i] / top);
+        if (i > 0) spr.drawWideLine(px, Y(py), x, Y(y), 2.0, c, theme.kBg);
+        px = x; py = y;
+    }
+}
+function drawRunCharts() {
+    s_cFill = theme.kBg; s_cFill2 = theme.kBg; s_tileY = 0; s_tileH = theme.kScreenH;
+    let b = "";
+    let ch = ~~(shell.viewChart());
+    if (s_bandY == 0) {
+        b = __snprintf( (48), "RUN %04u " + DOT + " %s", ~~s_trRun, kChartName[ch]);
+        txt(b, theme.kMargin + 4, 11, TL_DATUM, FONT_LABEL, theme.kAmber);
+    }
+    if (s_trFail || s_trN < 2) {
+        txt(s_trFail ? "CAN'T READ THIS RUN" : "RUN TOO SHORT", theme.kScreenW / 2, 115, MC_DATUM, FONT_TITLE, theme.kLabel);
+        return;
+    }
+    let X0 = ~~(40), Y0 = ~~(36), X1 = ~~(theme.kScreenW - 12), Y1 = ~~(196);
+    let grid = ~~(theme.kWire);
+    if (ch == 0) {                                           
+        let lab = [ "TIME", "DISTANCE", "TOP SPEED", "PEAK RPM", "PEAK BHP", "CORNER G", "ACCEL G", "BRAKE G" ];
+        for (let i = ~~(0); i < 8; i++) {
+            let col_ = ~~(~~(i / 4)), row = ~~(i % 4);
+            let x = ~~(16 + col_ * 152), y = ~~(44 + row * 40);
+            switch (i) {
+                case 0: if (s_trDur >= 60.0) b = __snprintf( (48), "%d:%02d", ~~(s_trDur / 60), ~~s_trDur % 60);
+                        else b = __snprintf( (48), "%d S", ~~s_trDur); break;
+                case 1: b = __snprintf( (48), "%.1f KM", s_trDist); break;
+                case 2: b = __snprintf( (48), "%d KM/H", ~~lroundf(s_trPkKmh)); break;
+                case 3: b = __snprintf( (48), "%d", ~~lroundf(s_trPkRpm)); break;
+                case 4: b = __snprintf( (48), "%d", ~~lroundf(s_trPkHp)); break;
+                case 5: b = __snprintf( (48), "%.2f", s_trPkLat); break;
+                case 6: b = __snprintf( (48), "%.2f", s_trPkAcc); break;
+                default: b = __snprintf( (48), "%.2f", s_trPkBrk); break;
+            }
+            txt(lab[i], x, y, TL_DATUM, FONT_LABEL, theme.kLabel);
+            txt(b, x, y + 12, TL_DATUM, FONT_TITLE, theme.kAmber);
+        }
+        if (s_trMarks > 0) {
+            b = __snprintf( (48), "%d LAP MARKS", s_trMarks);
+            txt(b, theme.kScreenW - 14, 204, BR_DATUM, FONT_LABEL, theme.kLabel);
+        }
+        return;
+    }
+    if (ch == 1 || ch == 2) {                                
+        let v = ch == 1 ? s_trKmh : s_trRpm;
+        let pk = ch == 1 ? s_trPkKmh : s_trPkRpm;
+        let step = ch == 1 ? 20.0 : 1000.0;
+        let top = step * ceilf(fmaxf(pk, step) / step);
+        for (let k = ~~(0); k <= 4; k++) {
+            let y = ~~(Y1 - (Y1 - Y0) * k / 4);
+            if (y >= s_bandY && y < s_bandY + theme.kBandH) spr.drawFastHLine(X0, y - s_bandY, X1 - X0, grid);
+            b = __snprintf( (48), "%d", ~~lroundf(top * k / 4));
+            txt(b, X0 - 6, y, MR_DATUM, FONT_LABEL, theme.kLabel);
+        }
+        chartLine(v, s_trN, top, X0, Y0, X1, Y1, ch == 1 ? theme.kOrange : theme.kRed);
+        if (s_trDur >= 60.0) b = __snprintf( (48), "%s " + DOT + " PEAK %d " + DOT + " %d:%02d", ch == 1 ? "KM/H" : "RPM", ~~lroundf(pk), ~~(s_trDur / 60), ~~s_trDur % 60);
+        else b = __snprintf( (48), "%s " + DOT + " PEAK %d " + DOT + " %d S", ch == 1 ? "KM/H" : "RPM", ~~lroundf(pk), ~~s_trDur);
+        txt(b, X1, 208, BR_DATUM, FONT_LABEL, theme.kLabel);
+        return;
+    }
+    
+    let cx = ~~(theme.kScreenW / 2), cy = ~~((Y0 + Y1) / 2), R = ~~((Y1 - Y0) / 2);
+    let sc = R / 0.8;                                     
+    if (cy >= s_bandY && cy < s_bandY + theme.kBandH) spr.drawFastHLine(cx - R, cy - s_bandY, 2 * R, grid);
+    vrun(cx, cy - R, cy + R, grid);
+    spr.drawEllipse(cx, Y(cy), ~~(vehicle.kGLimLat * sc), ~~(vehicle.kGLimAccel * sc), theme.kRedDim);
+    spr.drawEllipse(cx, Y(cy), ~~(0.4 * sc), ~~(0.4 * sc), grid);
+    for (let i = ~~(0); i < s_trN; i++) {
+        let x = ~~(cx + ~~lroundf(fmaxf(-0.8, fminf(0.8, s_trLat[i])) * sc));
+        let y = ~~(cy - ~~lroundf(fmaxf(-0.8, fminf(0.8, s_trLon[i])) * sc));
+        if (y + 2 < s_bandY || y - 1 >= s_bandY + theme.kBandH) continue;
+        spr.fillRect(x - 1, y - 1 - s_bandY, 3, 3, theme.kOrange);
+    }
+    txt("ACCEL", cx, Y0 - 2, BC_DATUM, FONT_LABEL, theme.kLabel);
+    txt("BRAKE", cx, Y1 + 12, BC_DATUM, FONT_LABEL, theme.kLabel);
+    b = __snprintf( (48), "L %.2f", s_trPkLat);
+    txt(b, 16, cy, ML_DATUM, FONT_LABEL, theme.kLabel);
+    txt("0.4 G RING", theme.kScreenW - 14, Y1 + 12, BR_DATUM, FONT_LABEL, theme.kLabel);
+}
+function drawRunViewer() {
+    spr.fillSprite(theme.kBg);
+    if (shell.viewMode() == VIEW_LIST) drawRunList(); else drawRunCharts();
+    s_alpha = 1.0;
+    drawLegend(1.0);
+    drawInfoBar();
+}
 let s_rowBuf = "";
 let s_hdrBuf = "";
 function altHeader() {                             
@@ -3934,7 +4164,14 @@ function rowValue(r) {
         case ROW_LEDB:   return settings.valueText(S_LEDB);
         case ROW_HINTS:  return settings.valueText(S_HINTS);
         case ROW_AUTOON: return settings.valueText(S_AUTOON);
-        case ROW_LEVEL:  s_rowBuf = __snprintf( (40), "%s", S.imuId ? "PARK FLAT" : "IMU MISSING"); break;
+        case ROW_LEVEL:  s_rowBuf = __snprintf( (40), "%s", S.imuId ? "HOLD STILL 2 S" : "IMU MISSING"); break;
+        case ROW_GCUT:   return settings.valueText(S_GCUT);
+        case ROW_RUNS:
+            if (S.fsOk) s_rowBuf = __snprintf( (40), "%d RUNS", ~~S.runs);
+            else s_rowBuf = __snprintf( (40), "STORAGE ERROR");
+            break;
+        case ROW_EXIT:   s_rowBuf = __snprintf( (40), "A+B ALSO"); break;
+        case ROW_CLRDTC: s_rowBuf = __snprintf( (40), "%s", S.canBitrate ? "ECU MODE 04" : "NO ECU"); break;
         case ROW_TRIP:
             if (I.kmplTrip > 0.0) s_rowBuf = __snprintf( (40), "AVG %.1f KM/L", I.kmplTrip);
             else s_rowBuf = __snprintf( (40), "AVG --");
@@ -3960,6 +4197,8 @@ function settingsKey() {
     k = mix(k, S.freeKB / 4); k = mix(k, S.runs); k = mix(k, S.fsOk); k = mix(k, S.imuId); k = mix(k, S.fwdLearned);
     k = mix(k, S.canBitrate / 1000); k = mix(k, q(I.kmplTrip, 0.1));
     if (shell.armed()) k = mix(k, (s_now - shell.armedMs()) / 100);
+    k = mix(k, shell.viewMode()); k = mix(k, shell.viewSel()); k = mix(k, shell.viewChart());
+    k = mix(k, s_runListSeq); k = mix(k, s_traceSeq);
     return k;
 }
 function menuAnimating() {
@@ -4010,6 +4249,7 @@ function drawCookedDialog() {
     cookedText("B NEXT  " + DOT + "  HOLD B SAVE  " + DOT + "  A NOPE", theme.kScreenW / 2, Yt + H - 14, MC_DATUM, FONT_LABEL, theme.kInk, theme.kCoralDeep);
 }
 function drawSettings() {
+    if (shell.viewMode() != VIEW_NONE) { drawRunViewer(); return; }
     spr.fillSprite(theme.kBg);
     let sec = ~~(shell.section());
     
@@ -4022,9 +4262,11 @@ function drawSettings() {
     }
     let num = "";
     let n = ~~(shell.rowCount(sec));
-    for (let r = ~~(0); r < n; r++) {
+    let vis = ~~(6);                                       
+    let first = ~~(shell.selected() - (vis - 1)); if (first < 0) first = 0;
+    for (let r = ~~(first); r < n && r < first + vis; r++) {
         let h = ~~(27);
-        let y = ~~(31 + r * (h + 4));
+        let y = ~~(31 + (r - first) * (h + 4));
         if (y > s_bandY + theme.kBandH || y + h < s_bandY) continue;
         let e = easeOutCubic((~~(s_now - s_menuMs) - r * theme.kStaggerMs) / +theme.kMoveMs);
         if (e <= 0.0) continue;
@@ -4153,7 +4395,7 @@ function prePass() {
         let gm = sqrtf(gl * gl + gn * gn);
         
         
-        let real = isfinite(gm) && gm >= vehicle.kGNoiseG;
+        let real = isfinite(gm) && gm >= settings.value(S_GCUT) * 0.01;   
         s_v[V_LAT]  = real && isfinite(gl) ? gl : 0.0;
         s_v[V_LONG] = real && isfinite(gn) ? gn : 0.0;
     }
@@ -4436,7 +4678,7 @@ function render(d, ins, now) {
     s_forceFull = anyMoving;
     backlightService(now);
 }
-return { R_BORDER, R_DIM, R_FILL, R_FILL2, R_INK, R_LAB, R_SEG, V_CAB, V_COUNT, V_ECT, V_GRADE, V_HP, V_IAT, V_KMPL, V_LAT, V_LONG, V_LPH, V_LTFT, V_STFT, V_TRIP, V_VOLT, Y, advance, altHeader, altScore, altText, altitudeM, backlight, backlightBoot, backlightService, baroMeanKpa, baroValid, begin, blend, brickKey, chipKey, clamp01, clipBox, col, collectNotes, computeWish, cookedText, cornerInset, dotRow, drawBrick, drawCookedDialog, drawExit, drawInfoBar, drawLegend, drawSettings, drawSplash, dutyNow, easeInOutSine, easeOutBack, easeOutCubic, ectColor, elapsed, endSplash, fillAt, firstLegend, gDial, gDot, gEllipse, gGlow, gLimLon, gMap, gRingsAt, gRingsUnder, gUse, gUseNow, gWarnOn, gWord, gateStep, gradeAlt, hatch, header, home, inColApplied, inSplash, infoKey, interrupt, lambdaShort, layoutAll, legendAlpha, legendPoke, legendResolve, lerpf, menuAnimating, mix, nextPreset, notesBody, notesCardShown, notesRowH, panelSleep, pixelUnder, prePass, preset, presetName, q, rebuild, recCell, recording, render, resolvePalette, restoreClip, ring, role, rowValue, scoreTarget, scrollOffset, segBar, segBarC, setRun, setStatus, setTarget, settingsKey, sevColor, showPage, skipSplash, slpTag, smoothTo, sparkBars, startSplash, tempRow, tile, tileBody, toast, tweenRect, txt, txtOut, txtOutline, txtW, updateScores, useFont, vrun, wAlt, wEngine, wFuel, wGForce, wGear, wIncline, wNotes, wPower, wRec, wRetune, wTemps, wantHero, wantList, wantNotes, wantStyle, widgetLabel, wishKey, __vars: { get D() { return D; }, set D(x) { D = x; }, get I() { return I; }, set I(x) { I = x; }, get R() { return R; }, set R(x) { R = x; }, get S() { return S; }, set S(x) { S = x; }, get kBrightDuty() { return kBrightDuty; }, set kBrightDuty(x) { kBrightDuty = x; }, get kChipH() { return kChipH; }, set kChipH(x) { kChipH = x; }, get kChipW() { return kChipW; }, set kChipW(x) { kChipW = x; }, get kChipX() { return kChipX; }, set kChipX(x) { kChipX = x; }, get kChipY() { return kChipY; }, set kChipY(x) { kChipY = x; }, get kGSeg() { return kGSeg; }, set kGSeg(x) { kGSeg = x; }, get kLegendHoldMs() { return kLegendHoldMs; }, set kLegendHoldMs(x) { kLegendHoldMs = x; }, get kLegendInMs() { return kLegendInMs; }, set kLegendInMs(x) { kLegendInMs = x; }, get kLegendOutMs() { return kLegendOutMs; }, set kLegendOutMs(x) { kLegendOutMs = x; }, get kLegendPeekMs() { return kLegendPeekMs; }, set kLegendPeekMs(x) { kLegendPeekMs = x; }, get kPool() { return kPool; }, set kPool(x) { kPool = x; }, get kPoolN() { return kPoolN; }, set kPoolN(x) { kPoolN = x; }, get kSpark() { return kSpark; }, set kSpark(x) { kSpark = x; }, get kTickGreen() { return kTickGreen; }, set kTickGreen(x) { kTickGreen = x; }, get s_abort() { return s_abort; }, set s_abort(x) { s_abort = x; }, get s_alpha() { return s_alpha; }, set s_alpha(x) { s_alpha = x; }, get s_alt() { return s_alt; }, set s_alt(x) { s_alt = x; }, get s_altBuf() { return s_altBuf; }, set s_altBuf(x) { s_altBuf = x; }, get s_altInit() { return s_altInit; }, set s_altInit(x) { s_altInit = x; }, get s_altRate() { return s_altRate; }, set s_altRate(x) { s_altRate = x; }, get s_appliedKey() { return s_appliedKey; }, set s_appliedKey(x) { s_appliedKey = x; }, get s_bandY() { return s_bandY; }, set s_bandY(x) { s_bandY = x; }, get s_baroMean() { return s_baroMean; }, set s_baroMean(x) { s_baroMean = x; }, get s_bh() { return s_bh; }, set s_bh(x) { s_bh = x; }, get s_blDuty() { return s_blDuty; }, set s_blDuty(x) { s_blDuty = x; }, get s_blFadeMs() { return s_blFadeMs; }, set s_blFadeMs(x) { s_blFadeMs = x; }, get s_blLive() { return s_blLive; }, set s_blLive(x) { s_blLive = x; }, get s_brickCount() { return s_brickCount; }, set s_brickCount(x) { s_brickCount = x; }, get s_bricks() { return s_bricks; }, set s_bricks(x) { s_bricks = x; }, get s_bw() { return s_bw; }, set s_bw(x) { s_bw = x; }, get s_bx() { return s_bx; }, set s_bx(x) { s_bx = x; }, get s_by() { return s_by; }, set s_by(x) { s_by = x; }, get s_cBorder() { return s_cBorder; }, set s_cBorder(x) { s_cBorder = x; }, get s_cDim() { return s_cDim; }, set s_cDim(x) { s_cDim = x; }, get s_cFill() { return s_cFill; }, set s_cFill(x) { s_cFill = x; }, get s_cFill2() { return s_cFill2; }, set s_cFill2(x) { s_cFill2 = x; }, get s_cInk() { return s_cInk; }, set s_cInk(x) { s_cInk = x; }, get s_cLab() { return s_cLab; }, set s_cLab(x) { s_cLab = x; }, get s_cSeg() { return s_cSeg; }, set s_cSeg(x) { s_cSeg = x; }, get s_cabLab() { return s_cabLab; }, set s_cabLab(x) { s_cabLab = x; }, get s_chipKey() { return s_chipKey; }, set s_chipKey(x) { s_chipKey = x; }, get s_colN() { return s_colN; }, set s_colN(x) { s_colN = x; }, get s_colW() { return s_colW; }, set s_colW(x) { s_colW = x; }, get s_colWt() { return s_colWt; }, set s_colWt(x) { s_colWt = x; }, get s_cookKey() { return s_cookKey; }, set s_cookKey(x) { s_cookKey = x; }, get s_cookShown() { return s_cookShown; }, set s_cookShown(x) { s_cookShown = x; }, get s_dirty() { return s_dirty; }, set s_dirty(x) { s_dirty = x; }, get s_dt() { return s_dt; }, set s_dt(x) { s_dt = x; }, get s_exitMs() { return s_exitMs; }, set s_exitMs(x) { s_exitMs = x; }, get s_font() { return s_font; }, set s_font(x) { s_font = x; }, get s_forceFull() { return s_forceFull; }, set s_forceFull(x) { s_forceFull = x; }, get s_gLatOnly() { return s_gLatOnly; }, set s_gLatOnly(x) { s_gLatOnly = x; }, get s_gMs() { return s_gMs; }, set s_gMs(x) { s_gMs = x; }, get s_gMx() { return s_gMx; }, set s_gMx(x) { s_gMx = x; }, get s_gMy() { return s_gMy; }, set s_gMy(x) { s_gMy = x; }, get s_gPeak() { return s_gPeak; }, set s_gPeak(x) { s_gPeak = x; }, get s_gRx() { return s_gRx; }, set s_gRx(x) { s_gRx = x; }, get s_gRy() { return s_gRy; }, set s_gRy(x) { s_gRy = x; }, get s_gSeq() { return s_gSeq; }, set s_gSeq(x) { s_gSeq = x; }, get s_gX0() { return s_gX0; }, set s_gX0(x) { s_gX0 = x; }, get s_gX1() { return s_gX1; }, set s_gX1(x) { s_gX1 = x; }, get s_gY0() { return s_gY0; }, set s_gY0(x) { s_gY0 = x; }, get s_gY1() { return s_gY1; }, set s_gY1(x) { s_gY1 = x; }, get s_gearPrev() { return s_gearPrev; }, set s_gearPrev(x) { s_gearPrev = x; }, get s_gearShown() { return s_gearShown; }, set s_gearShown(x) { s_gearShown = x; }, get s_gearSwapMs() { return s_gearSwapMs; }, set s_gearSwapMs(x) { s_gearSwapMs = x; }, get s_hdrBuf() { return s_hdrBuf; }, set s_hdrBuf(x) { s_hdrBuf = x; }, get s_heroW() { return s_heroW; }, set s_heroW(x) { s_heroW = x; }, get s_infoKey() { return s_infoKey; }, set s_infoKey(x) { s_infoKey = x; }, get s_infoMs() { return s_infoMs; }, set s_infoMs(x) { s_infoMs = x; }, get s_infoShown() { return s_infoShown; }, set s_infoShown(x) { s_infoShown = x; }, get s_lastNow() { return s_lastNow; }, set s_lastNow(x) { s_lastNow = x; }, get s_layoutMs() { return s_layoutMs; }, set s_layoutMs(x) { s_layoutMs = x; }, get s_legendMs() { return s_legendMs; }, set s_legendMs(x) { s_legendMs = x; }, get s_legendOnMs() { return s_legendOnMs; }, set s_legendOnMs(x) { s_legendOnMs = x; }, get s_legendPoked() { return s_legendPoked; }, set s_legendPoked(x) { s_legendPoked = x; }, get s_legendVis() { return s_legendVis; }, set s_legendVis(x) { s_legendVis = x; }, get s_lgA() { return s_lgA; }, set s_lgA(x) { s_lgA = x; }, get s_lgAc() { return s_lgAc; }, set s_lgAc(x) { s_lgAc = x; }, get s_lgAf() { return s_lgAf; }, set s_lgAf(x) { s_lgAf = x; }, get s_lgAk() { return s_lgAk; }, set s_lgAk(x) { s_lgAk = x; }, get s_lgB() { return s_lgB; }, set s_lgB(x) { s_lgB = x; }, get s_lgBc() { return s_lgBc; }, set s_lgBc(x) { s_lgBc = x; }, get s_lgBf() { return s_lgBf; }, set s_lgBf(x) { s_lgBf = x; }, get s_lgBk() { return s_lgBk; }, set s_lgBk(x) { s_lgBk = x; }, get s_litShown() { return s_litShown; }, set s_litShown(x) { s_litShown = x; }, get s_menuKey() { return s_menuKey; }, set s_menuKey(x) { s_menuKey = x; }, get s_menuMs() { return s_menuMs; }, set s_menuMs(x) { s_menuMs = x; }, get s_menuPrevSel() { return s_menuPrevSel; }, set s_menuPrevSel(x) { s_menuPrevSel = x; }, get s_menuSel() { return s_menuSel; }, set s_menuSel(x) { s_menuSel = x; }, get s_menuSelMs() { return s_menuSelMs; }, set s_menuSelMs(x) { s_menuSelMs = x; }, get s_moreN() { return s_moreN; }, set s_moreN(x) { s_moreN = x; }, get s_moreW() { return s_moreW; }, set s_moreW(x) { s_moreW = x; }, get s_next() { return s_next; }, set s_next(x) { s_next = x; }, get s_noteHash() { return s_noteHash; }, set s_noteHash(x) { s_noteHash = x; }, get s_noteMajor() { return s_noteMajor; }, set s_noteMajor(x) { s_noteMajor = x; }, get s_noteN() { return s_noteN; }, set s_noteN(x) { s_noteN = x; }, get s_notePrio() { return s_notePrio; }, set s_notePrio(x) { s_notePrio = x; }, get s_noteSev() { return s_noteSev; }, set s_noteSev(x) { s_noteSev = x; }, get s_notes() { return s_notes; }, set s_notes(x) { s_notes = x; }, get s_notesOn() { return s_notesOn; }, set s_notesOn(x) { s_notesOn = x; }, get s_notesT0() { return s_notesT0; }, set s_notesT0(x) { s_notesT0 = x; }, get s_now() { return s_now; }, set s_now(x) { s_now = x; }, get s_old() { return s_old; }, set s_old(x) { s_old = x; }, get s_oldCount() { return s_oldCount; }, set s_oldCount(x) { s_oldCount = x; }, get s_pendKeyU() { return s_pendKeyU; }, set s_pendKeyU(x) { s_pendKeyU = x; }, get s_pendMs() { return s_pendMs; }, set s_pendMs(x) { s_pendMs = x; }, get s_preset() { return s_preset; }, set s_preset(x) { s_preset = x; }, get s_rgCx() { return s_rgCx; }, set s_rgCx(x) { s_rgCx = x; }, get s_rgCy() { return s_rgCy; }, set s_rgCy(x) { s_rgCy = x; }, get s_rgG() { return s_rgG; }, set s_rgG(x) { s_rgG = x; }, get s_rgIn() { return s_rgIn; }, set s_rgIn(x) { s_rgIn = x; }, get s_rgOn() { return s_rgOn; }, set s_rgOn(x) { s_rgOn = x; }, get s_rgOver() { return s_rgOver; }, set s_rgOver(x) { s_rgOver = x; }, get s_rgUx() { return s_rgUx; }, set s_rgUx(x) { s_rgUx = x; }, get s_rgUy() { return s_rgUy; }, set s_rgUy(x) { s_rgUy = x; }, get s_rowBuf() { return s_rowBuf; }, set s_rowBuf(x) { s_rowBuf = x; }, get s_score() { return s_score; }, set s_score(x) { s_score = x; }, get s_secShown() { return s_secShown; }, set s_secShown(x) { s_secShown = x; }, get s_setShown() { return s_setShown; }, set s_setShown(x) { s_setShown = x; }, get s_slpSeen() { return s_slpSeen; }, set s_slpSeen(x) { s_slpSeen = x; }, get s_spark() { return s_spark; }, set s_spark(x) { s_spark = x; }, get s_sparkHead() { return s_sparkHead; }, set s_sparkHead(x) { s_sparkHead = x; }, get s_sparkMs() { return s_sparkMs; }, set s_sparkMs(x) { s_sparkMs = x; }, get s_sparkSeq() { return s_sparkSeq; }, set s_sparkSeq(x) { s_sparkSeq = x; }, get s_splash() { return s_splash; }, set s_splash(x) { s_splash = x; }, get s_splashMs() { return s_splashMs; }, set s_splashMs(x) { s_splashMs = x; }, get s_th() { return s_th; }, set s_th(x) { s_th = x; }, get s_tileH() { return s_tileH; }, set s_tileH(x) { s_tileH = x; }, get s_tileY() { return s_tileY; }, set s_tileY(x) { s_tileY = x; }, get s_toast() { return s_toast; }, set s_toast(x) { s_toast = x; }, get s_toastDur() { return s_toastDur; }, set s_toastDur(x) { s_toastDur = x; }, get s_toastMs() { return s_toastMs; }, set s_toastMs(x) { s_toastMs = x; }, get s_trC() { return s_trC; }, set s_trC(x) { s_trC = x; }, get s_trHi() { return s_trHi; }, set s_trHi(x) { s_trHi = x; }, get s_trLab() { return s_trLab; }, set s_trLab(x) { s_trLab = x; }, get s_trLo() { return s_trLo; }, set s_trLo(x) { s_trLo = x; }, get s_trV() { return s_trV; }, set s_trV(x) { s_trV = x; }, get s_transMs() { return s_transMs; }, set s_transMs(x) { s_transMs = x; }, get s_tw() { return s_tw; }, set s_tw(x) { s_tw = x; }, get s_tx() { return s_tx; }, set s_tx(x) { s_tx = x; }, get s_ty() { return s_ty; }, set s_ty(x) { s_ty = x; }, get s_v() { return s_v; }, set s_v(x) { s_v = x; }, get s_wCol() { return s_wCol; }, set s_wCol(x) { s_wCol = x; }, get s_wColN() { return s_wColN; }, set s_wColN(x) { s_wColN = x; }, get s_wHero() { return s_wHero; }, set s_wHero(x) { s_wHero = x; }, get s_wMore() { return s_wMore; }, set s_wMore(x) { s_wMore = x; }, get s_wMoreN() { return s_wMoreN; }, set s_wMoreN(x) { s_wMoreN = x; }, get s_wakeMs() { return s_wakeMs; }, set s_wakeMs(x) { s_wakeMs = x; }, get s_waking() { return s_waking; }, set s_waking(x) { s_waking = x; }, get s_want() { return s_want; }, set s_want(x) { s_want = x; }, get s_wantN() { return s_wantN; }, set s_wantN(x) { s_wantN = x; }, get spr() { return spr; }, set spr(x) { spr = x; } } };
+return { R_BORDER, R_DIM, R_FILL, R_FILL2, R_INK, R_LAB, R_SEG, V_CAB, V_COUNT, V_ECT, V_GRADE, V_HP, V_IAT, V_KMPL, V_LAT, V_LONG, V_LPH, V_LTFT, V_STFT, V_TRIP, V_VOLT, Y, advance, altHeader, altScore, altText, altitudeM, backlight, backlightBoot, backlightService, baroMeanKpa, baroValid, begin, blend, brickKey, chartLine, chipKey, clamp01, clipBox, col, collectNotes, computeWish, cookedText, cornerInset, dotRow, drawBrick, drawCookedDialog, drawExit, drawInfoBar, drawLegend, drawRunCharts, drawRunList, drawRunViewer, drawSettings, drawSplash, dutyNow, easeInOutSine, easeOutBack, easeOutCubic, ectColor, elapsed, endSplash, engineOff, fillAt, firstLegend, gDial, gDot, gEllipse, gGlow, gLimLon, gMap, gRingsAt, gRingsUnder, gUse, gUseNow, gWarnOn, gWord, gateStep, gradeAlt, hatch, header, home, inColApplied, inSplash, infoKey, interrupt, lambdaShort, layoutAll, legendAlpha, legendPoke, legendResolve, lerpf, menuAnimating, mix, nextPreset, notesBody, notesCardShown, notesRowH, panelSleep, pixelUnder, prePass, preset, presetName, q, rebuild, recCell, recording, render, resolvePalette, restoreClip, ring, role, rowValue, runListAdd, runListClear, runListCount, runListRun, scoreTarget, scrollOffset, segBar, segBarC, setRun, setStatus, setTarget, settingsKey, sevColor, showPage, skipSplash, slpTag, smoothTo, sparkBars, startSplash, tempRow, tile, tileBody, toast, traceBegin, traceEnd, traceFail, traceMax, tracePoint, tweenRect, txt, txtOut, txtOutline, txtW, updateScores, useFont, vrun, wAlt, wEngine, wFuel, wGForce, wGear, wIncline, wNotes, wPower, wRec, wRetune, wTemps, wantHero, wantList, wantNotes, wantStyle, widgetLabel, wishKey, __vars: { get D() { return D; }, set D(x) { D = x; }, get I() { return I; }, set I(x) { I = x; }, get R() { return R; }, set R(x) { R = x; }, get S() { return S; }, set S(x) { S = x; }, get kBrightDuty() { return kBrightDuty; }, set kBrightDuty(x) { kBrightDuty = x; }, get kChartName() { return kChartName; }, set kChartName(x) { kChartName = x; }, get kChipH() { return kChipH; }, set kChipH(x) { kChipH = x; }, get kChipW() { return kChipW; }, set kChipW(x) { kChipW = x; }, get kChipX() { return kChipX; }, set kChipX(x) { kChipX = x; }, get kChipY() { return kChipY; }, set kChipY(x) { kChipY = x; }, get kGSeg() { return kGSeg; }, set kGSeg(x) { kGSeg = x; }, get kLegendHoldMs() { return kLegendHoldMs; }, set kLegendHoldMs(x) { kLegendHoldMs = x; }, get kLegendInMs() { return kLegendInMs; }, set kLegendInMs(x) { kLegendInMs = x; }, get kLegendOutMs() { return kLegendOutMs; }, set kLegendOutMs(x) { kLegendOutMs = x; }, get kLegendPeekMs() { return kLegendPeekMs; }, set kLegendPeekMs(x) { kLegendPeekMs = x; }, get kPool() { return kPool; }, set kPool(x) { kPool = x; }, get kPoolN() { return kPoolN; }, set kPoolN(x) { kPoolN = x; }, get kRunListMax() { return kRunListMax; }, set kRunListMax(x) { kRunListMax = x; }, get kSpark() { return kSpark; }, set kSpark(x) { kSpark = x; }, get kTickGreen() { return kTickGreen; }, set kTickGreen(x) { kTickGreen = x; }, get kTraceN() { return kTraceN; }, set kTraceN(x) { kTraceN = x; }, get s_abort() { return s_abort; }, set s_abort(x) { s_abort = x; }, get s_alpha() { return s_alpha; }, set s_alpha(x) { s_alpha = x; }, get s_alt() { return s_alt; }, set s_alt(x) { s_alt = x; }, get s_altBuf() { return s_altBuf; }, set s_altBuf(x) { s_altBuf = x; }, get s_altInit() { return s_altInit; }, set s_altInit(x) { s_altInit = x; }, get s_altRate() { return s_altRate; }, set s_altRate(x) { s_altRate = x; }, get s_appliedKey() { return s_appliedKey; }, set s_appliedKey(x) { s_appliedKey = x; }, get s_bandY() { return s_bandY; }, set s_bandY(x) { s_bandY = x; }, get s_baroMean() { return s_baroMean; }, set s_baroMean(x) { s_baroMean = x; }, get s_bh() { return s_bh; }, set s_bh(x) { s_bh = x; }, get s_blDuty() { return s_blDuty; }, set s_blDuty(x) { s_blDuty = x; }, get s_blFadeMs() { return s_blFadeMs; }, set s_blFadeMs(x) { s_blFadeMs = x; }, get s_blLive() { return s_blLive; }, set s_blLive(x) { s_blLive = x; }, get s_brickCount() { return s_brickCount; }, set s_brickCount(x) { s_brickCount = x; }, get s_bricks() { return s_bricks; }, set s_bricks(x) { s_bricks = x; }, get s_bw() { return s_bw; }, set s_bw(x) { s_bw = x; }, get s_bx() { return s_bx; }, set s_bx(x) { s_bx = x; }, get s_by() { return s_by; }, set s_by(x) { s_by = x; }, get s_cBorder() { return s_cBorder; }, set s_cBorder(x) { s_cBorder = x; }, get s_cDim() { return s_cDim; }, set s_cDim(x) { s_cDim = x; }, get s_cFill() { return s_cFill; }, set s_cFill(x) { s_cFill = x; }, get s_cFill2() { return s_cFill2; }, set s_cFill2(x) { s_cFill2 = x; }, get s_cInk() { return s_cInk; }, set s_cInk(x) { s_cInk = x; }, get s_cLab() { return s_cLab; }, set s_cLab(x) { s_cLab = x; }, get s_cSeg() { return s_cSeg; }, set s_cSeg(x) { s_cSeg = x; }, get s_cabLab() { return s_cabLab; }, set s_cabLab(x) { s_cabLab = x; }, get s_chipKey() { return s_chipKey; }, set s_chipKey(x) { s_chipKey = x; }, get s_colN() { return s_colN; }, set s_colN(x) { s_colN = x; }, get s_colW() { return s_colW; }, set s_colW(x) { s_colW = x; }, get s_colWt() { return s_colWt; }, set s_colWt(x) { s_colWt = x; }, get s_cookKey() { return s_cookKey; }, set s_cookKey(x) { s_cookKey = x; }, get s_cookShown() { return s_cookShown; }, set s_cookShown(x) { s_cookShown = x; }, get s_dirty() { return s_dirty; }, set s_dirty(x) { s_dirty = x; }, get s_dt() { return s_dt; }, set s_dt(x) { s_dt = x; }, get s_exitMs() { return s_exitMs; }, set s_exitMs(x) { s_exitMs = x; }, get s_font() { return s_font; }, set s_font(x) { s_font = x; }, get s_forceFull() { return s_forceFull; }, set s_forceFull(x) { s_forceFull = x; }, get s_gLatOnly() { return s_gLatOnly; }, set s_gLatOnly(x) { s_gLatOnly = x; }, get s_gMs() { return s_gMs; }, set s_gMs(x) { s_gMs = x; }, get s_gMx() { return s_gMx; }, set s_gMx(x) { s_gMx = x; }, get s_gMy() { return s_gMy; }, set s_gMy(x) { s_gMy = x; }, get s_gPeak() { return s_gPeak; }, set s_gPeak(x) { s_gPeak = x; }, get s_gRx() { return s_gRx; }, set s_gRx(x) { s_gRx = x; }, get s_gRy() { return s_gRy; }, set s_gRy(x) { s_gRy = x; }, get s_gSeq() { return s_gSeq; }, set s_gSeq(x) { s_gSeq = x; }, get s_gX0() { return s_gX0; }, set s_gX0(x) { s_gX0 = x; }, get s_gX1() { return s_gX1; }, set s_gX1(x) { s_gX1 = x; }, get s_gY0() { return s_gY0; }, set s_gY0(x) { s_gY0 = x; }, get s_gY1() { return s_gY1; }, set s_gY1(x) { s_gY1 = x; }, get s_gearPrev() { return s_gearPrev; }, set s_gearPrev(x) { s_gearPrev = x; }, get s_gearShown() { return s_gearShown; }, set s_gearShown(x) { s_gearShown = x; }, get s_gearSwapMs() { return s_gearSwapMs; }, set s_gearSwapMs(x) { s_gearSwapMs = x; }, get s_hdrBuf() { return s_hdrBuf; }, set s_hdrBuf(x) { s_hdrBuf = x; }, get s_heroW() { return s_heroW; }, set s_heroW(x) { s_heroW = x; }, get s_infoKey() { return s_infoKey; }, set s_infoKey(x) { s_infoKey = x; }, get s_infoMs() { return s_infoMs; }, set s_infoMs(x) { s_infoMs = x; }, get s_infoShown() { return s_infoShown; }, set s_infoShown(x) { s_infoShown = x; }, get s_lastNow() { return s_lastNow; }, set s_lastNow(x) { s_lastNow = x; }, get s_layoutMs() { return s_layoutMs; }, set s_layoutMs(x) { s_layoutMs = x; }, get s_legendMs() { return s_legendMs; }, set s_legendMs(x) { s_legendMs = x; }, get s_legendOnMs() { return s_legendOnMs; }, set s_legendOnMs(x) { s_legendOnMs = x; }, get s_legendPoked() { return s_legendPoked; }, set s_legendPoked(x) { s_legendPoked = x; }, get s_legendVis() { return s_legendVis; }, set s_legendVis(x) { s_legendVis = x; }, get s_lgA() { return s_lgA; }, set s_lgA(x) { s_lgA = x; }, get s_lgAc() { return s_lgAc; }, set s_lgAc(x) { s_lgAc = x; }, get s_lgAf() { return s_lgAf; }, set s_lgAf(x) { s_lgAf = x; }, get s_lgAk() { return s_lgAk; }, set s_lgAk(x) { s_lgAk = x; }, get s_lgB() { return s_lgB; }, set s_lgB(x) { s_lgB = x; }, get s_lgBc() { return s_lgBc; }, set s_lgBc(x) { s_lgBc = x; }, get s_lgBf() { return s_lgBf; }, set s_lgBf(x) { s_lgBf = x; }, get s_lgBk() { return s_lgBk; }, set s_lgBk(x) { s_lgBk = x; }, get s_litShown() { return s_litShown; }, set s_litShown(x) { s_litShown = x; }, get s_menuKey() { return s_menuKey; }, set s_menuKey(x) { s_menuKey = x; }, get s_menuMs() { return s_menuMs; }, set s_menuMs(x) { s_menuMs = x; }, get s_menuPrevSel() { return s_menuPrevSel; }, set s_menuPrevSel(x) { s_menuPrevSel = x; }, get s_menuSel() { return s_menuSel; }, set s_menuSel(x) { s_menuSel = x; }, get s_menuSelMs() { return s_menuSelMs; }, set s_menuSelMs(x) { s_menuSelMs = x; }, get s_moreN() { return s_moreN; }, set s_moreN(x) { s_moreN = x; }, get s_moreW() { return s_moreW; }, set s_moreW(x) { s_moreW = x; }, get s_next() { return s_next; }, set s_next(x) { s_next = x; }, get s_noteHash() { return s_noteHash; }, set s_noteHash(x) { s_noteHash = x; }, get s_noteMajor() { return s_noteMajor; }, set s_noteMajor(x) { s_noteMajor = x; }, get s_noteN() { return s_noteN; }, set s_noteN(x) { s_noteN = x; }, get s_notePrio() { return s_notePrio; }, set s_notePrio(x) { s_notePrio = x; }, get s_noteSev() { return s_noteSev; }, set s_noteSev(x) { s_noteSev = x; }, get s_notes() { return s_notes; }, set s_notes(x) { s_notes = x; }, get s_notesOn() { return s_notesOn; }, set s_notesOn(x) { s_notesOn = x; }, get s_notesT0() { return s_notesT0; }, set s_notesT0(x) { s_notesT0 = x; }, get s_now() { return s_now; }, set s_now(x) { s_now = x; }, get s_old() { return s_old; }, set s_old(x) { s_old = x; }, get s_oldCount() { return s_oldCount; }, set s_oldCount(x) { s_oldCount = x; }, get s_pendKeyU() { return s_pendKeyU; }, set s_pendKeyU(x) { s_pendKeyU = x; }, get s_pendMs() { return s_pendMs; }, set s_pendMs(x) { s_pendMs = x; }, get s_preset() { return s_preset; }, set s_preset(x) { s_preset = x; }, get s_rgCx() { return s_rgCx; }, set s_rgCx(x) { s_rgCx = x; }, get s_rgCy() { return s_rgCy; }, set s_rgCy(x) { s_rgCy = x; }, get s_rgG() { return s_rgG; }, set s_rgG(x) { s_rgG = x; }, get s_rgIn() { return s_rgIn; }, set s_rgIn(x) { s_rgIn = x; }, get s_rgOn() { return s_rgOn; }, set s_rgOn(x) { s_rgOn = x; }, get s_rgOver() { return s_rgOver; }, set s_rgOver(x) { s_rgOver = x; }, get s_rgUx() { return s_rgUx; }, set s_rgUx(x) { s_rgUx = x; }, get s_rgUy() { return s_rgUy; }, set s_rgUy(x) { s_rgUy = x; }, get s_rowBuf() { return s_rowBuf; }, set s_rowBuf(x) { s_rowBuf = x; }, get s_runBytes() { return s_runBytes; }, set s_runBytes(x) { s_runBytes = x; }, get s_runList() { return s_runList; }, set s_runList(x) { s_runList = x; }, get s_runListN() { return s_runListN; }, set s_runListN(x) { s_runListN = x; }, get s_runListSeq() { return s_runListSeq; }, set s_runListSeq(x) { s_runListSeq = x; }, get s_score() { return s_score; }, set s_score(x) { s_score = x; }, get s_secShown() { return s_secShown; }, set s_secShown(x) { s_secShown = x; }, get s_setShown() { return s_setShown; }, set s_setShown(x) { s_setShown = x; }, get s_slpSeen() { return s_slpSeen; }, set s_slpSeen(x) { s_slpSeen = x; }, get s_spark() { return s_spark; }, set s_spark(x) { s_spark = x; }, get s_sparkHead() { return s_sparkHead; }, set s_sparkHead(x) { s_sparkHead = x; }, get s_sparkMs() { return s_sparkMs; }, set s_sparkMs(x) { s_sparkMs = x; }, get s_sparkSeq() { return s_sparkSeq; }, set s_sparkSeq(x) { s_sparkSeq = x; }, get s_splash() { return s_splash; }, set s_splash(x) { s_splash = x; }, get s_splashMs() { return s_splashMs; }, set s_splashMs(x) { s_splashMs = x; }, get s_th() { return s_th; }, set s_th(x) { s_th = x; }, get s_tileH() { return s_tileH; }, set s_tileH(x) { s_tileH = x; }, get s_tileY() { return s_tileY; }, set s_tileY(x) { s_tileY = x; }, get s_toast() { return s_toast; }, set s_toast(x) { s_toast = x; }, get s_toastDur() { return s_toastDur; }, set s_toastDur(x) { s_toastDur = x; }, get s_toastMs() { return s_toastMs; }, set s_toastMs(x) { s_toastMs = x; }, get s_trC() { return s_trC; }, set s_trC(x) { s_trC = x; }, get s_trDist() { return s_trDist; }, set s_trDist(x) { s_trDist = x; }, get s_trDur() { return s_trDur; }, set s_trDur(x) { s_trDur = x; }, get s_trFail() { return s_trFail; }, set s_trFail(x) { s_trFail = x; }, get s_trHi() { return s_trHi; }, set s_trHi(x) { s_trHi = x; }, get s_trKmh() { return s_trKmh; }, set s_trKmh(x) { s_trKmh = x; }, get s_trLab() { return s_trLab; }, set s_trLab(x) { s_trLab = x; }, get s_trLat() { return s_trLat; }, set s_trLat(x) { s_trLat = x; }, get s_trLo() { return s_trLo; }, set s_trLo(x) { s_trLo = x; }, get s_trLon() { return s_trLon; }, set s_trLon(x) { s_trLon = x; }, get s_trMarks() { return s_trMarks; }, set s_trMarks(x) { s_trMarks = x; }, get s_trN() { return s_trN; }, set s_trN(x) { s_trN = x; }, get s_trPkAcc() { return s_trPkAcc; }, set s_trPkAcc(x) { s_trPkAcc = x; }, get s_trPkBrk() { return s_trPkBrk; }, set s_trPkBrk(x) { s_trPkBrk = x; }, get s_trPkHp() { return s_trPkHp; }, set s_trPkHp(x) { s_trPkHp = x; }, get s_trPkKmh() { return s_trPkKmh; }, set s_trPkKmh(x) { s_trPkKmh = x; }, get s_trPkLat() { return s_trPkLat; }, set s_trPkLat(x) { s_trPkLat = x; }, get s_trPkRpm() { return s_trPkRpm; }, set s_trPkRpm(x) { s_trPkRpm = x; }, get s_trRpm() { return s_trRpm; }, set s_trRpm(x) { s_trRpm = x; }, get s_trRun() { return s_trRun; }, set s_trRun(x) { s_trRun = x; }, get s_trV() { return s_trV; }, set s_trV(x) { s_trV = x; }, get s_traceSeq() { return s_traceSeq; }, set s_traceSeq(x) { s_traceSeq = x; }, get s_transMs() { return s_transMs; }, set s_transMs(x) { s_transMs = x; }, get s_tw() { return s_tw; }, set s_tw(x) { s_tw = x; }, get s_tx() { return s_tx; }, set s_tx(x) { s_tx = x; }, get s_ty() { return s_ty; }, set s_ty(x) { s_ty = x; }, get s_v() { return s_v; }, set s_v(x) { s_v = x; }, get s_wCol() { return s_wCol; }, set s_wCol(x) { s_wCol = x; }, get s_wColN() { return s_wColN; }, set s_wColN(x) { s_wColN = x; }, get s_wHero() { return s_wHero; }, set s_wHero(x) { s_wHero = x; }, get s_wMore() { return s_wMore; }, set s_wMore(x) { s_wMore = x; }, get s_wMoreN() { return s_wMoreN; }, set s_wMoreN(x) { s_wMoreN = x; }, get s_wakeMs() { return s_wakeMs; }, set s_wakeMs(x) { s_wakeMs = x; }, get s_waking() { return s_waking; }, set s_waking(x) { s_waking = x; }, get s_want() { return s_want; }, set s_want(x) { s_want = x; }, get s_wantN() { return s_wantN; }, set s_wantN(x) { s_wantN = x; }, get spr() { return spr; }, set spr(x) { spr = x; } } };
 })();
 // ---- demo: transpiled from Demo.cpp ----
 const demo = (function () {

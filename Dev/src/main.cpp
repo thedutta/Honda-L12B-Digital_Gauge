@@ -108,6 +108,54 @@ static void toggleRecording(uint32_t now) {
     ui::toast(on ? "RECORDING" : "RUN SAVED", now);
 }
 
+// ── VIEW RECORDINGS: list the runs, and squeeze one run into the UI's chart points ──
+static void loadRunList() {
+    static RunInfo runs[32];
+    size_t n = recorder::fsOk() ? recorder::listRuns(runs, 32) : 0;
+    ui::runListClear();
+    for (size_t i = n; i-- > 0;) ui::runListAdd(runs[i].run, runs[i].bytes);   // newest first
+}
+struct TraceAcc {
+    int nOut = 0;
+    float kmhSum = 0, rpmMax = 0, lat = 0, lon = 0, mag = -1; int cnt = 0; int bucket = 0;
+    float durS = 0, distKm = 0, pkKmh = 0, pkRpm = 0, pkLat = 0, pkAcc = 0, pkBrk = 0, pkHp = 0; int marks = 0;
+};
+static void traceSample(const RecSample& s, uint32_t i, uint32_t n, void* ctx) {
+    TraceAcc& a = *(TraceAcc*)ctx;
+    float kmh = s.speed10 / 10.0f, rpm = s.rpm, lat = s.latG1000 / 1000.0f, lon = s.longG1000 / 1000.0f, hp = s.hp10 / 10.0f;
+    // whole-run figures, at full 10 Hz resolution
+    a.durS = s.tMs / 1000.0f;
+    a.distKm += kmh * (REC_SAMPLE_MS / 1000.0f) / 3600.0f;
+    if (kmh > a.pkKmh) a.pkKmh = kmh;
+    if (rpm > a.pkRpm) a.pkRpm = rpm;
+    if (fabsf(lat) > a.pkLat) a.pkLat = fabsf(lat);
+    if (lon > a.pkAcc) a.pkAcc = lon;
+    if (-lon > a.pkBrk) a.pkBrk = -lon;
+    if (hp > a.pkHp) a.pkHp = hp;
+    if (s.flags & REC_F_MARK) a.marks++;
+    // chart points: speed averaged, rpm and G kept at their bucket's extreme (peaks survive)
+    int N = ui::traceMax();
+    int b = n > (uint32_t)N ? (int)((uint64_t)i * N / n) : (int)i;
+    if (b != a.bucket && a.cnt > 0) {
+        ui::tracePoint(a.bucket, a.kmhSum / a.cnt, a.rpmMax, a.lat, a.lon);
+        a.nOut = a.bucket + 1;
+        a.kmhSum = 0; a.rpmMax = 0; a.mag = -1; a.cnt = 0;
+    }
+    a.bucket = b;
+    a.kmhSum += kmh; a.cnt++;
+    if (rpm > a.rpmMax) a.rpmMax = rpm;
+    float m = lat * lat + lon * lon;
+    if (m > a.mag) { a.mag = m; a.lat = lat; a.lon = lon; }
+    if (i + 1 == n) { ui::tracePoint(a.bucket, a.kmhSum / a.cnt, a.rpmMax, a.lat, a.lon); a.nOut = a.bucket + 1; }
+}
+static void loadRunTrace(uint16_t run) {
+    static TraceAcc a;
+    a = TraceAcc();
+    ui::traceBegin(run);
+    if (!run || !recorder::readRun(run, traceSample, &a)) { ui::traceFail(run); return; }
+    ui::traceEnd(a.nOut, a.durS, a.distKm, a.pkKmh, a.pkRpm, a.pkLat, a.pkAcc, a.pkBrk, a.pkHp, a.marks);
+}
+
 // every button event goes through lib/Shell; only its hardware effects are done here
 static void handleInput(InputEvent ev, uint32_t now) {
     if (ev == EV_NONE) return;
@@ -128,6 +176,15 @@ static void handleInput(InputEvent ev, uint32_t now) {
 #endif
             break;
         case FX_STORE_CLEAR: settstore::clearAll(); break;   // defaults are already live
+        case FX_RUNS_LIST:   loadRunList(); break;
+        case FX_RUN_OPEN:    loadRunTrace(shell::viewRun()); break;
+        case FX_CLEAR_DTC:
+#if FEATURE_DEMO
+            ui::toast("DEMO · NO ECU", now);
+#else
+            obd::requestClearDtc();
+#endif
+            break;
         default: break;
     }
 }
@@ -136,6 +193,15 @@ static void handleInput(InputEvent ev, uint32_t now) {
 static void publishStatus(uint32_t now) {
     if (now - s_statusMs < 200) return;
     s_statusMs = now;
+#if !FEATURE_DEMO
+    switch (obd::takeClearResult()) {                    // CLEAR FAULT CODES outcome
+        case obd::CLR_OK:       ui::toast("FAULT CODES CLEARED", now); break;
+        case obd::CLR_REFUSED:  ui::toast("ECU REFUSED · TRY ENGINE OFF", now); break;
+        case obd::CLR_NO_REPLY: ui::toast("NO REPLY FROM ECU", now); break;
+        case obd::CLR_NO_ECU:   ui::toast("NO ECU CONNECTED", now); break;
+        default: break;
+    }
+#endif
     const RunStats& st = recorder::stats();
     RunView r;
     r.active = recorder::active();

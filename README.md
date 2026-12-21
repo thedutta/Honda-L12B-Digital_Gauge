@@ -7,7 +7,7 @@ around an ESP32-C3 SuperMini and runs off switched ignition.
 
 ![Concept render, A-pillar mount at night](Media/Car_Gauge%20v4.png)
 
-**Status: firmware v1.0.9** (`FW_VERSION` in `Dev/include/config.h`; history in [CHANGELOG.md](CHANGELOG.md)).
+**Status: firmware v1.0.10** (`FW_VERSION` in `Dev/include/config.h`; history in [CHANGELOG.md](CHANGELOG.md)).
 The car, demo and sniffer builds compile and pass the simulator self-test. The gauge is running on the car; calibration is still in progress (the `TODO(calibrate)` values in `Dev/include/vehicle_profile.h`).
 
 ## Features
@@ -26,9 +26,9 @@ Pinout, power and BOM: [docs/HARDWARE.md](docs/HARDWARE.md). Soldering: [docs/WI
 ## Flash the release image
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.9_factory.bin
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.10_factory.bin
 ```
-The factory image is for a first install and resets settings and IMU calibration. For updates, flash `brio_gauge_v1.0.9_app.bin` at 0x10000 instead. Building from source and the `demo` and `sniffer` builds are covered in [Dev/README.md](Dev/README.md).
+The factory image is for a first install and resets settings and IMU calibration. For updates, flash `brio_gauge_v1.0.10_app.bin` at 0x10000 instead. Building from source and the `demo` and `sniffer` builds are covered in [Dev/README.md](Dev/README.md).
 
 ## Buttons
 A is the big button (upper right) and moves. B is the small one (lower left) and does things.

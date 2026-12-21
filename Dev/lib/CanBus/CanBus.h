@@ -58,6 +58,12 @@ void serviceConsole(Stream& io);
 // Request ID: 0x7DF functional (default) or 0x7E0 physical (engine ECU). Some
 // Hondas are reported to ignore functional requests; the poller falls back.
 void setRequestId(uint32_t id);
+void setSingleShot(bool on);
+// Receive error counter (0 when stopped). High = we decode the bus badly, and while
+// error-active (< 128) every bad frame we see we also destroy for the car's ECUs.
+uint32_t rxErrors();   // default on; the poller turns it off once an ECU has answered
+// One-line driver health: bus state, error counters, rx/tx counts. "" when stopped.
+void statusLine(char* out, size_t n);
 uint32_t requestId();
 
 // Raw 8-byte frame send / receive (ISO-TP flow control + multi-frame replies).
@@ -75,6 +81,8 @@ int receiveObdResponse(uint8_t expectMode, uint8_t expectPid,
 // Count frames received within ms (any ID), draining the queue. In ListenOnly this
 // is a zero-risk bitrate probe: a wrong bitrate receives nothing and sends nothing.
 int countTraffic(uint32_t ms);
+// Same, also listing up to `max` distinct IDs heard (for diagnostics).
+int countTrafficIds(uint32_t ms, uint32_t* ids, int max, int* nIds);
 
 // True if the controller has gone bus-off / is not running (caller should restart).
 bool needsRestart();

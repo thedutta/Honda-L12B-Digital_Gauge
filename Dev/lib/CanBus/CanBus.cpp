@@ -7,6 +7,8 @@ namespace canbus {
 static bool     s_running = false;
 static Mode     s_mode    = Mode::ListenOnly;
 static uint32_t s_bitrate = 500000;
+static bool     s_ss = true;       // single-shot tx: on while probing an unknown bus, off once an ECU answered
+static uint32_t s_reqId = 0x7DF;   // 11-bit 0x7DF/0x7E0, or 29-bit 0x18DB33F1/0x18DA10F1
 
 // ── Unique-ID activity table (for the sniffer) ───────────────────────────────
 struct IdEntry {
@@ -53,7 +55,11 @@ bool begin(Mode mode, uint32_t bitrate, bool obdOnly) {
         t = t250;
     }
     twai_filter_config_t f = TWAI_FILTER_CONFIG_ACCEPT_ALL();
-    if (obdOnly) {                           // single filter, 11-bit: ID 0x7E8 with the low 3 bits don't-care
+    if (obdOnly && s_reqId > 0x7FF) {        // 29-bit: replies 0x18DAF1xx (xx = ECU address, don't-care)
+        f.acceptance_code = 0x18DAF100u << 3;
+        f.acceptance_mask = (0xFFu << 3) | 0x7u;
+        f.single_filter = true;
+    } else if (obdOnly) {                    // single filter, 11-bit: ID 0x7E8 with the low 3 bits don't-care
         f.acceptance_code = 0x7E8u << 21;
         f.acceptance_mask = (0x007u << 21) | 0x1FFFFFu;
         f.single_filter = true;
@@ -117,8 +123,8 @@ void printIdTable(Stream& out) {
 }
 
 // ── Low-level OBD request/response ───────────────────────────────────────────
-static uint32_t s_reqId = 0x7DF;
 void setRequestId(uint32_t id) { s_reqId = id; }
+void setSingleShot(bool on) { s_ss = on; }
 uint32_t requestId() { return s_reqId; }
 
 bool sendFrame(uint32_t id, const uint8_t* d) {
@@ -127,6 +133,7 @@ bool sendFrame(uint32_t id, const uint8_t* d) {
     m.identifier = id;
     m.data_length_code = 8;
     for (int i = 0; i < 8; ++i) m.data[i] = d[i];
+    m.extd = id > 0x7FF;
     m.ss = 1;
     return twai_transmit(&m, pdMS_TO_TICKS(50)) == ESP_OK;
 }
@@ -143,14 +150,15 @@ int receiveFrame(uint32_t* id, uint8_t* d, uint32_t timeoutMs) {
 bool sendObdRequest(uint8_t mode, uint8_t pid, bool hasPid) {
     if (!s_running) return false;
     twai_message_t m = {};
-    m.identifier = s_reqId;        // 0x7DF functional, or 0x7E0 physical
-    m.extd = 0;                    // 11-bit
+    m.identifier = s_reqId;        // 0x7DF functional / 0x7E0 physical, or 29-bit 0x18DB33F1 / 0x18DA10F1
+    m.extd = s_reqId > 0x7FF;
     m.data_length_code = 8;
     m.data[0] = hasPid ? 0x02 : 0x01;  // # of additional bytes
     m.data[1] = mode;
     m.data[2] = hasPid ? pid : 0x55;   // 0x55 = ISO padding
     for (int i = 3; i < 8; ++i) m.data[i] = 0x55;
-    m.ss = 1;                      // single shot: no endless retransmits onto a silent bus
+    m.ss = s_ss;                   // single shot while probing: no endless retransmits onto a silent bus.
+                                   // Off once live, so a lost arbitration against car traffic is retried.
     return twai_transmit(&m, pdMS_TO_TICKS(50)) == ESP_OK;
 }
 
@@ -162,7 +170,9 @@ int receiveObdResponse(uint8_t expectMode, uint8_t expectPid, uint8_t* buf, uint
         uint32_t left = deadline - millis();
         if (twai_receive(&msg, pdMS_TO_TICKS(left)) != ESP_OK) continue;
         // ECU responses arrive on 0x7E8..0x7EF; positive reply = mode | 0x40.
-        if (msg.identifier < 0x7E8 || msg.identifier > 0x7EF) continue;
+        bool ok11 = !msg.extd && msg.identifier >= 0x7E8 && msg.identifier <= 0x7EF;
+        bool ok29 = msg.extd && (msg.identifier & 0x1FFFFF00u) == 0x18DAF100u;
+        if (!ok11 && !ok29) continue;
         if (msg.data[1] != (expectMode | 0x40)) continue;
         if (expectPid != 0xFF && msg.data[2] != expectPid) continue;
         int len = msg.data_length_code;
@@ -181,6 +191,42 @@ int countTraffic(uint32_t ms) {
         if (twai_receive(&msg, pdMS_TO_TICKS(10)) == ESP_OK) n++;
     }
     return n;
+}
+
+void statusLine(char* out, size_t n) {
+    out[0] = 0;
+    if (!s_running) { snprintf(out, n, "stopped"); return; }
+    twai_status_info_t st;
+    if (twai_get_status_info(&st) != ESP_OK) { snprintf(out, n, "status err"); return; }
+    static const char* kSt[] = { "STOPPED", "RUNNING", "BUS_OFF", "RECOVERING" };
+    snprintf(out, n, "%s %uk %s tec %lu rec %lu buserr %lu txfail %lu arb %lu txq %lu rxq %lu miss %lu",
+             s_mode == Mode::ListenOnly ? "listen" : "normal", (unsigned)(s_bitrate / 1000),
+             st.state <= 3 ? kSt[st.state] : "?", (unsigned long)st.tx_error_counter, (unsigned long)st.rx_error_counter,
+             (unsigned long)st.bus_error_count, (unsigned long)st.tx_failed_count, (unsigned long)st.arb_lost_count, (unsigned long)st.msgs_to_tx,
+             (unsigned long)st.msgs_to_rx, (unsigned long)st.rx_missed_count);
+}
+
+int countTrafficIds(uint32_t ms, uint32_t* ids, int max, int* nIds) {
+    *nIds = 0;
+    if (!s_running) return 0;
+    int n = 0;
+    uint32_t deadline = millis() + ms;
+    twai_message_t msg;
+    while ((int32_t)(deadline - millis()) > 0) {
+        if (twai_receive(&msg, pdMS_TO_TICKS(10)) != ESP_OK) continue;
+        n++;
+        bool seen = false;
+        for (int k = 0; k < *nIds; k++) if (ids[k] == msg.identifier) seen = true;
+        if (!seen && *nIds < max) ids[(*nIds)++] = msg.identifier;
+    }
+    return n;
+}
+
+uint32_t rxErrors() {
+    if (!s_running) return 0;
+    twai_status_info_t st;
+    if (twai_get_status_info(&st) != ESP_OK) return 0;
+    return st.rx_error_counter;
 }
 
 bool needsRestart() {

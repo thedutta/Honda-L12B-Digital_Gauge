@@ -78,7 +78,20 @@ const Sim = (() => {
       case FX_REC_TOGGLE: toggleRecording(now); break;
       case FX_REC_MARK: if (rec.active) { rec.markers++; ui.toast('MARK ' + rec.markers, now); } break;
       case FX_LEVEL_IMU: ui.toast('DEMO · NO IMU', now); break;
+      case FX_CLEAR_DTC: ui.toast('DEMO · NO ECU', now); break;
       case FX_STORE_CLEAR: h.store = {}; break;
+      case FX_RUNS_LIST: {                // SIM ONLY: three made-up runs (no flash in the browser)
+        ui.runListClear(); [[12, 168000], [11, 41000], [10, 6200]].forEach(([r, b]) => ui.runListAdd(r, b)); break; }
+      case FX_RUN_OPEN: {                 // SIM ONLY: a synthetic run — launch, corners, brake
+        const run = shell.viewRun(), N = ui.traceMax(); ui.traceBegin(run);
+        let pk = { kmh: 0, rpm: 0, lat: 0, acc: 0, brk: 0 };
+        for (let i = 0; i < N; i++) {
+          const t = i / N, kmh = 30 + 70 * Math.sin(Math.PI * t) ** 2 + 8 * Math.sin(t * 40);
+          const rpm = 1500 + 4500 * Math.abs(Math.sin(t * 22)), lat = 0.5 * Math.sin(t * 31) * Math.sin(Math.PI * t), lon = 0.35 * Math.cos(t * 17);
+          ui.tracePoint(i, kmh, rpm, lat, lon);
+          pk = { kmh: Math.max(pk.kmh, kmh), rpm: Math.max(pk.rpm, rpm), lat: Math.max(pk.lat, Math.abs(lat)), acc: Math.max(pk.acc, lon), brk: Math.max(pk.brk, -lon) };
+        }
+        ui.traceEnd(N, run === 10 ? 22 : 640, 6.4, pk.kmh, pk.rpm, pk.lat, pk.acc, pk.brk, 71, 2); break; }
       default: break;
     }
   }
