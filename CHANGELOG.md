@@ -4,6 +4,33 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.9 — 2026-12-21
+
+- G card limit warning reworked: wide red rings concentric on the dial centre (on the
+  limit oval), creeping in from the card edge as you near your limit, strongest on the
+  side you push toward and fading in toward the centre; hot red and flashing past it.
+- Thick black outline around the G crosshair and the G reading, only where the red rings
+  are under them (the BHP number likewise once the fill reaches it).
+- G is live: no software smoothing (sensor low-pass raised to ~44 Hz, the 50 ms IMU EMA and
+  the 80 ms UI ease removed), redraws on every 0.01 g change, UI ticks up to ~60 fps
+  (`UI_FRAME_MS` 16). Under 0.04 g it reads 0.00 (hard floor, was a soft 0.05 knee).
+- Pull more than 2 g and the gauge asks HOW COOKED ARE YOU? (`askHowCookedAreYou1to10()`
+  in lib/Shell): B tap = next number, B hold = save (green tick, RATING SAVED; setting
+  `cooked`), A = nope.
+- True black outside the cards; card greys, grid lines and empty segments a shade darker.
+- BHP card is now a left → right slider, 0 to 88 bhp (`kRatedHp`), in the GRADE card's
+  style with a thick red glow building toward a bright front edge (hot red past 70 %).
+
+## v1.0.8 — 2026-12-21
+
+- G card limit warning: thick concentric red rings radiate into the card from the point
+  on its edge the push heads for. They appear at 40 % of your limit and by the limit reach
+  most of the card, bright at the source and fading away from it; past the limit they fill
+  the card in hot red, flashing 8 Hz. Replaces the v1.0.7 gradient (too faint here).
+- Without ECU speed the G card shows all axes again; acceleration/braking G is then not
+  corrected for the slope and the header says NC GRADE (was: lateral only). Run peaks
+  still only count grade-corrected values.
+
 ## v1.0.7 — 2026-12-21
 
 - G card: the card edge you push toward glows red as a gradient, from ~55 % of your limit

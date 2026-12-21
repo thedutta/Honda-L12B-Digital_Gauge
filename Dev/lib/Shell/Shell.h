@@ -34,7 +34,8 @@ enum ShellAct : uint8_t {
     ACT_NONE = 0, ACT_SKIP_SPLASH, ACT_WAKE,
     ACT_NEXT_PAGE, ACT_HOME, ACT_ACK, ACT_MARK, ACT_REC, ACT_SETTINGS, ACT_REFUSE,
     ACT_S_NEXT, ACT_S_BACK, ACT_S_CLOSE, ACT_S_ENTER, ACT_S_RUN, ACT_S_UP, ACT_S_DOWN,
-    ACT_S_ARM, ACT_S_CONFIRM, ACT_S_DISARM, ACT_S_INFO, ACT_S_LOCKED, ACT_COUNT
+    ACT_S_ARM, ACT_S_CONFIRM, ACT_S_DISARM, ACT_S_INFO, ACT_S_LOCKED,
+    ACT_COOKED_NEXT, ACT_COOKED_SAVE, ACT_COOKED_NOPE, ACT_COUNT
 };
 
 // what main.cpp has to do in hardware after handle()
@@ -79,6 +80,13 @@ bool     parked();
 
 // ── SETTINGS page model ──
 bool    settingsOpen();
+// ── the troll: pull more than 2 g and the gauge asks how cooked you are ──
+constexpr float kCookedG       = 2.0f;    // no Brio corners at 2 g. Something happened.
+constexpr int   kCookedSavedMs = 1600;    // green tick on screen this long
+bool    cookedDialogOpen();
+int     cookedRating();                    // 1..10, the one being picked
+bool    cookedRatingJustSaved();           // the green tick is showing
+uint32_t cookedSavedMs();
 uint8_t section();
 int     rowCount(uint8_t sec);
 uint8_t rowAt(uint8_t sec, int i);

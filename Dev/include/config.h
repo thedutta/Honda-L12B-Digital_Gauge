@@ -78,8 +78,8 @@
 #ifndef FEATURE_DEMO
 #define FEATURE_DEMO       0
 #endif
-#define UI_FRAME_MS        33       // ~30 fps UI tick (dirty strips only when static)
+#define UI_FRAME_MS        16       // up to ~60 fps UI tick (a heavy frame just takes longer: ≥ 30 fps)
 
 // ── Firmware identity ─────────────────────────────────────────────────────────
 #define FW_NAME            "Brio Gauge"
-#define FW_VERSION         "1.0.7"
+#define FW_VERSION         "1.0.9"

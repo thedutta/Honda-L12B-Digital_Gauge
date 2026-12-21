@@ -22,6 +22,7 @@ const char* key(uint8_t id) {
         case S_SLPSRC:  return "slpsrc";
         case S_HOMEDM:  return "homedm";
         case S_SEENMAP: return "seenmap";
+        case S_COOKED:  return "cooked";
         default:        return "";
     }
 }
@@ -59,6 +60,7 @@ int32_t hi(uint8_t id) {
         case S_SLPSRC:  return SLP_CONSOLE;
         case S_HOMEDM:  return 50000;        // 5000 m
         case S_SEENMAP: return 255;
+        case S_COOKED:  return 10;
         default:        return 0;
     }
 }

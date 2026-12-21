@@ -710,7 +710,7 @@ static void wFuel(int x, int y, int w, int h) {
 // fraction of that direction's limit (corner / accel / brake, from vehicle_profile), so
 // the red limit ellipse sits just past all four card edges at any card size and the
 // crosshair shows how much of the available grip is in use. The numbers stay real g.
-static bool  s_gLatOnly = false;                            // no ECU speed: lateral axis only
+static bool  s_gLatOnly = false;                            // no ECU speed: long G not grade-corrected (NC GRADE)
 static float s_gRx = 1.0f, s_gRy = 1.0f;                     // limit ellipse semi-axes, px
 static int   s_gX0 = 0, s_gY0 = 0, s_gX1 = 0, s_gY1 = 0;      // card rect
 static float gLimLon(float lon) { return lon >= 0.0f ? vehicle::kGLimAccel : vehicle::kGLimBrake; }
@@ -724,6 +724,7 @@ static void gMap(float lat, float lon, int cx, int cy) {
     s_gMx = cx + lat / vehicle::kGLimLat * s_gRx;
     s_gMy = cy - lon / gLimLon(lon) * s_gRy;
 }
+static bool gRingsUnder(int x0, int y0, int x1, int y1);
 static void gDot(int cx, int cy, bool big) {
     float lat = s_v[V_LAT], lon = s_v[V_LONG];
     float mag = sqrtf(lat * lat + lon * lon);
@@ -736,7 +737,12 @@ static void gDot(int cx, int cy, bool big) {
     py = fminf(fmaxf(py, (float)(s_gY0 + a + 1)), (float)(s_gY1 - a - 1));
     if (mag > vehicle::kGNoiseG) spr.drawWideLine(cx, Y(cy), px, Y(py), big ? 2.0f : 1.5f, col(theme::kRedDim), fillAt(cy));
     float t = big ? 2.0f : 1.5f;
-    uint16_t c = col(theme::kRedHot);
+    uint16_t c = col(theme::kRedHot), k = col(TFT_BLACK);
+    float o = big ? 3.0f : 2.0f;                             // black outline, only when red is under it
+    if (gRingsUnder((int)(px - a), (int)(py - a), (int)(px + a), (int)(py + a))) {
+        spr.drawWideLine(px - a - o, Y(py), px + a + o, Y(py), t + 2.0f * o, k, k);
+        spr.drawWideLine(px, Y(py - a - o), px, Y(py + a + o), t + 2.0f * o, k, k);
+    }
     spr.drawWideLine(px - a, Y(py), px + a, Y(py), t, c, fillAt(cy));
     spr.drawWideLine(px, Y(py - a), px, Y(py + a), t, c, fillAt(cy));
 }
@@ -789,42 +795,124 @@ static const char* gWord() {
     return lat > 0 ? "RIGHT" : "LEFT";
 }
 static float gateStep(float e0, float e1, float x) { float t = clamp01((x - e0) / (e1 - e0)); return t * t * (3.0f - 2.0f * t); }
-// Edge glow: as the push nears your limit, the card edge it points at turns red, as a
-// gradient fading inward. Starts at ~55 % of the limit, full at the limit. Each edge
-// answers its own direction (accel = top, brake = bottom, left / right).
-static float gRamp(float t) { float k = clamp01((t - 0.55f) / 0.45f); return k * k * (3.0f - 2.0f * k); }
+// Limit warning: wide red rings, concentric on the dial centre (same oval as the limit
+// ellipse), creeping in from the card edge toward the centre as you near your limit.
+// Strongest on the side you push toward and at the outside, fading in toward the
+// centre. From 40 % of the limit they show at the rim; by the limit they reach most of
+// the way in; past it every ring is hot red, flashing 8 Hz. Three solid shades, hard
+// edges and 4 px blocks on purpose: this panel has little contrast, gradients vanish.
+static float gUseNow() { return gUse(s_v[V_LAT], s_v[V_LONG]); }
+static bool gWarnOn() { return gUseNow() > 0.4f; }
+// the ring field of this frame, so the crosshair / reading know whether red is under them
+static bool  s_rgOn = false, s_rgOver = false;
+static float s_rgIn = 2.0f, s_rgG = 0.0f, s_rgUx = 0.0f, s_rgUy = 0.0f, s_rgCx = 0.0f, s_rgCy = 0.0f;
+static bool gRingsAt(float px, float py) {                   // red rings drawn at this point?
+    if (!s_rgOn) return false;
+    float xn = (px - s_rgCx) / s_gRx, yn = (py - s_rgCy) / s_gRy;
+    float rho = sqrtf(xn * xn + yn * yn);
+    if (rho < s_rgIn - 0.05f || rho > 1.5f) return false;
+    if (s_rgOver) return true;
+    float cs = rho > 1e-3f ? (xn * s_rgUx + yn * s_rgUy) / rho : 0.0f;
+    float dir = 0.3f + 0.7f * (cs > 0.0f ? cs : 0.0f);
+    float rad = clamp01((rho - s_rgIn) / (1.45f - s_rgIn + 1e-3f));
+    return s_rgG * dir * (0.35f + 0.65f * rad) > 0.12f;
+}
+static bool gRingsUnder(int x0, int y0, int x1, int y1) {    // any of a box's corners / middle
+    return gRingsAt(x0, y0) || gRingsAt(x1, y0) || gRingsAt(x0, y1) || gRingsAt(x1, y1) ||
+           gRingsAt(0.5f * (x0 + x1), 0.5f * (y0 + y1));
+}
 static void gGlow(int x, int y, int w, int h, bool hero) {
-    float lat = s_v[V_LAT], lon = s_gLatOnly ? 0.0f : s_v[V_LONG];
-    float u = lat / vehicle::kGLimLat, v = lon / gLimLon(lon);
-    float eR = gRamp(u), eL = gRamp(-u), eT = gRamp(v), eB = gRamp(-v);
-    if (eR + eL + eT + eB < 0.01f) return;
-    int D = hero ? 24 : (h < 56 ? 10 : 16);                  // glow depth, px
-    for (int k = 0; k < D; k++) {
-        float f = 1.0f - (float)k / D;
-        f = f * f * 0.8f;                                    // fades inward
-        int ins = cornerInset(k + 1) + 1;
-        // top / bottom rows
-        for (int e = 0; e < 2; e++) {
-            float a = (e == 0 ? eT : eB) * f;
-            if (a < 0.02f) continue;
-            int yy = e == 0 ? y + 1 + k : y + h - 2 - k;
-            if (yy < s_bandY || yy >= s_bandY + theme::kBandH) continue;
-            int x0 = x + 1 + cornerInset(k + 1), x1 = x + w - 1 - cornerInset(k + 1);
-            if (x1 > x0) spr.drawFastHLine(x0, yy - s_bandY, x1 - x0, col(blend(fillAt(yy), theme::kRed, a)));
+    s_rgOn = false;
+    float use = gUseNow();
+    if (use <= 0.4f) return;
+    float g = clamp01((use - 0.4f) / 0.6f);                  // 0 at 40 %, 1 at the limit
+    g = g * g * (3.0f - 2.0f * g);
+    bool over = use > 1.0f;
+    bool flash = ((s_now / 62) & 1) != 0;
+    // push direction, in the dial's normalised (rho = 1 on the limit oval) coordinates
+    float lat = s_v[V_LAT], lon = s_v[V_LONG];
+    float ux = lat / vehicle::kGLimLat, uy = -lon / gLimLon(lon);
+    float un = sqrtf(ux * ux + uy * uy);
+    if (un < 1e-3f) return;
+    ux /= un; uy /= un;
+    float cx = x + 0.5f * w, cy = y + 0.5f * h, rx = s_gRx, ry = s_gRy;
+    const float kOut = 1.45f;                                // past the card corners
+    float rIn = over ? 0.0f : kOut - (0.35f + 0.95f * g);    // inner edge of the ring field
+    if (rIn < 0.0f) rIn = 0.0f;
+    s_rgOn = true; s_rgOver = over; s_rgIn = rIn; s_rgG = g; s_rgUx = ux; s_rgUy = uy; s_rgCx = cx; s_rgCy = cy;
+    float rr = 0.5f * (rx + ry);
+    int Ppx = hero ? 22 : (h < 56 ? 12 : 17), ONpx = hero ? 13 : (h < 56 ? 7 : 10);   // ring period / width, px
+    float P = Ppx / rr, ON = ONpx / rr;
+    float ph = (float)((s_now / 30) % Ppx) / rr;             // rings creep inward ~33 px/s
+    const int B = 4;                                         // block size along a row
+    int ya = y + 2 > s_bandY ? y + 2 : s_bandY;
+    int yb = y + h - 2 < s_bandY + theme::kBandH ? y + h - 2 : s_bandY + theme::kBandH;
+    for (int yy = ya; yy < yb; yy++) {
+        float dn = (yy + 0.5f - cy) / ry, dn2 = dn * dn;
+        int d = yy - y; if (y + h - 1 - yy < d) d = y + h - 1 - yy;
+        int ins = cornerInset(d);
+        int x0 = x + 2 + ins, x1 = x + w - 2 - ins;
+        int runX = -1; uint16_t runC = 0;
+        for (int xx = x0; xx < x1; xx += B) {
+            int xe = xx + B < x1 ? xx + B : x1;
+            float xn = (0.5f * (xx + xe) - cx) / rx;
+            float rho = sqrtf(xn * xn + dn2);
+            uint16_t c = 0; bool on = false;
+            if (rho >= rIn && rho <= kOut) {
+                float m = fmodf(kOut - rho + ph, P);         // 0 at the outer edge of a ring
+                if (m < ON) {
+                    if (over) { on = true; c = flash ? theme::kRedHot : theme::kRed; }
+                    else {
+                        float cs = rho > 1e-3f ? (xn * ux + dn * uy) / rho : 0.0f;
+                        float dir = 0.3f + 0.7f * (cs > 0.0f ? cs : 0.0f);         // push side strongest
+                        float rad = clamp01((rho - rIn) / (kOut - rIn + 1e-3f));   // fades toward centre
+                        float a = g * dir * (0.35f + 0.65f * rad);
+                        if (a > 0.12f) {
+                            on = true;
+                            c = a > 0.6f ? theme::kRedHot : (a > 0.3f ? theme::kRed : theme::kRedDeep);
+                        }
+                    }
+                }
+            }
+            if (on && runX >= 0 && c == runC) continue;      // extend the run
+            if (runX >= 0) spr.drawFastHLine(runX, yy - s_bandY, xx - runX, col(runC));
+            runX = on ? xx : -1; runC = c;
         }
-        // left / right columns
-        for (int e = 0; e < 2; e++) {
-            float a = (e == 0 ? eL : eR) * f;
-            if (a < 0.02f) continue;
-            int xx = e == 0 ? x + 1 + k : x + w - 2 - k;
-            vrun(xx, y + ins, y + h - ins, col(blend(fillAt(y + h / 2), theme::kRed, a)));
-        }
+        if (runX >= 0) spr.drawFastHLine(runX, yy - s_bandY, x1 - runX, col(runC));
     }
+}
+// text with a thick black outline, so it reads over the red rings
+static void txtOutline(const char* s, int x, int y, uint8_t datum, const uint8_t* f, uint16_t c, int th);
+static void txtOut(const char* s, int x, int y, uint8_t datum, const uint8_t* f, uint16_t c, int th) {
+    useFont(f);
+    {   // the text's box from its datum; no red under it → plain text
+        int tw = spr.textWidth(s), th2 = spr.fontHeight();
+        int bx = x, by = y;
+        if (datum == TR_DATUM || datum == MR_DATUM || datum == BR_DATUM) bx = x - tw;
+        else if (datum == TC_DATUM || datum == MC_DATUM || datum == BC_DATUM) bx = x - tw / 2;
+        if (datum == BL_DATUM || datum == BR_DATUM || datum == BC_DATUM) by = y - th2;
+        else if (datum == ML_DATUM || datum == MR_DATUM || datum == MC_DATUM) by = y - th2 / 2;
+        if (!gRingsUnder(bx, by, bx + tw, by + th2)) { txt(s, x, y, datum, f, c); return; }
+    }
+    txtOutline(s, x, y, datum, f, c, th);
+}
+// text with a thick black outline, always
+static void txtOutline(const char* s, int x, int y, uint8_t datum, const uint8_t* f, uint16_t c, int th) {
+    useFont(f);
+    spr.setTextDatum(datum);
+    uint16_t k = blend(fillAt(y), TFT_BLACK, s_alpha);
+    spr.setTextColor(k, k, false);
+    for (int r = 1; r <= th; r++)
+        for (int ox = -1; ox <= 1; ox++)
+            for (int oy = -1; oy <= 1; oy++)
+                if (ox != 0 || oy != 0) spr.drawString(s, x + ox * r, Y(y + oy * r));
+    spr.setTextColor(blend(k, c, s_alpha), k, false);
+    spr.drawString(s, x, Y(y));
 }
 static void wGForce(int x, int y, int w, int h) {
     char b[24];
     float lat = s_v[V_LAT], lon = s_v[V_LONG];
-    float mag = s_gLatOnly ? fabsf(lat) : sqrtf(lat * lat + lon * lon);
+    float mag = sqrtf(lat * lat + lon * lon);
     bool over = gUse(lat, lon) > 1.0f;
     uint16_t dot = over ? theme::kSevCrit : s_cDim;
     bool hero = w > 150 && h > 120;
@@ -839,12 +927,12 @@ static void wGForce(int x, int y, int w, int h) {
     gGlow(x, y, w, h, hero);                                 // under the dial
     gDial(x + w / 2, y + h / 2, ts, hero);
     if (compact) {                                           // smallest slot: one small label, bottom-right corner
-        snprintf(b, sizeof(b), w >= 100 ? (s_gLatOnly ? "LAT %.2f" : "G %.2f") : "%.2f", mag);
-        txt(b, x + w - theme::kPadX, y + h - 4, BR_DATUM, FONT_LABEL, s_cInk);
+        snprintf(b, sizeof(b), w >= 100 ? (s_gLatOnly ? "NC %.2f" : "G %.2f") : "%.2f", mag);
+        txtOut(b, x + w - theme::kPadX, y + h - 4, BR_DATUM, FONT_LABEL, s_cInk, 1);
         gDot(x + w / 2, y + h / 2, false);
         return;
     }
-    if (s_gLatOnly)    snprintf(b, sizeof(b), hero ? "G-FORCE " DOT " LATERAL ONLY" : (w >= 90 ? "G " DOT " LAT ONLY" : "LAT"));
+    if (s_gLatOnly)    snprintf(b, sizeof(b), hero ? "G-FORCE " DOT " %s " DOT " NC GRADE" : (w >= 90 ? "G " DOT " NC GRADE" : "G NC"), gWord());
     else if (hero)     snprintf(b, sizeof(b), "G-FORCE " DOT " %s", gWord());
     else if (w >= 90)  snprintf(b, sizeof(b), "G " DOT " %s", gWord());
     else               snprintf(b, sizeof(b), "G");
@@ -853,7 +941,7 @@ static void wGForce(int x, int y, int w, int h) {
     // large card 38 px, medium 21 px; the crosshair is drawn over it last
     snprintf(b, sizeof(b), "%.2f", mag);
     const uint8_t* f = hero ? FONT_HERO : (w >= 80 ? FONT_TITLE : FONT_VALUE);
-    txt(b, x + theme::kPadX - 1, y + h - (hero ? 10 : 6), BL_DATUM, f, over ? theme::kSevCrit : theme::kOrange);
+    txtOut(b, x + theme::kPadX - 1, y + h - (hero ? 10 : 6), BL_DATUM, f, over ? theme::kSevCrit : theme::kOrange, hero ? 3 : 2);
     if (hero) {
         float pk = 0.0f;
         for (int k = 0; k < kGSeg; k++) if (s_gPeak[k] > pk) pk = s_gPeak[k];
@@ -996,18 +1084,52 @@ static void wIncline(int x, int y, int w, int h) {
     gradeAlt(x, y, w, h, hero);
 }
 
-// ── POWER: fills red left → right, same grey → dark-red as the level ────────
-// POWER: a single live bhp number (the bar and peak were redundant with the rev LEDs)
+// ── POWER: a left → right slider, 0 to rated peak (vehicle::kRatedHp, 88 bhp) ──
+// Same language as the GRADE card: card grey turning into a thick red glow that builds
+// toward the bright red front edge; unfilled part is the dark "ground". Past ~70 % of
+// peak the front runs hot red.
 static void wPower(int x, int y, int w, int h) {
     char b[8];
-    snprintf(b, sizeof(b), "%d", (int)lroundf(s_v[V_HP]));
-    if (h < 56) {
+    float hp = s_v[V_HP];
+    float f = clamp01(hp / vehicle::kRatedHp);
+    bool compact = h < 56, hero = w > 150 && h > 120;
+    int L = x + 1, R = x + w - 1;
+    int fx = L + (int)lroundf(f * (R - L));                  // front edge
+    int glow = (int)(w * 0.75f);                             // thick: most of the card
+    uint16_t sky = s_cFill;
+    uint16_t hot = f > 0.7f ? theme::kRedHot : theme::kRed;
+    for (int xx = L; xx < R; xx++) {
+        int d = xx - x; if (x + w - 1 - xx < d) d = x + w - 1 - xx;
+        int ins = cornerInset(d);
+        int top = y + 1 + ins, bot = y + h - 1 - ins;
+        if (xx < fx) {
+            float t = clamp01(1.0f - (fx - xx) / (float)glow);
+            t = t * t;                                       // gentle start, strong toward the front
+            uint16_t c = t < 0.5f ? blend(sky, theme::kRedDeep, t * 2.0f) : blend(theme::kRedDeep, hot, (t - 0.5f) * 2.0f);
+            vrun(xx, top, bot, col(c));
+        } else vrun(xx, top, bot, col(theme::kSurfaceLo));
+    }
+    if (f > 0.005f) {                                        // bright front edge
+        int fw = hero ? 4 : 3;
+        for (int k = 0; k < fw && fx - k > L; k++) {
+            int d = fx - k - x; if (x + w - 1 - (fx - k) < d) d = x + w - 1 - (fx - k);
+            int ins = cornerInset(d);
+            vrun(fx - k, y + 1 + ins, y + h - 1 - ins, col(hot));
+        }
+    }
+    snprintf(b, sizeof(b), "%d", (int)lroundf(hp));
+    if (compact) {
         txt("BHP", x + theme::kPadX, y + h / 2, ML_DATUM, FONT_LABEL, s_cLab);
-        txt(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, FONT_TITLE, s_cInk);
+        if (fx > x + w - theme::kPadX - txtW(b, FONT_TITLE)) txtOutline(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, FONT_TITLE, s_cInk, 1);
+        else txt(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, FONT_TITLE, s_cInk);
         return;
     }
-    header(x, y, w, "BHP", s_cDim);
-    txt(b, x + w - theme::kPadX, y + h - 6, BR_DATUM, FONT_HERO, s_cInk);
+    char hd[24];
+    snprintf(hd, sizeof(hd), w >= 100 ? "BHP " DOT " OF %d" : "BHP", (int)lroundf(vehicle::kRatedHp));
+    header(x, y, w, hd, s_cDim);
+    const uint8_t* nf = hero || w >= 80 ? FONT_HERO : FONT_TITLE;
+    if (fx > x + w - theme::kPadX - txtW(b, nf)) txtOutline(b, x + w - theme::kPadX, y + h - 6, BR_DATUM, nf, s_cInk, 2);
+    else txt(b, x + w - theme::kPadX, y + h - 6, BR_DATUM, nf, s_cInk);
 }
 
 static uint16_t ectColor(float c) {
@@ -1308,7 +1430,7 @@ static uint32_t brickKey(int i) {
     switch (s_bricks[i].widget) {
         case W_GEAR:    k = mix(k, s_gearShown); k = mix(k, q(I.gearFit, 0.2f));
                         if (s_now - s_gearSwapMs < (uint32_t)theme::kGearSwapMs + 40) k = mix(k, s_now / 16); break;
-        case W_GFORCE:  k = mix(k, s_gLatOnly); k = mix(k, q(s_v[V_LAT], 0.02f)); k = mix(k, q(s_v[V_LONG], 0.02f)); k = mix(k, s_gSeq); break;
+        case W_GFORCE:  k = mix(k, s_gLatOnly); if (gWarnOn()) k = mix(k, (int32_t)(s_now / 62)); k = mix(k, q(s_v[V_LAT], 0.01f)); k = mix(k, q(s_v[V_LONG], 0.01f)); k = mix(k, s_gSeq); break;
         case W_ALT:     k = mix(k, D.baroOk); k = mix(k, (int32_t)lroundf(s_alt)); k = mix(k, (int32_t)(s_altRate * 4.0f)); k = mix(k, s_sparkSeq); break;
         case W_INCLINE: k = mix(k, (int32_t)lroundf(s_alt)); k = mix(k, I.gradeOk); k = mix(k, q(s_v[V_GRADE], 0.15f)); k = mix(k, q(D.baroKpa, 0.1f)); break;
         case W_POWER:   k = mix(k, (int)lroundf(s_v[V_HP])); break;
@@ -1689,6 +1811,50 @@ static bool menuAnimating() {
     return (s_now - s_menuMs) < (uint32_t)(theme::kMoveMs + n * theme::kStaggerMs + 50) ||   // +50: the
            (s_now - s_menuSelMs) < (uint32_t)theme::kLitBlendMs + 50;                     // final frame lands
 }
+// ── "HOW COOKED ARE YOU?" (lib/Shell: pull more than 2 g) ────────────────────
+static const uint16_t kTickGreen = 0x3E4B;                   // #3CCB5A, the only green on this gauge
+static bool     s_cookShown = false;
+static uint32_t s_cookKey = 0;
+static void cookedText(const char* s, int x, int y, uint8_t d, const uint8_t* f, uint16_t c, uint16_t bg) {
+    s_cFill = bg; s_cFill2 = bg; s_tileY = 0; s_tileH = theme::kScreenH;
+    txt(s, x, y, d, f, c);
+}
+static void drawCookedDialog() {
+    spr.fillSprite(theme::kBg);
+    const int X = 14, Yt = 26, W = theme::kScreenW - 28, H = theme::kScreenH - 52;
+    tileBody(X, Yt, W, H, theme::kCoral, theme::kCoralDeep);
+    char b[24];
+    if (shell::cookedRatingJustSaved()) {                    // green tick + RATING SAVED
+        float e = easeOutCubic((s_now - shell::cookedSavedMs()) / 350.0f);
+        int cx = theme::kScreenW / 2, cy = Yt + 78;
+        float t = 9.0f;
+        // the tick draws itself: short leg, then the long one
+        float a = clamp01(e * 2.0f), bb = clamp01(e * 2.0f - 1.0f);
+        float x0 = cx - 34, y0 = cy, x1 = cx - 10, y1 = cy + 24, x2 = cx + 38, y2 = cy - 30;
+        if (a > 0.0f)  spr.drawWideLine(x0, Y(y0), x0 + (x1 - x0) * a, Y(y0 + (y1 - y0) * a), t, kTickGreen, theme::kCoral);
+        if (bb > 0.0f) spr.drawWideLine(x1, Y(y1), x1 + (x2 - x1) * bb, Y(y1 + (y2 - y1) * bb), t, kTickGreen, theme::kCoral);
+        cookedText("RATING SAVED", cx, Yt + H - 46, MC_DATUM, FONT_TITLE, theme::kInk, theme::kCoralDeep);
+        snprintf(b, sizeof(b), "%d / 10 COOKED", shell::cookedRating());
+        cookedText(b, cx, Yt + H - 20, MC_DATUM, FONT_LABEL, theme::kCoralLabel, theme::kCoralDeep);
+        return;
+    }
+    cookedText("HOW COOKED", theme::kScreenW / 2, Yt + 24, MC_DATUM, FONT_TITLE, theme::kInk, theme::kCoral);
+    cookedText("ARE YOU?", theme::kScreenW / 2, Yt + 48, MC_DATUM, FONT_TITLE, theme::kInk, theme::kCoral);
+    cookedText("PEAK G OVER 2.0. RATE IT 1-10", theme::kScreenW / 2, Yt + 70, MC_DATUM, FONT_LABEL, theme::kCoralLabel, theme::kCoral);
+    // 1 … 10, the picked one filled
+    const int n = 10, bw = 23, gap = 3, rowW = n * bw + (n - 1) * gap;
+    int x0 = (theme::kScreenW - rowW) / 2, y0 = Yt + 92;
+    for (int i = 1; i <= n; i++) {
+        int x = x0 + (i - 1) * (bw + gap);
+        bool on = i == shell::cookedRating();
+        uint16_t bg = on ? theme::kInk : blend(theme::kCoral, theme::kCoralDeep, 0.5f);
+        spr.fillRoundRect(x, Y(y0), bw, 30, 4, bg);
+        snprintf(b, sizeof(b), "%d", i);
+        cookedText(b, x + bw / 2, y0 + 15, MC_DATUM, FONT_VALUE, on ? theme::kCoral : theme::kInk, bg);
+    }
+    cookedText("B NEXT  " DOT "  HOLD B SAVE  " DOT "  A NOPE", theme::kScreenW / 2, Yt + H - 14, MC_DATUM, FONT_LABEL, theme::kInk, theme::kCoralDeep);
+}
+
 static void drawSettings() {
     spr.fillSprite(theme::kBg);
     uint8_t sec = shell::section();
@@ -1837,13 +2003,16 @@ void toast(const char* t, uint32_t now) {
 static void prePass() {
     {   // noise gate: below ~0.05 g is idle/engine vibration. Soft knee 0.04-0.06 g so
         // real inputs above it are untouched and nothing snaps.
-        // lateral G is valid from the IMU alone; longitudinal only once the hill is known
-        float gl = D.latG, gn = I.gradeOk ? D.longG - I.gradePct / 100.0f : 0.0f;
+        // lateral G is valid from the IMU alone. Longitudinal has the hill taken out once the
+        // grade is known (ECU speed); without it, it is shown raw and the card says NC GRADE
+        float gl = D.latG, gn = I.gradeOk ? D.longG - I.gradePct / 100.0f : D.longG;
         s_gLatOnly = !I.gradeOk;
         float gm = sqrtf(gl * gl + gn * gn);
-        float gate = isfinite(gm) ? gateStep(vehicle::kGNoiseG - 0.01f, vehicle::kGNoiseG + 0.01f, gm) : 0.0f;
-        s_v[V_LAT]  = smoothTo(s_v[V_LAT],  gl * gate, 0.08f);
-        s_v[V_LONG] = smoothTo(s_v[V_LONG], gn * gate, 0.08f);
+        // hard floor: under kGNoiseG it reads 0.00. No smoothing here: the G card follows the
+        // IMU frame by frame (the sensor's own 44 Hz low-pass is the only filter).
+        bool real = isfinite(gm) && gm >= vehicle::kGNoiseG;
+        s_v[V_LAT]  = real && isfinite(gl) ? gl : 0.0f;
+        s_v[V_LONG] = real && isfinite(gn) ? gn : 0.0f;
     }
     s_v[V_GRADE] = smoothTo(s_v[V_GRADE], I.gradePct, 0.30f);
     if (D.baroOk && isfinite(D.baroKpa) && D.baroKpa > 30.0f) {
@@ -2018,6 +2187,27 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
         }
         s_menuKey = mk;
         s_forceFull = false;
+        backlightService(now);
+        return;
+    }
+
+    // HOW COOKED ARE YOU? over everything else until answered (and its green tick)
+    bool cook = shell::cookedDialogOpen() || shell::cookedRatingJustSaved();
+    if (cook != s_cookShown) {
+        s_cookShown = cook; s_cookKey = 0; s_forceFull = true;
+        if (!cook) { s_brickCount = 0; rebuild(false); }    // cards fly back in
+    }
+    if (cook) {
+        uint32_t ck = mix(mix(shell::cookedRating(), shell::cookedDialogOpen()),
+                          shell::cookedRatingJustSaved() ? (int32_t)((now - shell::cookedSavedMs()) / 30) : -1);
+        if (s_forceFull || ck != s_cookKey) {
+            for (s_bandY = 0; s_bandY < theme::kScreenH; s_bandY += theme::kBandH) {
+                if (s_abort) { s_forceFull = true; return; }
+                drawCookedDialog();
+                spr.pushSprite(0, s_bandY);
+            }
+        }
+        s_cookKey = ck; s_forceFull = false;
         backlightService(now);
         return;
     }

@@ -161,6 +161,23 @@ static void closeSettings(uint32_t now) {
     settings::flushSoon();
 }
 
+// ── how cooked are you? ──────────────────────────────────────────────────────
+// Peak G over 2 means a crash, a kerb, or a dropped gauge. Either way, the gauge asks.
+// B tap = next number (1-10), B hold = save it (green tick), A = pretend nothing happened.
+static bool     s_cookedOpen = false, s_cookedReArmed = true;
+static int      s_cookedRating = 5;
+static uint32_t s_cookedSavedMs = 0;
+static bool     s_cookedSaved = false;
+static void askHowCookedAreYou1to10() { s_cookedOpen = true; s_cookedRating = 5; s_cookedReArmed = false; }
+static void saveHowCookedRating(uint32_t now) {
+    settings::setValue(S_COOKED, s_cookedRating, now);
+    s_cookedOpen = false; s_cookedSaved = true; s_cookedSavedMs = now;
+}
+bool cookedDialogOpen() { return s_cookedOpen; }
+int  cookedRating() { return s_cookedRating; }
+bool cookedRatingJustSaved() { return s_cookedSaved && s_now - s_cookedSavedMs < (uint32_t)kCookedSavedMs; }
+uint32_t cookedSavedMs() { return s_cookedSavedMs; }
+
 void tick(const TelemetryData& d, const InsightState& ins, uint32_t now) {
     s_now = now;
     // parked: ECU speed ≤ 5 km/h for 2 s, or (no ECU) the IMU at rest for 2 s. Moving is instant.
@@ -182,6 +199,10 @@ void tick(const TelemetryData& d, const InsightState& ins, uint32_t now) {
         if (s_armed && now - s_armMs > (uint32_t)kArmMs) s_armed = false;
     }
     if (s_peek && (now - s_peekMs) >= (uint32_t)kPeekMs) s_peek = false;
+
+    float peakG = sqrtf(d.latG * d.latG + d.longG * d.longG);
+    if (peakG > kCookedG && s_cookedReArmed && !s_open) askHowCookedAreYou1to10();
+    if (peakG < 1.0f) s_cookedReArmed = true;                // asks again only after you've calmed down
 }
 
 // ── the resolver ─────────────────────────────────────────────────────────────
@@ -213,6 +234,7 @@ uint8_t resolve(uint8_t ev) {
     if (ev == EV_NONE) return ACT_NONE;
     if (ui::inSplash(s_now)) return ACT_SKIP_SPLASH;
     if (!lit()) return ACT_WAKE;
+    if (s_cookedOpen) return ev == EV_B_SHORT ? ACT_COOKED_NEXT : (ev == EV_B_LONG ? ACT_COOKED_SAVE : ACT_COOKED_NOPE);
     if (s_open) return resolveSettings(ev);
     const InsightState& is = insights::state();
     bool note = is.topMsg < MSG_COUNT;                       // an un-acked message
@@ -253,6 +275,9 @@ const char* actLabel(uint8_t act) {
         case ACT_S_DISARM:  return "UNDO";
         case ACT_S_INFO:    return "MORE";
         case ACT_S_LOCKED:  return "PARK";
+        case ACT_COOKED_NEXT: return "NEXT";
+        case ACT_COOKED_SAVE: return "SAVE";
+        case ACT_COOKED_NOPE: return "NOPE";
         default:            return "";                       // NONE, REFUSE, SKIP_SPLASH, WAKE
     }
 }
@@ -355,6 +380,9 @@ uint8_t handle(uint8_t ev, uint32_t now) {
         case ACT_S_CONFIRM:   s_armed = false; return runRow(r, now);
         case ACT_S_INFO:      s_about = (s_about + 1) % 3; break;
         case ACT_S_LOCKED:    ui::toast("PARK TO CHANGE", now); break;
+        case ACT_COOKED_NEXT: s_cookedRating = s_cookedRating % 10 + 1; break;
+        case ACT_COOKED_SAVE: saveHowCookedRating(now); break;
+        case ACT_COOKED_NOPE: s_cookedOpen = false; break;
         default: break;
     }
     return FX_NONE;

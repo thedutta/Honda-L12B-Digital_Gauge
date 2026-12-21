@@ -24,13 +24,13 @@
 namespace theme {
 
 // ── Canvas & tiles ────────────────────────────────────────────────────────────
-constexpr uint16_t kBg        = 0x0861;  // #0D0C0C  warm black canvas
-constexpr uint16_t kSurface   = 0x2903;  // #28201A  tile
-constexpr uint16_t kSurfaceHi = 0x3144;  // #302922  hero tile (dark grey card)
-constexpr uint16_t kSurfaceLo = 0x20C2;  // #201812  ground under the level line
-constexpr uint16_t kWire      = 0x41C6;  // #433A32  hairline borders, grids
+constexpr uint16_t kBg        = 0x0000;  // #000000  true black canvas (outside the cards)
+constexpr uint16_t kSurface   = 0x20C2;  // #201812  tile
+constexpr uint16_t kSurfaceHi = 0x2903;  // #28201A  hero tile (dark grey card)
+constexpr uint16_t kSurfaceLo = 0x1881;  // #18100A  ground under the level line
+constexpr uint16_t kWire      = 0x3985;  // #38302A  hairline borders, grids
 constexpr uint16_t kWireHi    = 0x6AEA;  // #6A5C50  wireframe while flying
-constexpr uint16_t kDotOff    = 0x39A5;  // #3D342C  empty dot / segment
+constexpr uint16_t kDotOff    = 0x3164;  // #302C20  empty dot / segment
 
 // ── Ink ──────────────────────────────────────────────────────────────────────
 constexpr uint16_t kAmber     = 0xF467;  // #F28C3C  values / numerals on dark tiles

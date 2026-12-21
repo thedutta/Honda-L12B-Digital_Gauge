@@ -84,7 +84,7 @@ constexpr float kSeaLevelKpa    = 101.325f;
 // error is < 0.3 hPa, under the sensor's accuracy). Only the elevation is kept, no
 // location. Console: set homedm <decimetres>.
 constexpr float kHomeElevationM = 9.0f;
-constexpr float kGNoiseG        = 0.05f;  // below this is idle/engine vibration
+constexpr float kGNoiseG        = 0.04f;  // below this is idle/engine vibration: shows 0.00
 
 // ── Power (accelerometer dyno) ───────────────────────────────────────────────
 constexpr float kMassKg          = 1010.0f; // kerb ~920 + driver/fuel. TODO(calibrate)
@@ -95,7 +95,7 @@ constexpr float kAirDensity      = 1.20f;
 
 // ── Engine power from calculated load (always available, unlike the IMU dyno) ─
 // hp = load × T(rpm) × rpm / 7121. L12B: 88 PS @ 6000, 109 Nm @ 4500 (stock).
-constexpr float kRatedHp          = 87.0f;  // power card full scale. TODO(L swap)
+constexpr float kRatedHp          = 88.0f;  // BHP slider full scale (right edge). Change after a tune / swap.
 constexpr int   kTorquePts        = 6;
 constexpr float kTorqueRpm[6]     = {1000.0f, 2000.0f, 3000.0f, 4500.0f, 6000.0f, 6800.0f};
 constexpr float kTorqueNm[6]      = {  78.0f,   92.0f,  100.0f,  109.0f,  103.0f,   90.0f};

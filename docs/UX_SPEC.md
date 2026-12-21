@@ -114,7 +114,7 @@ MORE (slide 2): first ranked-out card 200 wide | the rest + GEAR
   - Bold ticks on an inner ellipse glow red toward the push; a red crosshair marks the current g, with a vector from the centre above `kGNoiseG` (0.05 g).
   - The dim red outline is your **grip envelope**: the peak per direction, fading over about 40 s.
   - The reading is orange (red past the limit). The header carries a direction word (ACCEL / BRAKE / LEFT / RIGHT / STEADY); the hero adds the peak. The smallest slot shows one small label in a corner.
-  - Without ECU speed, it shows lateral G only (`LAT ONLY`).
+  - Without ECU speed, all axes still show, but acceleration/braking G is not corrected for the slope; the header says `NC GRADE`.
 - **NOTES:**
   - Lists the active, unacknowledged notes at priority 4 or higher, highest first, each with its colour tick. An acknowledged P9 stays listed, dimmed.
   - Appears only when there is something to note, as a full-width strip on top (two rows visible; it scrolls if there are more).
