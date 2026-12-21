@@ -1,8 +1,53 @@
 # Changelog
 
 Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It is shown on
-the splash and in the menu, written into every run summary, and names the release images
+the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
+
+## v1.0.6 — 2026-12-21
+
+The gauge becomes a small OS (docs/OS_PLAN.md phase 1; the owner's decisions are final there).
+Includes v1.0.5, which was never released on its own.
+
+**Buttons: A moves, B does** (one resolver, `lib/Shell`, for both the action and the legend)
+- A tap: next page, DYNAMIC → MORE → ENGINE → RECORD. **A hold: home** (DYNAMIC).
+- B tap: acknowledge the top note; on RECORD start a run; while recording, **MARK** a lap.
+  **B hold: record start/stop from any page.** A+B: SETTINGS.
+- Removed: the smart-ranking toggle and the fixed-bento layout (ranking is always on), B-hold
+  screen-off. RETUNE left the A cycle; it is SETTINGS → REMAP.
+- **Legend chip**, top right: two rings drawn where the buttons sit, one word each (amber = tap,
+  grey = hold only), a hold preview that fills towards the long press. Shows for 3 s after a press,
+  never uninvited on DYNAMIC, always in SETTINGS; BUTTON HINTS AUTO / ALWAYS / OFF.
+
+**SETTINGS (A+B)** — replaces the old menu
+- ALTITUDE: **I'M HOME** (sets the sea-level reference so home reads 9 m, `kHomeElevationM`),
+  TRIM ±10 m, RESET TO STANDARD. Drives the ALTITUDE card (tagged `· HOME` / `· TRIM`) and the
+  altitude inside GRADE. Refused when the barometer is missing or implausible.
+- RECORDING: storage (free, ≈ hours, runs), lap marks. DISPLAY: brightness, **LED brightness**
+  (LOW / MID / HIGH), button hints. CAR: level IMU, reset trip. SYSTEM: about (version, build
+  date, ECU, sensors), **AUTO START GAUGE**, reset settings. REMAP.
+- Moving (> 5 km/h, or no IMU rest without the ECU): **QUICK** list only; parked-only rows say PARK.
+  Destructive rows arm on B tap and need a B hold within 3 s.
+- Settings live in NVS (`lib/Settings` registry + `lib/SettStore`), written ~1.5 s after the last
+  change, after the frame (AUTO START GAUGE at once). Console: `settings`, `get`, `set`, `reset`.
+
+**AUTO START GAUGE** (default ON)
+- OFF: the gauge is dark from power-on (no splash, no LED sweep, panel asleep) while OBD,
+  sensors, Insights, the recorder and the console keep running. Any press peeks for 30 s and does
+  nothing else; each press restarts it; SETTINGS pauses it. A P9 lights the gauge while it lasts.
+
+**Recording**
+- Lap marker: flag bit 5 (`0x20`), `markers` in the run summary, `gradeOk` and `mark` columns in
+  the export CSV (docs/RECORDING.md).
+
+**From v1.0.5**
+- ALTITUDE card capped at medium; the altitude is also shown inside GRADE (medium and large).
+- ALTITUDE scores 0 within ±80 m of sea level (Kolkata never ranks it).
+- `GEAR · SURE` dropped (just `GEAR`). The low-battery note reads `VOLTAGE LOW 12.2V`.
+
+**Fixes**
+- The altitude text was built through a `char*` out-parameter, which the sim transpiles to a no-op:
+  the sim showed no altitude. It now returns its buffer.
 
 ## v1.0.4 — 2026-12-21
 

@@ -3,6 +3,8 @@
 #include "Recorder.h"
 #include "RevLed.h"
 #include "Sensors.h"
+#include "Settings.h"
+#include "SettStore.h"
 #include "Telemetry.h"
 #include <Arduino.h>
 #include <LittleFS.h>
@@ -73,6 +75,52 @@ static bool parseRun(const char* arg, uint16_t& run) {
     if (*end || v < 1 || v > REC_MAX_RUN) return false;
     run = (uint16_t)v;
     return true;
+}
+
+// ── settings (lib/Settings registry) ──
+// settings → {"settings":[{"key":"bright","value":3,"def":3,"min":0,"max":4,"text":"4 / 5"},…],"commits":N}
+static void cmdSettings() {
+    String o = "{\"settings\":[";
+    for (uint8_t id = 0; id < S_COUNT; id++) {
+        char b[160];
+        snprintf(b, sizeof(b), "%s{\"key\":\"%s\",\"value\":%ld,\"def\":%ld,\"min\":%ld,\"max\":%ld,\"text\":\"%s\"}",
+                 id ? "," : "", settings::key(id), (long)settings::value(id), (long)settings::def(id),
+                 (long)settings::lo(id), (long)settings::hi(id), settings::valueText(id));
+        o += b;
+    }
+    o += "],\"commits\":" + String(settstore::commits()) + "}";
+    say(o);
+}
+static int settingArg(char*& arg) {          // leading key → id; arg moves past it
+    while (*arg == ' ') arg++;
+    char* k = arg;
+    while (*arg && *arg != ' ') arg++;
+    if (*arg) *arg++ = 0;
+    return settings::find(k);
+}
+static void cmdGet(char* arg) {
+    int id = settingArg(arg);
+    if (id < 0) { say("ERR unknown key (see 'settings')"); return; }
+    say("OK " + String(settings::key(id)) + " " + String((long)settings::value(id)) + " " + settings::valueText(id));
+}
+static void cmdSet(char* arg, bool toDefault) {
+    int id = settingArg(arg);
+    if (id < 0) { say("ERR unknown key (see 'settings')"); return; }
+    long v = settings::def(id);
+    if (!toDefault) {
+        while (*arg == ' ') arg++;
+        char* end;
+        v = strtol(arg, &end, 10);
+        if (end == arg) { say("ERR set <key> <integer>"); return; }
+    }
+    if (!settings::setValue(id, (int32_t)v, millis())) {
+        char b[48];
+        snprintf(b, sizeof(b), "ERR range %ld..%ld", (long)settings::lo(id), (long)settings::hi(id));
+        say(b);
+        return;
+    }
+    if (id == S_SLP) settings::setValue(S_SLPSRC, v ? SLP_CONSOLE : SLP_STD, millis());
+    say(String(toDefault ? "OK reset " : "OK set ") + settings::key(id) + " " + String(v));
 }
 
 static void cmdHello() {
@@ -179,7 +227,11 @@ static void dispatch(char* line) {
     else if (!strcmp(line, "ls"))    cmdLs();
     else if (!strcmp(line, "df"))    cmdDf();
     else if (!strcmp(line, "ledtest")) { revled::test(millis()); say("OK ledtest 8s: red green blue white"); }
-    else if (!strcmp(line, "help"))  say("OK hello ls sum<N> bin<N> rm<N> rmall df ledtest imu imucal live on|off");
+    else if (!strcmp(line, "help"))  say("OK hello ls sum<N> bin<N> rm<N> rmall df ledtest imu imucal live on|off settings get<key> set<key><v> reset<key>");
+    else if (!strcmp(line, "settings")) cmdSettings();
+    else if (!strcmp(line, "get"))   cmdGet(arg);
+    else if (!strcmp(line, "set"))   cmdSet(arg, false);
+    else if (!strcmp(line, "reset")) cmdSet(arg, true);
     else if (!strcmp(line, "live")) {
         while (*arg == ' ') arg++;
         if (!strcmp(arg, "on"))       { s_live = true;  s_liveLastMs = 0; say("OK live on"); }

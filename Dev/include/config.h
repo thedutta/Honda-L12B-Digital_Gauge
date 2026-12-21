@@ -57,18 +57,21 @@
 
 // ── Buttons (INPUT_PULLUP, non-strapping — safe to pull low at boot) ──────────
 // On GPIO5/6 (swapped with I²C). Route both ground legs to the GND rail.
-#define PIN_BTN_LEFT       5        // A "nav":  short = next preset, long = smart-enlarge on/off
-#define PIN_BTN_RIGHT      6        // B "act":  short = context (ack / record), long = screen off
+// Pin names are historical: A is the BIG button, diagonally up-right of B (the small one).
+// Map: lib/Shell (A moves: tap next page, hold home · B does: tap ack/mark, hold record ·
+// A+B settings).
+#define PIN_BTN_LEFT       5        // A (big, upper right)
+#define PIN_BTN_RIGHT      6        // B (small, lower left)
 #define BTN_DEBOUNCE_MS    25
 #define BTN_LONG_MS        600
-#define BTN_BOTH_MS        800      // both held → A+B menu
+#define BTN_BOTH_MS        800      // both held → SETTINGS
 
 // ── Backlight (LEDC PWM on GPIO21; configurable brightness) ───────────────────
 #define PIN_TFT_BACKLIGHT  (BL_MOSI_SWAPPED ? 3 : 21)
 #define BL_LEDC_CHANNEL    0
 #define BL_LEDC_FREQ_HZ    5000
 #define BL_LEDC_RES_BITS   8         // 0..255 duty
-#define BL_DEFAULT_LEVEL   190       // first-boot brightness; the menu's 5 steps are stored in NVS
+#define BL_DEFAULT_LEVEL   190       // first-boot brightness; SETTINGS → DISPLAY's 5 steps are stored in NVS
 
 // ── Build mode ────────────────────────────────────────────────────────────────
 // Bench mode: synthesize a scripted drive instead of reading CAN (pio run -e demo).
@@ -79,4 +82,4 @@
 
 // ── Firmware identity ─────────────────────────────────────────────────────────
 #define FW_NAME            "Brio Gauge"
-#define FW_VERSION         "1.0.4"
+#define FW_VERSION         "1.0.6"

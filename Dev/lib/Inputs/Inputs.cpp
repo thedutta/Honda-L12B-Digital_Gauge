@@ -24,6 +24,14 @@ void begin() {
 
 bool anyDown() { return s_aDown || s_bDown; }
 
+uint32_t heldMs(uint8_t btn, uint32_t now) {
+    if (s_bothArmed || (s_aDown && s_bDown)) return 0;
+    int32_t d = 0;
+    if (btn == 0 && s_aDown && !s_aLongFired) d = (int32_t)(now - s_aDownMs);
+    if (btn == 1 && s_bDown && !s_bLongFired) d = (int32_t)(now - s_bDownMs);
+    return d > 0 ? (uint32_t)d : 0;                // the button task may stamp a press a hair after `now`
+}
+
 InputEvent pollRaw(bool aRaw, bool bRaw, uint32_t now) {
     InputEvent ev = EV_NONE;
 

@@ -328,7 +328,7 @@ static void updateMessages(const TelemetryData& d, uint32_t now) {
 
     rule(MSG_ECU_LOST, !live && s_everLive, 1500, 7, "ECU DATA LOST", now);
 
-    snprintf(t, sizeof(t), "CHARGING LOW %.1fV", d.batteryV);
+    snprintf(t, sizeof(t), "VOLTAGE LOW %.1fV", d.batteryV);
     rule(MSG_VOLT_LOW, live && s.running && s.runSeconds > 10.0f && d.batteryV >= vehicle::kVoltFailRunning &&
                        d.batteryV < vehicle::kVoltLowRunning, 5000, 6, t, now);
 

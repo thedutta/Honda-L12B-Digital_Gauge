@@ -13,19 +13,24 @@
 //                 + COLD overlay: LED8 blue while far below operating temp,
 //                   and the red flash point drops toward 4k when cold.
 //
-//  All levels are in PERCEIVED brightness (CIE L*), capped at LED_MAX_PERCEIVED,
-//  then converted to linear PWM — see docs/LED_COLOR.md.
+//  All levels are in PERCEIVED brightness (CIE L*), capped at the LED BRIGHTNESS
+//  setting (LOW 30 · MID 45 · HIGH = LED_MAX_PERCEIVED 60 %), then converted to
+//  linear PWM — see docs/LED_COLOR.md.
+//  Dark (AUTO START GAUGE off, not peeking): all off, mode LED_DARK. A dark boot
+//  skips the startup sweep.
 // ─────────────────────────────────────────────────────────────────────────────
 #pragma once
 #include <stdint.h>
 #include "Telemetry.h"
 #include "Insights.h"
 
-enum LedMode : uint8_t { LED_STARTUP = 0, LED_ALERT, LED_NOPUSH, LED_CALM, LED_NORMAL, LED_OFF };
+enum LedMode : uint8_t { LED_STARTUP = 0, LED_ALERT, LED_NOPUSH, LED_CALM, LED_NORMAL, LED_OFF, LED_DARK };
 
 namespace revled {
 
-void begin(uint32_t nowMs);                     // starts the startup sweep
+void begin(uint32_t nowMs);                     // starts the startup sweep (none when the gauge boots dark)
+void setDark(bool dark);                        // gauge dark: every LED off (ui::render sets it each frame)
+bool dark();
 void compute(const TelemetryData& d, const InsightState& ins, uint32_t nowMs,
              uint8_t out[][3]);                 // fills 8 × RGB (final PWM values)
 void show(const uint8_t frame[][3]);            // push to the strip (hardware only)

@@ -12,6 +12,9 @@
 //                    o2a=.. o2b=.. adv=.. v=.. fss=.. mil=.. dtc=.. fuel=.. can=.. live=..
 //                    lat=.. lon=.. grade=.. gear=.. baro=kPa|- codes=P0420,..|-"
 //                   (only between replies, never inside a bin transfer; stops when the host closes)
+//    settings     → {"settings":[{"key":…,"value":…,"def":…,"min":…,"max":…,"text":…},…],"commits":N}
+//    get K        → "OK K <value> <text>"     set K V → "OK set K V" / "ERR range lo..hi"
+//    reset K      → back to its default (writes are deferred ~1.5 s, autoon at once)
 //    anything else / failures → "ERR <reason>"
 //
 //  Non-blocking: service() is called every loop. Output is staged and only as

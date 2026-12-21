@@ -17,9 +17,59 @@
   window.onSimWarn = (w) => addWarn('runtime: ' + w);
   __simWarnings.forEach((w) => addWarn('runtime: ' + w));
 
-  // ── LED dots ──
+  // ── photo rig geometry ──
+  // Measured on Media/CGG.jpeg (original 1206x1060 px) and shifted by the crop origin used by
+  // assets/make_photo.py (CROP x0 400, y0 150), so these are pixels of assets/gauge_photo.jpg (660x750).
+  const OX = 400, OY = 150, P = (x, y) => [x - OX, y - OY];
+  const GEO = {
+    screen: [P(532.7, 548.1), P(812.2, 540.6), P(807.0, 753.7), P(529.6, 752.2)],   // lit area TL TR BR BL
+    ledX: [566.0, 602.0, 637.5, 673.5, 710.0, 747.5, 784.5, 822.5].map((x) => x - OX),  // slit centres
+    ledTop: 780 - OY, ledBot: 830 - OY, ledDrop: 0.55,      // slit top/bottom; the right end sits ~4 px lower
+    btnA: { c: P(819, 340), w: 58, h: 66, rot: -20 },       // larger, upper right
+    btnB: { c: P(799, 399.5), w: 45, h: 39, rot: -12 },     // smaller, lower left of A
+  };
+  // Homography mapping the 320x240 canvas rect onto the measured quad -> CSS matrix3d.
+  function quadMatrix(w, h, q) {
+    const src = [[0, 0], [w, 0], [w, h], [0, h]], A = [], bv = [];
+    src.forEach(([x, y], i) => {
+      const [u, v] = q[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); bv.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); bv.push(v);
+    });
+    for (let c = 0; c < 8; c++) {                     // Gauss-Jordan with partial pivoting
+      let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      [A[c], A[p]] = [A[p], A[c]]; [bv[c], bv[p]] = [bv[p], bv[c]];
+      for (let r = 0; r < 8; r++) {
+        if (r === c) continue;
+        const f = A[r][c] / A[c][c];
+        for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k];
+        bv[r] -= f * bv[c];
+      }
+    }
+    const [a, b, c, d, e, f, g, hh] = bv.map((v, i) => v / A[i][i]);
+    return `matrix3d(${[a, d, 0, g, b, e, 0, hh, 0, 0, 1, 0, c, f, 0, 1].map((n) => +n.toFixed(9)).join(',')})`;
+  }
+  const scr = quadMatrix(320, 240, GEO.screen);
+  $('tft').style.transform = scr; $('glass').style.transform = scr;
+  for (const [id, g] of [['btnA', GEO.btnA], ['btnB', GEO.btnB]]) {
+    Object.assign($(id).style, { left: g.c[0] - g.w / 2 + 'px', top: g.c[1] - g.h / 2 + 'px', width: g.w + 'px', height: g.h + 'px', transform: `rotate(${g.rot}deg)` });
+    $(id).dataset.rot = g.rot;
+  }
+  Object.assign($('tagA').style, { left: GEO.btnA.c[0] + 40 + 'px', top: GEO.btnA.c[1] - 10 + 'px' });
+  Object.assign($('tagB').style, { right: 660 - GEO.btnB.c[0] + 34 + 'px', top: GEO.btnB.c[1] - 8 + 'px' });
+  // scale the whole stage (photo + overlays) as one unit
+  const rig = $('rig'), stage = $('stage');
+  const fit = () => { stage.style.transform = `scale(${rig.clientWidth / 660})`; };
+  new ResizeObserver(fit).observe(rig); fit();
+
+  // ── LED slits ──
   const ledEls = [];
-  for (let i = 0; i < WS2812_COUNT; i++) { const e = document.createElement('div'); e.className = 'led'; $('leds').append(e); ledEls.push(e); }
+  for (let i = 0; i < WS2812_COUNT; i++) {
+    const e = document.createElement('div'); e.className = 'slit';
+    const x = GEO.ledX[Math.min(i, GEO.ledX.length - 1)], dy = i * GEO.ledDrop;
+    Object.assign(e.style, { left: x - 7.5 + 'px', top: GEO.ledTop + dy + 'px', height: GEO.ledBot - GEO.ledTop + 'px' });
+    $('leds').append(e); ledEls.push(e);
+  }
   // Display boost: firmware PWM is linear and capped at LED_MAX_PERCEIVED (40 % L*). Map back to perceived
   // brightness and normalise by the cap so a full-cap LED shows at full colour on a monitor.
   function boost(rgb) {
@@ -27,32 +77,43 @@
     if (m <= 0) return null;
     const Y = m / 255, L = Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y;
     const p = Math.min(1, (L / 100) / LED_MAX_PERCEIVED);
-    return `rgb(${rgb.map((c) => Math.round(c / m * 255 * p)).join(',')})`;
+    return { c: `rgb(${rgb.map((c) => Math.round(c / m * 255 * p)).join(',')})`, core: `rgba(255,255,255,${(0.85 * p).toFixed(2)})`, p };
   }
+  const lastLed = [];
   function drawLeds() {
     const led = Sim.led; if (!led) return;
     ledEls.forEach((e, i) => {
-      const c = boost(led[i]);
-      e.style.background = c || '#151515';
-      e.style.boxShadow = c ? `0 0 12px 3px ${c}, inset 0 0 4px #fff6` : 'inset 0 1px 3px #000';
-      e.title = `PWM ${led[i].join(',')}`;
+      const key = led[i].join(','); if (lastLed[i] === key) return; lastLed[i] = key;
+      const b = boost(led[i]);
+      e.classList.toggle('on', !!b);
+      e.title = `LED ${i + 1}: PWM ${key}`;
+      if (!b) return;
+      // diffuser look from the photo: hot near-white upper core fading to the LED colour at the bottom
+      e.style.background = `linear-gradient(to bottom, ${b.c} 0%, ${b.core} 12%, ${b.core} 50%, ${b.c} 85%, ${b.c} 100%)`;
+      e.style.boxShadow = `0 0 6px 1px ${b.c}, 0 0 18px 5px ${b.c.replace('rgb', 'rgba').replace(')', ',0.35)')}`;
     });
   }
 
   // ── buttons: pointer + keys feed raw states into inputs.pollRaw via Sim.io ──
-  const setBtn = (k, down) => { Sim.io[k] = down; $(k === 'aDown' ? 'btnA' : 'btnB').classList.toggle('down', down); };
+  const setBtn = (k, down) => {
+    Sim.io[k] = down;
+    const el = $(k === 'aDown' ? 'btnA' : 'btnB');
+    el.classList.toggle('down', down);
+    el.style.transform = `rotate(${el.dataset.rot}deg)${down ? ' scale(0.94)' : ''}`;
+  };
   for (const [id, k] of [['btnA', 'aDown'], ['btnB', 'bDown']]) {
     const el = $(id);
     el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); setBtn(k, true); e.preventDefault(); });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, () => setBtn(k, false));
     el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); setBtn(k, true); } });
+    el.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') setBtn(k, false); });
   }
   const keyMap = (e) => (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') ? 'aDown' : (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') ? 'bDown' : null;
   const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox';
   document.addEventListener('keydown', (e) => { const k = keyMap(e); if (!k || typing(e)) return; e.preventDefault(); if (!e.repeat) setBtn(k, true); });
   document.addEventListener('keyup', (e) => { const k = keyMap(e); if (k) setBtn(k, false); });
   window.addEventListener('blur', () => { setBtn('aDown', false); setBtn('bDown', false); });
-
   // ── firmware controls ──
   $('power').onclick = () => { try { Sim.setup(); } catch (e) { simError('setup: ' + (e.stack || e.message)); } };
   $('strict').onchange = (e) => { window.SIM_STRICT_GLYPHS = e.target.checked; };
@@ -89,7 +150,7 @@
     const FW = Sim.FW; if (!FW) return;
     const I = FW.insights.state(), d = Sim.h.d || FW.Telemetry.snapshot(), now = millis();
     $('stPreset').textContent = ename(__enum_Preset, FW.ui.preset()).replace('PRESET_', '');
-    $('stSmart').textContent = FW.ui.smart() ? 'auto' : 'fixed';
+    $('stSmart').textContent = FW.shell.lit() ? (FW.settings.value(S_AUTOON) ? 'auto start' : 'peek ' + Math.ceil(FW.shell.peekLeftMs() / 1000) + ' s') : 'dark';
     $('stLed').textContent = ename(__enum_LedMode, FW.revled.mode()).replace('LED_', '') + (FW.revled.calm() ? ' (calm)' : '');
     $('stEv').textContent = Sim.h.eventLog[0] || '—';
     const fr = Sim.h.stats.frames;
@@ -99,7 +160,7 @@
       $('spi').textContent = `${pu.toFixed(1)} strips/frame ≈ ${ms.toFixed(0)} ms SPI`;
       $('spi').title = `Average over the last ${fr.length} UI frames. Only strips actually pushed (320x40 each) and fillScreen count. UI frame budget is ${UI_FRAME_MS} ms.`;
     }
-    $('clock').textContent = `millis() ${(now / 1000).toFixed(1)} s · screen ${FW.ui.screenOn() ? 'on' : 'off'} · backlight ${__simBacklight}/255${FW.ui.inSplash(now) ? ' · splash' : ''}`;
+    $('clock').textContent = `millis() ${(now / 1000).toFixed(1)} s · gauge ${FW.shell.lit() ? 'lit' : 'dark'}${FW.shell.settingsOpen() ? ' · SETTINGS' : ''} · backlight ${__simBacklight}/255${FW.ui.inSplash(now) ? ' · splash' : ''}`;
     $('phase').textContent = Sim.h.source === 'demo' ? `Demo t = ${Sim.demoT().toFixed(1)} s of 106 · ${Sim.demoPhase(Sim.demoT())}` : 'Manual sliders → Telemetry.writeEngine/Imu/Env each loop';
     // scores
     const hero = ename(__enum_Focus, I.focus);

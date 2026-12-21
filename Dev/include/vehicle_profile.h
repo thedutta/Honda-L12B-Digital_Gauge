@@ -75,10 +75,15 @@ constexpr float kGMargin        = 1.10f;  // +10 % headroom past the measured pe
 constexpr float kGLimLat        = kGPeakLat   * kGMargin;   // 0.57 g
 constexpr float kGLimAccel      = kGPeakAccel * kGMargin;   // 0.37 g
 constexpr float kGLimBrake      = 0.55f;  // set by the owner (measured peak 0.43 g); not scaled by the margin
-// Altimeter reference: standard mean sea-level pressure (ISA). The barometer reads
-// absolute pressure, so weather moves the shown altitude by ~8 m per hPa (±50-80 m
-// over a week is normal). Change this to the day's QNH to correct it.
+// Altimeter reference: standard mean sea-level pressure (ISA), the default and the
+// RESET TO STANDARD value. The barometer reads absolute pressure, so weather moves the
+// shown altitude by ~8 m per hPa (±50-80 m over a week is normal). SETTINGS → ALTITUDE
+// → I'M HOME stores the reference that makes "here" read kHomeElevationM (NVS "slp").
 constexpr float kSeaLevelKpa    = 101.325f;
+// Home ground elevation for I'M HOME: central Kolkata, 9 m (West Bengal district
+// profile; published figures for the plain run 6-11 m, i.e. < 0.3 hPa). Only the
+// elevation is kept, no location. Console: set homedm <decimetres>.
+constexpr float kHomeElevationM = 9.0f;
 constexpr float kGNoiseG        = 0.05f;  // below this is idle/engine vibration
 
 // ── Power (accelerometer dyno) ───────────────────────────────────────────────

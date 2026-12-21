@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Brio Gauge — firmware sim</title>
-<meta name="claude:search" content="A browser simulator of a car gauge: a 320x240 landscape TFT screen and an 8-LED shift-light bar, driven by display, LED, insight and button code transpiled from the device firmware. Run the scripted demo drive or move sliders, jump to scenarios, inject faults, and press the A and B buttons. Looks like a dark dashboard gauge pod with a pixelated screen.">
+<meta name="claude:search" content="A browser simulator of a car gauge: a 320x240 landscape TFT screen and an 8-LED shift-light bar, driven by display, LED, insight and button code transpiled from the device firmware. Run the scripted demo drive or move sliders, jump to scenarios, inject faults, and press the A and B buttons. Drawn over a photo of the real gauge on the car A-pillar, with the live screen, LED slits and the two buttons overlaid where they sit on the device.">
 <style>
 :root{color-scheme:dark;--bg:#0d0e10;--panel:#16181b;--line:#2a2d32;--ink:#e9e6e1;--dim:#8d8a85;--acc:#e4e5e1;--hot:#f08a3c;--red:#f0483e}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
@@ -14,16 +14,25 @@ header{padding:18px 20px 6px;display:flex;flex-wrap:wrap;gap:6px 18px;align-item
 header p{margin:0;color:var(--dim);font-size:14px}
 main{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:22px;padding:14px 20px 30px;max-width:1500px}
 @media(max-width:1100px){main{grid-template-columns:minmax(0,1fr)}}
-.pod{background:radial-gradient(120% 80% at 50% 0%,#24272c,#101113 70%);border:1px solid #33363b;border-radius:34px;padding:22px 18px 18px;box-shadow:0 20px 50px #000a,inset 0 1px 0 #ffffff14;width:max-content;max-width:100%;margin-inline:auto}
-.face{display:flex;align-items:center;gap:14px}
-.bezel{background:#050505;padding:10px;border-radius:10px;box-shadow:inset 0 0 0 2px #1d1f22}
-canvas#tft{display:block;width:640px;max-width:100%;aspect-ratio:320/240;image-rendering:pixelated;background:#000}
-.hw{width:62px;height:62px;border-radius:50%;border:1px solid #3a3e44;background:radial-gradient(circle at 40% 35%,#3a3e44,#16181b);color:var(--ink);font:600 15px/1.1 system-ui,sans-serif;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;flex:none}
-.hw small{display:block;font-weight:400;color:var(--dim);font-size:11px}
-.hw.down{background:radial-gradient(circle at 50% 50%,#2b2f34,#0d0e10);border-color:var(--acc);transform:translateY(1px)}
-.ledbar{display:flex;justify-content:center;gap:14px;background:#060707;border-radius:14px;padding:10px 16px;margin:16px auto 0;width:max-content;box-shadow:inset 0 2px 6px #000}
-.led{width:20px;height:20px;border-radius:50%;background:#151515}
-.ledlbl{text-align:center;font-size:12px;color:var(--dim);margin-top:6px}
+/* photo rig: the real gauge photo (assets/gauge_photo.jpg, 660x750) with the live screen, LEDs and
+   buttons overlaid in photo pixels; #stage is scaled as one unit to fit #rig (page.js) */
+.left{width:clamp(420px,calc((100vh - 110px) * 660 / 750),820px);max-width:100%;margin-inline:auto}
+.rig{position:relative;width:100%;aspect-ratio:660/750;margin-inline:auto;border-radius:18px;overflow:hidden;box-shadow:0 20px 50px #000a;background:#111}
+.stage{position:absolute;left:0;top:0;width:660px;height:750px;transform-origin:0 0}
+.stage>img.photo{position:absolute;inset:0;width:660px;height:750px;display:block;user-select:none;-webkit-user-select:none;pointer-events:none}
+canvas#tft{position:absolute;left:0;top:0;width:320px;height:240px;transform-origin:0 0;border-radius:4px;background:#000;image-rendering:auto}
+.glass{position:absolute;left:0;top:0;width:320px;height:240px;transform-origin:0 0;border-radius:4px;pointer-events:none;
+  background:linear-gradient(160deg,#ffffff12 0%,#ffffff05 35%,#0000 55%),radial-gradient(130% 120% at 50% 45%,#0000 60%,#0006 100%);box-shadow:inset 0 0 0 1px #0008}
+.slit{position:absolute;width:15px;border-radius:3px;pointer-events:none;mix-blend-mode:screen;opacity:0;transition:opacity 40ms linear}
+.slit.on{opacity:1}
+.hw{position:absolute;padding:0;min-height:0;border:0;border-radius:50%;background:transparent;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;
+  transition:background-color 60ms,box-shadow 60ms,transform 60ms}
+.hw:hover{background:#ffffff10;box-shadow:0 0 0 2px #ffffff30}
+.hw.down{background:#0000006b;box-shadow:inset 0 3px 8px #000c,0 0 0 2px #ffffff55}
+.hw:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.tag{position:absolute;font:600 13px/1 system-ui,sans-serif;color:#e9e6e1d0;background:#0d0e10b0;border:1px solid #ffffff26;border-radius:6px;padding:4px 6px;pointer-events:none;white-space:nowrap}
+.tag small{font-weight:400;color:var(--dim);margin-left:4px}
+.ledlbl{text-align:center;font-size:12px;color:var(--dim);margin-top:8px}
 .state{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px;margin-top:10px;color:var(--dim);font-size:13px}
 .state b{color:var(--ink);font-weight:600}
 aside{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;align-content:start}
@@ -32,7 +41,7 @@ section.wide{grid-column:1/-1}
 section h2{font-size:15px;margin:0 0 10px;font-weight:650}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 button,select{font:inherit;color:var(--ink);background:#23262a;border:1px solid #3a3e44;border-radius:10px;min-height:40px;padding:0 12px;cursor:pointer}
-button:hover{background:#2b2f34}button:focus-visible,input:focus-visible,select:focus-visible,.hw:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:hover{background:#2b2f34}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 button[aria-pressed=true]{background:#e4e5e1;color:#111;border-color:#e4e5e1}
 .fault[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#160a02}
 label.chk{display:flex;gap:8px;align-items:center;min-height:32px;cursor:pointer}
@@ -64,21 +73,25 @@ summary{cursor:pointer}
   <p id="buildinfo">Ui, RevLed, Insights, Inputs and Demo transpiled from the firmware</p>
 </header>
 <main>
-  <div>
-    <div class="pod">
-      <div class="face">
-        <button class="hw" id="btnA" aria-label="Button A (nav)">A<small>nav</small></button>
-        <div class="bezel"><canvas id="tft" width="320" height="240"></canvas></div>
-        <button class="hw" id="btnB" aria-label="Button B (act)">B<small>act</small></button>
+  <div class="left">
+    <div class="rig" id="rig">
+      <div class="stage" id="stage">
+        <img class="photo" src="__GAUGE_PHOTO__" alt="Photo of the gauge on the car's A-pillar; the live sim screen, LEDs and buttons are drawn over it" draggable="false">
+        <canvas id="tft" width="320" height="240"></canvas>
+        <div class="glass" id="glass"></div>
+        <div id="leds" aria-label="Rev LED bar"></div>
+        <button class="hw" id="btnA" aria-label="Button A (larger, upper right): tap next page, hold home. Key A or left arrow"></button>
+        <button class="hw" id="btnB" aria-label="Button B (smaller, lower left): tap acknowledge or mark, hold record. Key D or right arrow"></button>
+        <span class="tag" id="tagA">A<small>key A / &larr;</small></span>
+        <span class="tag" id="tagB">B<small>key D / &rarr;</small></span>
       </div>
-      <div class="ledbar" id="leds" aria-label="Rev LED bar"></div>
-      <div class="ledlbl">LED logic: firmware RevLed.cpp. Dots are display-boosted: PWM → perceived L*, ÷ the 40 % cap.</div>
-      <div class="state">
-        <span>Preset <b id="stPreset">—</b></span><span>Smart <b id="stSmart">—</b></span><span>LEDs <b id="stLed">—</b></span>
-        <span>Last button <b id="stEv">—</b></span><span id="spi">SPI —</span>
-      </div>
-      <p class="muted" style="margin:8px 0 0;text-align:center">Hold to long-press (600 ms); hold both for 0.8 s. Keys: A = ← or A, B = → or D.</p>
     </div>
+    <div class="ledlbl">LED logic: firmware RevLed.cpp. Slits are display-boosted: PWM &rarr; perceived L*, &divide; the 40 % cap.</div>
+    <div class="state">
+      <span>Preset <b id="stPreset">—</b></span><span>Gauge <b id="stSmart">—</b></span><span>LEDs <b id="stLed">—</b></span>
+      <span>Last button <b id="stEv">—</b></span><span id="spi">SPI —</span>
+    </div>
+    <p class="muted" style="margin:8px 0 0;text-align:center">Click the photo's buttons. Hold to long-press (600 ms); hold both for 0.8 s for SETTINGS. The chip top right says what each button does. Keys: A = &larr; or A, B = &rarr; or D.</p>
   </div>
   <aside>
     <section>

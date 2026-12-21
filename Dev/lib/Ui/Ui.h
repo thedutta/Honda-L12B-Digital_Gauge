@@ -2,15 +2,18 @@
 //  Ui — the 320×240 landscape TFT.
 //
 //  Screen = up to 8 "bricks" (cards) + a 20 px info dock at the bottom.
-//  Presets (button A cycles): DYNAMIC (default) → ENGINE → RECORD → RETUNE.
+//  Pages (button A cycles): DYNAMIC (default) → MORE → ENGINE → RECORD. REMAP
+//  (PRESET_RETUNE) opens from SETTINGS. What a button does: lib/Shell.
 //
 //  DYNAMIC is the daily view: calm, informative, nothing redundant with the LED
 //  bar or the car's own cluster. NOTES (only when something is of note) and the
 //  four-gauge TEMPS strip sit on top; below: ECONOMY · GRADE · G · BHP · GEAR
-//  (gear only when sure, always bottom-right). Smart enlarge makes the card that
-//  matters right now the HERO; NOTES takes over for P8+ or 3+ notes at P5+.
+//  (gear only when sure, always bottom-right). Smart ranking (always on) makes the
+//  card that matters right now the HERO; NOTES takes over for P8+ or 3+ notes at P5+.
 //  Layout changes: user actions and urgent notes are instant, everything else
-//  settles (theme::kLayoutSettleMs / kLayoutDwellMs). The A+B menu overlays it all.
+//  settles (theme::kLayoutSettleMs / kLayoutDwellMs). SETTINGS (A+B) overlays it all;
+//  a 48×24 legend chip top right says what each button does.
+//  Gauge power: render() asks shell::lit(); dark = backlight 0, panel asleep, no SPI.
 //
 //  Look: theme.h and docs/UX_SPEC.md. Rendering: 40 px strips through one
 //  320×40 sprite; while static only changed cards are pushed.
@@ -21,7 +24,8 @@
 #include "Insights.h"
 
 enum Preset : uint8_t { PRESET_DYNAMIC = 0, PRESET_MORE, PRESET_ENGINE, PRESET_RECORD, PRESET_RETUNE, PRESET_COUNT };
-// PRESET_MORE = DYNAMIC's second slide: the cards that ranked out of slide 1 (smart mode only)
+// PRESET_MORE = DYNAMIC's second slide: the cards that ranked out of slide 1.
+// PRESET_RETUNE = the REMAP page: out of the A cycle, opened from SETTINGS → REMAP.
 
 enum Widget : uint8_t { W_GEAR = 0, W_FUEL, W_GFORCE, W_INCLINE, W_TEMPS, W_POWER, W_NOTES,
                         W_ENGINE, W_REC, W_RETUNE, W_ALT, W_COUNT };
@@ -47,9 +51,6 @@ struct Brick {
 
 enum TileStyle : uint8_t { STYLE_DARK = 0, STYLE_HERO, STYLE_CORAL };
 
-// A+B menu: actions the UI can't do itself (main.cpp performs them)
-enum MenuAction : uint8_t { MENU_NONE = 0, MENU_BRIGHTNESS, MENU_LEVEL, MENU_TRIP, MENU_EXIT };
-
 // Recorder state for the RECORD card (filled by main.cpp from the Recorder)
 struct RunView {
     bool     active     = false;
@@ -66,9 +67,10 @@ struct RunView {
     float    peakBrakeG = 0.0f;
     float    peakHp     = 0.0f;
     float    best0100   = 0.0f;
+    uint16_t markers    = 0;     // lap marks this run
 };
 
-// System status shown in the menu (filled by main.cpp; the UI stays hardware-free)
+// System status shown in SETTINGS (filled by main.cpp; the UI stays hardware-free)
 struct SysStatus {
     uint32_t canBitrate = 0;    // 0 = ECU not found yet
     uint16_t canReqId   = 0;
@@ -89,22 +91,18 @@ void skipSplash(uint32_t nowMs);               // any button press during the sp
 void interrupt();   // any task: abandon the frame being drawn (a button event is waiting); next frame is full
 void render(const TelemetryData& d, const InsightState& ins, uint32_t nowMs);
 
-void nextPreset(uint32_t nowMs);
+void nextPreset(uint32_t nowMs);                 // A tap
+void home(uint32_t nowMs);                       // A hold: DYNAMIC
+void showPage(uint8_t preset, uint32_t nowMs);   // SETTINGS → REMAP
 uint8_t preset();
-void toggleSmart(uint32_t nowMs);
-bool smart();
-void setScreenOn(bool on);
-bool screenOn();
 void toast(const char* text, uint32_t nowMs);   // short message in the info dock
+void legendPoke(uint32_t nowMs);                // a button was pressed: show the legend chip
 
-// A+B menu (A next row · B select · A long or A+B close · closes itself after 15 s idle)
-void    menuToggle(uint32_t nowMs);
-bool    menuOpen();
-void    menuNext(uint32_t nowMs);
-uint8_t menuSelect(uint32_t nowMs);              // returns a MenuAction for main.cpp
-void    setStatus(const SysStatus& s);
-void    setRun(const RunView& r);
-uint8_t brightnessStep();                       // 0 … 4
-void    setBrightnessStep(uint8_t step);
+void  setStatus(const SysStatus& s);
+void  setRun(const RunView& r);
+bool  recording();                              // from the last setRun()
+bool  baroValid();
+float baroMeanKpa();                            // ~2 s mean of the barometer (I'M HOME, TRIM)
+float altitudeM();                              // shown altitude, against settings::seaLevelKpa()
 
 }  // namespace ui

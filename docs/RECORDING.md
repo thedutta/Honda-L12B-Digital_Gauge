@@ -6,7 +6,11 @@ used for flashing. Code: `Dev/lib/Recorder`, `Dev/lib/Console`, `Dev/tools/brio_
 
 ## Using it
 
-* **Record:** switch to the RECORD preset (button A), press **B short** to start, again to stop.
+* **Record:** **hold B** (the small button) on any page to start, hold it again to stop. On
+  the RECORD page a **B tap** also starts a run.
+* **Lap marker:** while recording, a **B tap** (when no note is waiting to be acknowledged)
+  marks the next sample (flag bit 5) and toasts `MARK n`. SETTINGS → RECORDING shows the
+  storage left (≈ hours at 10 Hz) and this run's mark count.
 * **Export:** plug the gauge into a PC (ignition on or USB power), then from `Dev/`:
 
 ```bash
@@ -97,7 +101,7 @@ the header's `sampleSize` as the record stride (future versions may append field
 | 22 | i16 | grade | ÷ 10 → %, + = uphill |
 | 24 | u16 | fuel | ÷ 100 → L/h |
 | 26 | u8 | timing | (x − 128) ÷ 2 → ° BTDC |
-| 27 | u8 | flags | bit0 canOk · bit1 imuOk · bit2 live (ECU fresh) · bit3 engine running · bit4 grade valid (IMU levelled + ECU speed; `longG − grade` is then slope-free) |
+| 27 | u8 | flags | bit0 canOk · bit1 imuOk · bit2 live (ECU fresh) · bit3 engine running · bit4 grade valid (IMU levelled + ECU speed; `longG − grade` is then slope-free) · bit5 lap marker (fw ≥ 1.0.6: the driver tapped B (MARK) while recording; set on the first sample after the press) |
 
 Values are rounded and clamped to the field range. Engine fields are meaningless when
 `canOk` is 0; G / yaw / grade when `imuOk` is 0.
@@ -135,7 +139,8 @@ Values are rounded and clamped to the field range. Engine fields are meaningless
   "maxEctC": 92,
   "maxIatC": 48,
   "maxGradePct": 9.5,
-  "minGradePct": -7.2
+  "minGradePct": -7.2,
+  "markers": 3
 }
 ```
 
@@ -143,6 +148,8 @@ Values are rounded and clamped to the field range. Engine fields are meaningless
 * Engine stats (rpm, hp, fuel, ECT, IAT) only count samples with `canOk`; G and grade only with `imuOk`.
 * `avgSpeedKmh` = distance ÷ duration, `avgMovingKmh` = distance ÷ time above 3 km/h,
   `avgKmpl` = distance ÷ fuel (0 if no fuel data). `best0to100S` 0 = none.
+* `markers` (fw ≥ 1.0.6) = samples with the lap-marker flag (bit 5). The export CSV has
+  `gradeOk` and `mark` columns; a lap is the stretch between two `mark` rows.
   `maxEctC`/`maxIatC` are `null` when the ECU never answered.
 * `fw` is the firmware that wrote the summary (for a recovered run: the one that recovered it).
 
@@ -162,7 +169,11 @@ Any failure is a single line `ERR <reason>`.
 | `rm N` | `OK rm N` |
 | `rmall` | `OK rmall <count>` (refused while recording) |
 | `df` | `{"totalKB":1408,"usedKB":228,"freeKB":1180,"runs":3}` |
-| `help` | `OK hello ls sum<N> bin<N> rm<N> rmall df` |
+| `settings` | `{"settings":[{"key":"bright","value":3,"def":3,"min":0,"max":4,"text":"4 / 5"},…],"commits":N}` (one line; fw ≥ 1.0.6) |
+| `get K` | `OK K <value> <text>` |
+| `set K V` | `OK set K V`, or `ERR range lo..hi`. Saved to NVS ~1.5 s after the last change (`autoon` at once) |
+| `reset K` | `OK reset K <default>` |
+| `help` | `OK hello ls sum<N> bin<N> rm<N> rmall df …` |
 
 `bin` / `rm` of the run being recorded (or still being closed) are refused. Output is
 streamed a few hundred bytes to 2 KB per loop pass, so the gauge keeps rendering during a

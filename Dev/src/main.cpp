@@ -11,12 +11,12 @@
 //  UI timing: every UI_FRAME_MS (33 ms). A button event cuts the frame in flight
 //  short (ui::interrupt) and the next pass redraws at once.
 //
-//  Buttons (docs/UX_SPEC.md → Buttons):
-//    A short = next preset · A long = smart enlarge on/off
-//    B short = RECORD: start/stop · else: acknowledge the top note
-//    B long  = screen off/on · A+B = menu
-//    While the screen is dark, a short press only wakes it.
-//    In the menu: A short = next row · B short = select · A long / A+B = close.
+//  Buttons (docs/UX_SPEC.md → Buttons; the map itself lives in lib/Shell, which the
+//  sim transpiles): A (big) moves, B (small) does. A tap next page · A hold home ·
+//  B tap ack / MARK (RECORD: REC / MARK) · B hold REC start/stop anywhere · A+B
+//  SETTINGS (QUICK while moving). This file only performs the hardware effects
+//  shell::handle() returns (recorder, IMU level, NVS clear).
+//  Gauge power: AUTO START GAUGE off = dark (ui + revled); everything here keeps running.
 // ─────────────────────────────────────────────────────────────────────────────
 #include <Arduino.h>
 #include "config.h"
@@ -27,7 +27,9 @@
 #ifdef APP_SNIFFER
 #include "CanBus.h"
 #else
-#include <Preferences.h>
+#include "Settings.h"
+#include "SettStore.h"
+#include "Shell.h"
 #include "RevLed.h"
 #include "Ui.h"
 #include "Inputs.h"
@@ -71,7 +73,6 @@ __attribute__((constructor)) static void backlightOffEarly() {
 
 #ifndef APP_SNIFFER
 static uint32_t    s_lastUiMs = 0, s_statusMs = 0;
-static Preferences s_prefs;              // "gauge": brightness, smart enlarge
 
 // ── LED task: 60 Hz, real time ──
 // insights::update() rewrites its state in place (e.g. clears critActive, then
@@ -96,8 +97,8 @@ static void ledTask(void*) {
         portEXIT_CRITICAL(&s_insMux);
         uint32_t now = millis();
         revled::compute(Telemetry.snapshot(), ins, now, frame);
-        revled::show(frame);
-        vTaskDelayUntil(&wake, pdMS_TO_TICKS(LED_FRAME_MS));
+        revled::show(frame);                     // dark: all zeros
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(revled::dark() ? 200 : LED_FRAME_MS));   // dark: idle at 5 Hz
     }
 }
 
@@ -107,10 +108,18 @@ static void toggleRecording(uint32_t now) {
     ui::toast(on ? "RECORDING" : "RUN SAVED", now);
 }
 
-static void menuAction(uint8_t act, uint32_t now) {
-    switch (act) {
-        case MENU_BRIGHTNESS: s_prefs.putUChar("bright", ui::brightnessStep()); break;
-        case MENU_LEVEL:
+// every button event goes through lib/Shell; only its hardware effects are done here
+static void handleInput(InputEvent ev, uint32_t now) {
+    if (ev == EV_NONE) return;
+    char b[24];
+    switch (shell::handle(ev, now)) {
+        case FX_REC_TOGGLE: toggleRecording(now); break;
+        case FX_REC_MARK: {
+            int n = recorder::mark();
+            if (n > 0) { snprintf(b, sizeof(b), "MARK %d", n); ui::toast(b, now); }
+            break;
+        }
+        case FX_LEVEL_IMU:
 #if FEATURE_DEMO
             ui::toast("DEMO · NO IMU", now);
 #else
@@ -118,37 +127,7 @@ static void menuAction(uint8_t act, uint32_t now) {
             ui::toast("HOLD STILL · LEVELLING", now);
 #endif
             break;
-        case MENU_TRIP: insights::resetTrip(); ui::toast("TRIP RESET", now); break;
-        default: break;
-    }
-}
-
-static void handleInput(InputEvent ev, uint32_t now) {
-    if (ev == EV_NONE) return;
-    if (ui::inSplash(now)) { ui::skipSplash(now); return; }   // any button: straight to the gauge
-    if (!ui::screenOn()) {                                    // dark: B long toggles, anything else just wakes
-        ui::setScreenOn(true);
-        return;
-    }
-    if (ui::menuOpen()) {
-        switch (ev) {
-            case EV_A_SHORT: ui::menuNext(now); break;
-            case EV_B_SHORT: menuAction(ui::menuSelect(now), now); break;
-            case EV_A_LONG:
-            case EV_BOTH:    ui::menuToggle(now); break;
-            default: break;
-        }
-        return;
-    }
-    switch (ev) {
-        case EV_A_SHORT: ui::nextPreset(now); break;
-        case EV_A_LONG:  ui::toggleSmart(now); s_prefs.putBool("smart", ui::smart()); break;
-        case EV_B_SHORT:
-            if (ui::preset() == PRESET_RECORD) toggleRecording(now);
-            else insights::ackTop();
-            break;
-        case EV_B_LONG:  ui::setScreenOn(false); break;
-        case EV_BOTH:    ui::menuToggle(now); break;
+        case FX_STORE_CLEAR: settstore::clearAll(); break;   // defaults are already live
         default: break;
     }
 }
@@ -169,6 +148,7 @@ static void publishStatus(uint32_t now) {
     r.peakLatG = st.peakLatG;        r.peakAccelG = st.peakAccelG;
     r.peakBrakeG = st.peakBrakeG;    r.peakHp = st.peakHp;
     r.best0100 = st.best0to100S;
+    r.markers = st.markers;
     ui::setRun(r);
     if (recorder::fullStopped()) { ui::toast("STORAGE FULL · RUN SAVED", now); recorder::clearError(); }
 
@@ -211,20 +191,19 @@ void setup() {
     }
 #else
     uint32_t now = millis();
-    s_prefs.begin("gauge", false);
+    settstore::begin();        // first: AUTO START GAUGE decides the splash and the LED sweep
+    Serial.printf("  Gauge %s\n", settings::value(S_AUTOON) ? "AUTO START" : "DARK (AUTO START GAUGE off: any button peeks)");
     insights::begin(now);
-    inputs::begin();
+    inputs::begin();           // a button held at power-on is ignored until released
     buttons::begin();          // interrupt-driven from here on
-    ui::begin();
-    ui::setBrightnessStep(s_prefs.getUChar("bright", 3));
-    if (s_prefs.getBool("smart", true) != ui::smart()) ui::toggleSmart(now);
+    ui::begin();               // dark from power-on when AUTO START GAUGE is off
     // first boot formats LittleFS (a few seconds) — before the splash clock starts
     if (!recorder::begin(FW_VERSION)) Serial.println(F("!! LittleFS mount failed — recording disabled"));
     now = millis();
-    revled::begin(now);        // warm-white startup sweep, in step with the splash
+    revled::begin(now);        // rev-blip startup sweep, in step with the splash (none when dark)
     publishInsights();
     xTaskCreate(ledTask, "leds", 3072, nullptr, 3, nullptr);
-    ui::startSplash(now);      // WELCOME TO HONDA / A I R L I N E S
+    ui::startSplash(now);      // WELCOME TO HONDA / A I R L I N E S (none when dark)
 #if FEATURE_DEMO
     demo::begin(now);
 #else
@@ -254,6 +233,7 @@ void loop() {
           sensors::update(now, is.accelG, is.live && kmh > 5.0f, is.live && kmh < 1.0f); }
         if (wasLevelling && !sensors::levelPending()) ui::toast("IMU LEVELLED", now);
         wasLevelling = sensors::levelPending();
+        shell::setImuRest(sensors::atRest());    // "parked" for SETTINGS when there is no ECU speed
     }
 #endif
     insights::update(Telemetry.snapshot(), now);
@@ -274,6 +254,7 @@ void loop() {
         s_lastUiMs = now;
         ui::render(Telemetry.snapshot(), insights::state(), now);   // fresh snapshot, never stale
     }
+    settstore::service(now);   // after the frame; writes only when settings say so (rarely)
     console::service(now);
     delay(1);
 #endif

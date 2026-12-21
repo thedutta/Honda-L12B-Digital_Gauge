@@ -1,4 +1,5 @@
 #include "RevLed.h"
+#include "Settings.h"
 #include "config.h"
 #include "vehicle_profile.h"
 #include <Arduino.h>
@@ -23,6 +24,8 @@ static const uint8_t kCalmWhite[3] = {255, 178, 92};   // warmer than kWarm: les
 static Adafruit_NeoPixel strip(WS2812_COUNT, PIN_WS2812_DIN, NEO_GRB + NEO_KHZ800);
 static uint32_t s_bootMs = 0, s_lastMs = 0, s_lastSpiritedMs = 0, s_testUntil = 0;
 static bool     s_calm = false;
+static bool     s_dark = false, s_noStartup = false;
+static float    s_cap = LED_MAX_PERCEIVED;   // LED BRIGHTNESS, read once per frame
 static uint8_t  s_mode = LED_STARTUP;
 static float    s_cur[WS2812_COUNT][3];   // smoothed linear output 0..255
 static float    s_tgt[WS2812_COUNT][3];
@@ -38,7 +41,7 @@ static float lstarToY(float p) {
 
 // set LED i to colour at perceived level p (0..1 of the allowed maximum)
 static void put(int i, const uint8_t* col, float p) {
-    float y = lstarToY(clamp01(p) * LED_MAX_PERCEIVED);
+    float y = lstarToY(clamp01(p) * s_cap);
     s_tgt[i][0] = y * col[0];
     s_tgt[i][1] = y * col[1];
     s_tgt[i][2] = y * col[2];
@@ -54,6 +57,9 @@ void begin(uint32_t nowMs) {
     strip.show();
     s_bootMs = nowMs; s_lastMs = nowMs; s_lastSpiritedMs = nowMs;
     s_calm = false; s_mode = LED_STARTUP;
+    s_noStartup = !settings::value(S_AUTOON);  // AUTO START GAUGE off: no sweep, dark from the first frame
+    s_dark = s_noStartup;
+    if (s_dark) s_mode = LED_DARK;
     for (int i = 0; i < WS2812_COUNT; i++) for (int c = 0; c < 3; c++) { s_cur[i][c] = 0; s_tgt[i][c] = 0; }
 }
 
@@ -68,9 +74,12 @@ void mark(int n) {
 }
 
 uint8_t mode() { return s_mode; }
+void setDark(bool d) { s_dark = d; }
+bool dark() { return s_dark; }
 bool calm() { return s_calm; }
 
 static bool startup(uint32_t now) {
+    if (s_noStartup) return false;
     int t = (int)(now - s_bootMs) - kDelayMs;
     const int tTop = kRevMs, tDown = tTop + kRedHoldMs, tWhite = tDown + kRevDownMs,
               tHold = tWhite + kWhiteInMs, tOut = tHold + kWhiteHoldMs, total = tOut + kOutMs;
@@ -130,6 +139,8 @@ void compute(const TelemetryData& d, const InsightState& ins, uint32_t now, uint
     s_lastMs = now;
     clearTgt();
     bool snap = false;   // flashing must not be smoothed
+    int lv = settings::value(S_LEDB);
+    s_cap = lv <= LEDB_LOW ? 0.30f : (lv == LEDB_MID ? 0.45f : LED_MAX_PERCEIVED);
 
     // calm-mode bookkeeping runs regardless of what is shown
     if (d.rpm > vehicle::kCalmSpiritedRpm && !s_calm) s_lastSpiritedMs = now;
@@ -138,7 +149,10 @@ void compute(const TelemetryData& d, const InsightState& ins, uint32_t now, uint
         s_calm = false; s_lastSpiritedMs = now;
     }
 
-    if ((int32_t)(s_testUntil - now) > 0) {   // bench test: 2 s each of R, G, B, W on every LED
+    if (s_dark) {                             // gauge dark: all off, at once (a P9 lights it: see Shell)
+        s_mode = LED_DARK;
+        s_noStartup = true;                   // a peek never replays the sweep
+    } else if ((int32_t)(s_testUntil - now) > 0) {   // bench test: 2 s each of R, G, B, W on every LED
         static const uint8_t kTest[4][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}};
         int phase = (int)((8000 - (s_testUntil - now)) / 2000);
         if (phase > 3) phase = 3;
@@ -170,7 +184,7 @@ void compute(const TelemetryData& d, const InsightState& ins, uint32_t now, uint
     float k = clamp01(dt / tau);
     for (int i = 0; i < WS2812_COUNT; i++) {
         for (int c = 0; c < 3; c++) {
-            if (snap || s_mode == LED_STARTUP) s_cur[i][c] = s_tgt[i][c];
+            if (snap || s_mode == LED_STARTUP || s_mode == LED_DARK) s_cur[i][c] = s_tgt[i][c];
             else s_cur[i][c] += (s_tgt[i][c] - s_cur[i][c]) * k;
             float v = s_cur[i][c] + 0.5f;
             out[i][c] = v > 255.0f ? 255 : (uint8_t)v;

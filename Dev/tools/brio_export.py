@@ -39,10 +39,11 @@ MAGIC = b"BRR1"
 assert HEADER.size == 16 and SAMPLE.size == 28
 
 FLAG_CAN, FLAG_IMU, FLAG_LIVE, FLAG_RUN = 0x01, 0x02, 0x04, 0x08
+FLAG_GRADE, FLAG_MARK = 0x10, 0x20      # grade valid · lap marker (B tap while recording, fw >= 1.0.6)
 
 COLUMNS = ["t", "rpm", "speed", "latG", "longG", "yawDps", "throttle", "load", "mapKpa",
            "ectC", "iatC", "gear", "engineHp", "gradePct", "fuelLph", "timingDeg",
-           "canOk", "imuOk", "live", "running"]
+           "canOk", "imuOk", "live", "running", "gradeOk", "mark"]
 
 ESPRESSIF_VID = 0x303A
 
@@ -75,6 +76,8 @@ def decode_sample(raw):
         "imuOk": bool(flags & FLAG_IMU),
         "live": bool(flags & FLAG_LIVE),
         "running": bool(flags & FLAG_RUN),
+        "gradeOk": bool(flags & FLAG_GRADE),
+        "mark": bool(flags & FLAG_MARK),
     }
 
 
@@ -83,7 +86,8 @@ def encode_sample(s):
     def c(v, lo, hi):
         return max(lo, min(hi, int(round(v))))
     flags = ((FLAG_CAN if s["canOk"] else 0) | (FLAG_IMU if s["imuOk"] else 0) |
-             (FLAG_LIVE if s["live"] else 0) | (FLAG_RUN if s["running"] else 0))
+             (FLAG_LIVE if s["live"] else 0) | (FLAG_RUN if s["running"] else 0) |
+             (FLAG_GRADE if s.get("gradeOk") else 0) | (FLAG_MARK if s.get("mark") else 0))
     return SAMPLE.pack(
         c(s["t"] * 1000, 0, 2**32 - 1), c(s["rpm"], 0, 65535), c(s["speed"] * 10, 0, 65535),
         c(s["latG"] * 1000, -32768, 32767), c(s["longG"] * 1000, -32768, 32767),
@@ -492,7 +496,7 @@ def selftest():
             "engineHp": round(rnd.uniform(0, 90), 1), "gradePct": round(rnd.uniform(-15, 15), 1),
             "fuelLph": round(rnd.uniform(0, 12), 2), "timingDeg": rnd.randint(-20, 90) / 2.0,
             "canOk": rnd.random() > 0.1, "imuOk": rnd.random() > 0.1, "live": rnd.random() > 0.2,
-            "running": rnd.random() > 0.2})
+            "running": rnd.random() > 0.2, "gradeOk": rnd.random() > 0.3, "mark": rnd.random() > 0.95})
     data = HEADER.pack(MAGIC, 1, SAMPLE.size, 42, b"\0" * 6) + b"".join(encode_sample(s) for s in samples)
     hdr, back = decode_bin(data + b"\x01\x02\x03")    # + a torn tail
     check(hdr["run"] == 42 and hdr["version"] == 1 and hdr["sampleSize"] == 28, "header decodes")

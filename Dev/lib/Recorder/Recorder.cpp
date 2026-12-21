@@ -150,6 +150,7 @@ static void accumulate(RunStats& st, const RecSample& s, float dt) {
         if (spd > 3.0f) st.movingS += dt;
     }
     if (spd > st.peakSpeedKmh) st.peakSpeedKmh = spd;
+    if (s.flags & REC_F_MARK) st.markers++;
 
     if (s.flags & REC_F_CAN) {
         const float hp = s.hp10 / 10.0f, fuel = s.fuel100 / 100.0f;
@@ -242,14 +243,15 @@ static int fmtSummary(const RunStats& st) {
         "  \"maxEctC\": %s,\n"
         "  \"maxIatC\": %s,\n"
         "  \"maxGradePct\": %.1f,\n"
-        "  \"minGradePct\": %.1f\n"
+        "  \"minGradePct\": %.1f,\n"
+        "  \"markers\": %u\n"
         "}\n",
         (unsigned)st.runNumber, st.complete ? "true" : "false", st.recovered ? "true" : "false",
         st.fullStop ? "true" : "false", s_fw, (unsigned)(1000 / REC_SAMPLE_MS), (unsigned)sizeof(RecSample),
         (unsigned long)st.sampleCount, st.durationS, st.movingS, st.distanceKm, st.avgSpeedKmh,
         st.avgMovingKmh, st.peakSpeedKmh, st.peakRpm, st.peakHp, st.peakLatG, st.peakLatLeftG,
         st.peakLatRightG, st.peakAccelG, st.peakBrakeG, st.peakCombinedG, st.best0to100S,
-        st.fuelUsedL, st.avgKmpl, ect, iat, st.maxGradePct, st.minGradePct);
+        st.fuelUsedL, st.avgKmpl, ect, iat, st.maxGradePct, st.minGradePct, (unsigned)st.markers);
 }
 
 // tmp file + rename: a power cut leaves either the old or the new summary, never half.
@@ -527,8 +529,11 @@ bool begin(const char* fwVersion) {
 bool fsOk() { return s_fsOk; }
 bool active() { return s_active; }
 
+static bool s_markPending = false;   // loop task only (mark() and update() both run in loop)
+
 bool start(uint32_t nowMs) {
     if (s_active || !s_fsOk) return false;
+    s_markPending = false;
     if (s_nextRun > REC_MAX_RUN) { s_err = "RUN LIMIT"; return false; }
     const uint16_t run = s_nextRun++;
     clearError();
@@ -579,6 +584,12 @@ void stop(uint32_t nowMs) {
     Telemetry.setRecording(false, s_curRun, s_stats.sampleCount);
 }
 
+int mark() {
+    if (!s_active) return 0;
+    if (!s_markPending) s_markPending = true;
+    return s_stats.markers + 1;
+}
+
 bool toggle(uint32_t nowMs) {
     if (s_active) stop(nowMs); else start(nowMs);
     return s_active;
@@ -606,6 +617,7 @@ void update(const TelemetryData& d, const InsightState& is, uint32_t nowMs) {
     it.kind = IT_SAMPLE;
     it.run = s_curRun;
     it.s = packSample(d, is, nowMs - s_t0);
+    if (s_markPending) { it.s.flags |= REC_F_MARK; s_markPending = false; }
     if (xQueueSend(s_q, &it, 0) != pdTRUE) {
         s_dropped++;
         return;

@@ -424,6 +424,8 @@ void imuDebug(float* raw, float* up, float* fwd, bool* levelled, bool* fwdLearne
     *fwdLearned = s_fwdLearned;
 }
 
+bool atRest() { return s_rest; }
+
 void pitchDebug(float* pitchDeg, bool* rest, float* aDev, float* gDev, float* biasMag) {
     *pitchDeg = s_pitch * 57.29578f; *rest = s_rest; *aDev = s_aDev; *gDev = s_gDev;
     *biasMag = sqrtf(dot3(s_bias, s_bias));

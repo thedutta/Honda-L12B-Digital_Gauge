@@ -1,5 +1,5 @@
 // ---- build info ----
-const SIM_BUILD = {"spiHz": 27000000, "builtAt": "2026-12-21 04:13", "srcHash": "4c555152", "warnings": ["config.h: preprocessor conditional ignored (both branches kept): #ifndef BL_MOSI_SWAPPED", "Ui.cpp: preprocessor conditional ignored (both branches kept): #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3", "Ui.cpp: preprocessor conditional ignored (both branches kept): #else", "ui: unknown namespace/object \"text\" stubbed (returns 0)"], "telemetryFields": [{"name": "rpm", "type": "float"}, {"name": "speedKmh", "type": "float"}, {"name": "coolantC", "type": "float"}, {"name": "iatC", "type": "float"}, {"name": "mapKpa", "type": "float"}, {"name": "timingAdv", "type": "float"}, {"name": "stftPct", "type": "float"}, {"name": "ltftPct", "type": "float"}, {"name": "throttlePct", "type": "float"}, {"name": "loadPct", "type": "float"}, {"name": "batteryV", "type": "float"}, {"name": "o2UpV", "type": "float"}, {"name": "o2DownV", "type": "float"}, {"name": "fuelSys", "type": "uint8_t"}, {"name": "dtcCount", "type": "uint8_t"}, {"name": "mil", "type": "bool"}, {"name": "latG", "type": "float"}, {"name": "longG", "type": "float"}, {"name": "yawDps", "type": "float"}, {"name": "pitchSin", "type": "float"}, {"name": "pitchOk", "type": "bool"}, {"name": "cabinC", "type": "float"}, {"name": "baroKpa", "type": "float"}, {"name": "humidityPct", "type": "float"}, {"name": "canOk", "type": "bool"}, {"name": "imuOk", "type": "bool"}, {"name": "baroOk", "type": "bool"}, {"name": "hasHumidity", "type": "bool"}, {"name": "lastCanMs", "type": "uint32_t"}, {"name": "recording", "type": "bool"}, {"name": "runNumber", "type": "uint16_t"}, {"name": "sampleCount", "type": "uint32_t"}], "modules": ["Telemetry", "insights", "revled", "inputs", "ui", "demo"]};
+const SIM_BUILD = {"spiHz": 27000000, "builtAt": "2026-12-21 05:42", "srcHash": "90e79d45", "warnings": ["config.h: preprocessor conditional ignored (both branches kept): #ifndef BL_MOSI_SWAPPED", "Ui.cpp: preprocessor conditional ignored (both branches kept): #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3", "Ui.cpp: preprocessor conditional ignored (both branches kept): #else", "ui: unknown namespace/object \"text\" stubbed (returns 0)"], "telemetryFields": [{"name": "rpm", "type": "float"}, {"name": "speedKmh", "type": "float"}, {"name": "coolantC", "type": "float"}, {"name": "iatC", "type": "float"}, {"name": "mapKpa", "type": "float"}, {"name": "timingAdv", "type": "float"}, {"name": "stftPct", "type": "float"}, {"name": "ltftPct", "type": "float"}, {"name": "throttlePct", "type": "float"}, {"name": "loadPct", "type": "float"}, {"name": "batteryV", "type": "float"}, {"name": "o2UpV", "type": "float"}, {"name": "o2DownV", "type": "float"}, {"name": "fuelSys", "type": "uint8_t"}, {"name": "dtcCount", "type": "uint8_t"}, {"name": "mil", "type": "bool"}, {"name": "latG", "type": "float"}, {"name": "longG", "type": "float"}, {"name": "yawDps", "type": "float"}, {"name": "pitchSin", "type": "float"}, {"name": "pitchOk", "type": "bool"}, {"name": "cabinC", "type": "float"}, {"name": "baroKpa", "type": "float"}, {"name": "humidityPct", "type": "float"}, {"name": "canOk", "type": "bool"}, {"name": "imuOk", "type": "bool"}, {"name": "baroOk", "type": "bool"}, {"name": "hasHumidity", "type": "bool"}, {"name": "lastCanMs", "type": "uint32_t"}, {"name": "recording", "type": "bool"}, {"name": "runNumber", "type": "uint16_t"}, {"name": "sampleCount", "type": "uint32_t"}], "modules": ["Telemetry", "settings", "insights", "revled", "inputs", "shell", "ui", "demo"]};
 // ─────────────────────────────────────────────────────────────────────────────
 //  shim.js — crude TFT_eSPI / Arduino stand-ins for the browser sim.
 //  Inlined into dist/index.html by build_sim.py. Works in node too (no canvas
@@ -57,6 +57,7 @@ const lroundf = (x) => Math.sign(x) * Math.round(Math.abs(x)), lround = lroundf,
 const LOW = 0, HIGH = 1, INPUT = 0, OUTPUT = 1, INPUT_PULLUP = 2;
 function pinMode() { } function digitalWrite() { } function digitalRead() { return HIGH; }   // buttons idle high (pull-up)
 function delayMicroseconds() { }
+const __DATE__ = 'SIM BUILD';   // the C preprocessor's build date
 let __simBacklight = 255;
 function ledcWrite(pinOrCh, duty) { __simBacklight = duty; }
 function ledcAttach() { } function ledcSetup() { } function ledcAttachPin() { }
@@ -460,7 +461,7 @@ var BL_LEDC_RES_BITS; try { BL_LEDC_RES_BITS = (8); } catch (e) { BL_LEDC_RES_BI
 var BL_DEFAULT_LEVEL; try { BL_DEFAULT_LEVEL = (190); } catch (e) { BL_DEFAULT_LEVEL = undefined; }
 var UI_FRAME_MS; try { UI_FRAME_MS = (33); } catch (e) { UI_FRAME_MS = undefined; }
 var FW_NAME; try { FW_NAME = ("Brio Gauge"); } catch (e) { FW_NAME = undefined; }
-var FW_VERSION; try { FW_VERSION = ("1.0.4"); } catch (e) { FW_VERSION = undefined; }
+var FW_VERSION; try { FW_VERSION = ("1.0.6"); } catch (e) { FW_VERSION = undefined; }
 // ---- theme.h ----
 const theme = (function () {
 
@@ -645,7 +646,12 @@ let kGLimBrake = 0.55;
 
 
 
+
 let kSeaLevelKpa = 101.325;
+
+
+
+let kHomeElevationM = 9.0;
 let kGNoiseG = 0.05;  
 
 
@@ -690,7 +696,7 @@ let kIdleBurnHighLph = 1.2;
 
   
 
-return { kIdleRpm, kRedline, kFuelCutRpm, kDisplacementL, kLedBarFromRpm, kLedBarToRpm, kLedBarLeds, kPowerBandRpm, kBestShiftRpm, kShiftFlashRpm, kShiftFlashHz, kColdShiftRpm, kWarmStartC, kWarmFullC, kColdBlueFullC, kColdBlueOffC, kNoPushSeconds, kCalmSpiritedRpm, kCalmAfterS, kCalmWakeRpm, kCalmWakeThrottle, kNumGears, kGearRpmPerKmh, kGearMatchTolerance, kGearStableMs, kGearDropMs, kTireCircumferenceM, kTractionLimitG, kWarnMarginPct, kDangerRingG, kGPeakLat, kGPeakAccel, kGMargin, kGLimLat, kGLimAccel, kGLimBrake, kSeaLevelKpa, kGNoiseG, kMassKg, kCdA, kRollingResist, kDrivetrainLoss, kAirDensity, kRatedHp, kTorquePts, kTorqueRpm, kTorqueNm, kVolEff, kStoichAfr, kFuelDensityKgL, kFuelCal, kTpsClosedPct, kMapBoostThresholdKpa, kCoolantWarnC, kCoolantCritC, kIatWarnC, kVoltLowRunning, kVoltFailRunning, kEctRiseMinC, kEctRiseCPerS, kVoltHigh, kFuelTrimWarnPct, kKnockTimingDeg, kIdleMapHighKpa, kCruiseLoadHigh, kThermostatLowC, kIdleBurnHighLph };
+return { kIdleRpm, kRedline, kFuelCutRpm, kDisplacementL, kLedBarFromRpm, kLedBarToRpm, kLedBarLeds, kPowerBandRpm, kBestShiftRpm, kShiftFlashRpm, kShiftFlashHz, kColdShiftRpm, kWarmStartC, kWarmFullC, kColdBlueFullC, kColdBlueOffC, kNoPushSeconds, kCalmSpiritedRpm, kCalmAfterS, kCalmWakeRpm, kCalmWakeThrottle, kNumGears, kGearRpmPerKmh, kGearMatchTolerance, kGearStableMs, kGearDropMs, kTireCircumferenceM, kTractionLimitG, kWarnMarginPct, kDangerRingG, kGPeakLat, kGPeakAccel, kGMargin, kGLimLat, kGLimAccel, kGLimBrake, kSeaLevelKpa, kHomeElevationM, kGNoiseG, kMassKg, kCdA, kRollingResist, kDrivetrainLoss, kAirDensity, kRatedHp, kTorquePts, kTorqueRpm, kTorqueNm, kVolEff, kStoichAfr, kFuelDensityKgL, kFuelCal, kTpsClosedPct, kMapBoostThresholdKpa, kCoolantWarnC, kCoolantCritC, kIatWarnC, kVoltLowRunning, kVoltFailRunning, kEctRiseMinC, kEctRiseCPerS, kVoltHigh, kFuelTrimWarnPct, kKnockTimingDeg, kIdleMapHighKpa, kCruiseLoadHigh, kThermostatLowC, kIdleBurnHighLph };
 })();
 // ---- include/fonts/brio_fonts.h (vlw) ----
 const FONT_GEAR = __vlw("AAAAEQAAAAsAAABAAAAAAAAAAEEAAAAQAAAAIAAAAAAAAAAAAAAAFQAAAAAAAAAAAAAAAAAAADAAAAAuAAAANQAAADUAAAAuAAAAAAAAAAAAAAAxAAAALgAAABoAAAAZAAAALv////8AAAAAAAAAMgAAAC4AAAA1AAAANQAAAC4AAAAAAAAAAAAAADMAAAAuAAAANAAAADQAAAAuAAAAAAAAAAAAAAA0AAAALgAAADAAAAAwAAAALgAAAAAAAAAAAAAANQAAAC4AAAA1AAAANQAAAC4AAAAAAAAAAAAAADYAAAAuAAAANQAAADUAAAAuAAAAAAAAAAAAAAA3AAAALgAAACsAAAArAAAALgAAAAAAAAAAAAAAOAAAAC4AAAA1AAAANQAAAC4AAAAAAAAAAAAAADkAAAAuAAAANAAAADQAAAAuAAAAAAAAAAAAAAAuAAAACgAAAA4AAAAOAAAACgAAAAAAAAAAAAAAOgAAACUAAAAPAAAADwAAACUAAAAAAAAAAAAAAC0AAAAYAAAAIgAAACIAAAAYAAAAAAAAAAAAAAArAAAAIAAAAB0AAAAdAAAAIAAAAAAAAAAAAAAAJQAAAC4AAAA+AAAAPgAAAC4AAAAAAAAAAAAAALAAAAAtAAAAHAAAABwAAAAtAAAAAAAAAAAAAAAAAAAAAAAlic3y////////////////////////////////////8s2JJQAAAAAAAAAAAAAAAAAAAAAEi/v////////////////////////////////////////////7iwQAAAAAAAAAAAAAAAAAE7//////////////////////////////////////////////////vhMAAAAAAAAAAAAAAAK9////////////////////////////////////////////////////uwIAAAAAAAAAAAAAgf//////////////////////////////////////////////////////fQAAAAAAAAAAABz5///////////////////////////////////////////////////////3GgAAAAAAAAAAfv////////////////////////////////////////////////////////97AAAAAAAAAADF/////////////////////////////////////////////////////////8MAAAAAAAAAAO7/////////////////////////////////////////////////////////7QAAAAAAAAAA/f//////////88TExMTExMTExMTExMTExMTExMTL///////////////////9AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAE8T///////////////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAACPa/////////////////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAA56///////////////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAU/f///////////////////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAHL+/////////////////////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAOU////////////////////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAALsv////////////////////////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAF8v//////////////////////////////wAAAAAAAAAA////////////zAAAAAAAAAAAACnf/////////////////+jm////////////AAAAAAAAAAD////////////MAAAAAAAAAABA7//////////////////WIMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAXPn/////////////////vxAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAHz//////////////////6MGAADM////////////AAAAAAAAAAD////////////MAAAAAASd//////////////////+DAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAOuv/////////////////6YQAAAAAAzP///////////wAAAAAAAAAA////////////zAAAHNL/////////////////8UUAAAAAAADM////////////AAAAAAAAAAD////////////MADDl/////////////////+ItAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8xI8v/////////////////PGgAAAAAAAAAAzP///////////wAAAAAAAAAA////////////8vv/////////////////tgwAAAAAAAAAAADM////////////AAAAAAAAAAD//////////////////////////////5gDAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP////////////////////////////53AAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA///////////////////////////4VwAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD/////////////////////////7DwAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////////////////9wmAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA///////////////////////GFQAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD/////////////////////rAkAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////////////40BAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA+f/////////////////////////////////////////////////////////4AAAAAAAAAADh/////////////////////////////////////////////////////////98AAAAAAAAAAKz/////////////////////////////////////////////////////////qgAAAAAAAAAAWv////////////////////////////////////////////////////////9XAAAAAAAAAAAF4f//////////////////////////////////////////////////////3wQAAAAAAAAAAABH/v////////////////////////////////////////////////////5EAAAAAAAAAAAAAACM////////////////////////////////////////////////////igAAAAAAAAAAAAAAAAKQ/////////////////////////////////////////////////5ACAAAAAAAAAAAAAAAAAABp8/////////////////////////////////////////////NpAAAAAAAAAAAAAAAAAAAAAAAYfsnx////////////////////////////////////8cl+GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACMf////////////MAAAAAAAAAAAAAAAAAACm/////////////8wAAAAAAAAAAAAAAAAAfv//////////////zAAAAAAAAAAAAAAAAFb+///////////////MAAAAAAAAAAAAAAA29v///////////////8wAAAAAAAAAAAAAHef/////////////////zAAAAAAAAAAAAAvP///////////////////MAAAAAAAAAAACsP///////////////////8wAAAAAAAAAAIr/////////////////////zAAAAAAAAABh///////////////////////MAAAAAAAAPvr//////////////////////8wAAAAAACPs////////////////////////zAAAAAAQ1//////////////////////////MAAAABLr//////////////////////////8wAAACW///////////////+////////////zAAAbv///////////////3/////////////MAEj8//////////////+wAf///////////8wBcYCAgICAgICAgICAfg0A////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAALY7P8/////////////////////////////////////PPjy0AAAAAAAAAAAAAAAAAAAAACZz+/////////////////////////////////////////////p0KAAAAAAAAAAAAAAAAACDS/////////////////////////////////////////////////9IgAAAAAAAAAAAAAAAK0v///////////////////////////////////////////////////9IKAAAAAAAAAAAAAKD//////////////////////////////////////////////////////58AAAAAAAAAAAAv/v///////////////////////////////////////////////////////i4AAAAAAAAAAJD/////////////////////////////////////////////////////////kAAAAAAAAAAA0f/////////////////////////////////////////////////////////QAAAAAAAAAADz//////////////////////////////////////////////////////////IAAAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAhISEhISEhISEaQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAvj9Dz///////////////////////////////////////////////9AAAAAAAAAAAAAAAKn/7//////////////////////////////////////////////////+wAAAAAAAAAAAAAItT/////////////////////////////////////////////////////wAAAAAAAAAAAAAvU//////////////////////////////////////////////////////92AAAAAAAAAAAAo///////////////////////////////////////////////////////8xQAAAAAAAAAADH///////////////////////////////////////////////////////9pAAAAAAAAAAAAk///////////////////////////////////////////////////////pAAAAAAAAAAAAADT/////////////////////////////////////////////////////5oGAAAAAAAAAAAAAPX//////////////////////////////////////////////////+dfAAAAAAAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTDt5VTCAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExAAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAAAAAAACiJy/D+/////////////////////////////////e3EfBsAAAAAAAAAAAAAAAAAAAAAB5X9///////////////////////////////////////////4fAIAAAAAAAAAAAAAAAAAHM3///////////////////////////////////////////////+4DgAAAAAAAAAAAAAACM3//////////////////////////////////////////////////7ABAAAAAAAAAAAAAJz/////////////////////////////////////////////////////cwAAAAAAAAAAAC3+//////////////////////////////////////////////////////AOAAAAAAAAAACP////////////////////////////////////////////////////////XwAAAAAAAAAA0f///////////////////////////////////////////////////////54AAAAAAAAAAPP///////////////////////////////////////////////////////+/AAAAAAAAAAD////////////zxMTExMTExMTExMTExMTExMTExMTExMTE////////////ywAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAYGBgYGBgYGBgTAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAdP//////////////////////////////////////////////yQAAAAAAAAAAAAAAAAAAAHT//////////////////////////////////////////////7sAAAAAAAAAAAAAAAAAAAB0//////////////////////////////////////////////+YAAAAAAAAAAAAAAAAAAAAdP//////////////////////////////////////////////iQAAAAAAAAAAAAAAAAAAAHT///////////////////////////////////////////////ESAAAAAAAAAAAAAAAAAAB0////////////////////////////////////////////////ZgAAAAAAAAAAAAAAAAAAdP///////////////////////////////////////////////60AAAAAAAAAAAAAAAAAAHT////////////////////////////////////////////////dAAAAAAAAAAAAAAAAAAB0////////////////////////////////////////////////9AAAAAAAAAAAAAAAAAAAWMTExMTExMTExMTExMTExMTExMTExMTExMTExPP///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAADU1NTU1NTU1NSoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAD////////////zxMTExMTExMTExMTExMTExMTExMTExMTExPP///////////8AAAAAAAAA8//////////////////////////////////////////////////////////zAAAAAAAAANH/////////////////////////////////////////////////////////zwAAAAAAAACO/////////////////////////////////////////////////////////44AAAAAAAAAK/7///////////////////////////////////////////////////////4tAAAAAAAAAACY//////////////////////////////////////////////////////+dAAAAAAAAAAAACM3////////////////////////////////////////////////////TCgAAAAAAAAAAAAAczf/////////////////////////////////////////////////TIQAAAAAAAAAAAAAAAAib/v////////////////////////////////////////////+jCwAAAAAAAAAAAAAAAAAAACyO0PP////////////////////////////////////105MxAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFX5//////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZv3///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB5//////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYz///////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADn/////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiw//////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADr////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVzf////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB7Z//////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKeP///////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA17P////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAETz//////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU/n///////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABk/f////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHf///////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAiv//////////////////6Of///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAOd///////////////////PHcz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAB67//////////////////64LAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAANvv//////////////////hQEAAMz///////////8AAAAAAAAAAAAAAAAAAAAAABTM//////////////////dbAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAHdj/////////////////5zgAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAo4v/////////////////PHQAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAADTr/////////////////60LAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAQvL/////////////////hAEAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAABR+P////////////////daAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAGP8////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAP//////////////////////////////////////////////////////////AAAAAMTExMTExMTExMTExMTExMTExMTExMTExMTExPP////////////ExMTExMTEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP///////////////////////////////////////////////////////////wAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD///////////////////////////////////////////////////////////8AAAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////////////////////////////////////////PRkTAAAAAAAAAAAAAAAAAA/////////////////////////////////////////////////////6MMAAAAAAAAAAAAAAD//////////////////////////////////////////////////////9cjAAAAAAAAAAAAAP///////////////////////////////////////////////////////9UMAAAAAAAAAAAA/////////////////////////////////////////////////////////6QAAAAAAAAAAAD//////////////////////////////////////////////////////////zIAAAAAAAAAAP//////////////////////////////////////////////////////////lAAAAAAAAAAA///////////////////////////////////////////////////////////TAAAAAAAAAAD///////////////////////////////////////////////////////////MAAAAAAAAAAMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAMjIyMjIyMjIyJ8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAAAA9P/////////////////////////////////////////////////////////zAAAAAAAAAADS/////////////////////////////////////////////////////////9EAAAAAAAAAAJH/////////////////////////////////////////////////////////kAAAAAAAAAAALv7///////////////////////////////////////////////////////4sAAAAAAAAAAAAnv//////////////////////////////////////////////////////mgAAAAAAAAAAAAAJz////////////////////////////////////////////////////84IAAAAAAAAAAAAAAAdzv/////////////////////////////////////////////////OHAAAAAAAAAAAAAAAAAAImf7////////////////////////////////////////////+mQgAAAAAAAAAAAAAAAAAAAAAK43Q8/////////////////////////////////////PQjisAAAAAAAAAAAAAAAAAAAAAAAAvj9Dz//////////////////////////////////////8EAAAAAAAAAAAAAAAAAAAAAAAKn/7//////////////////////////////////////////wQAAAAAAAAAAAAAAAAAAAAAItT/////////////////////////////////////////////BAAAAAAAAAAAAAAAAAAAAAvU//////////////////////////////////////////////8EAAAAAAAAAAAAAAAAAAAAo////////////////////////////////////////////////wQAAAAAAAAAAAAAAAAAADH/////////////////////////////////////////////////BAAAAAAAAAAAAAAAAAAAkv////////////////////////////////////////////////8EAAAAAAAAAAAAAAAAAADS/////////////////////////////////////////////////wQAAAAAAAAAAAAAAAAAAPP/////////////////////////////////////////////////BAAAAAAAAAAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTExMQDAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////////////////////////////////////////89GRMAAAAAAAAAAAAAAAAAD/////////////////////////////////////////////////////owwAAAAAAAAAAAAAAP//////////////////////////////////////////////////////1yMAAAAAAAAAAAAA////////////////////////////////////////////////////////1QwAAAAAAAAAAAD/////////////////////////////////////////////////////////pAAAAAAAAAAAAP//////////////////////////////////////////////////////////MgAAAAAAAAAA//////////////////////////////////////////////////////////+UAAAAAAAAAAD//////////////////////////////////////////////////////////9MAAAAAAAAAAP//////////////////////////////////////////////////////////8wAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTz////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTz////////////AAAAAAAAAADz//////////////////////////////////////////////////////////MAAAAAAAAAAND/////////////////////////////////////////////////////////0QAAAAAAAAAAjf////////////////////////////////////////////////////////+QAAAAAAAAAAAr/v///////////////////////////////////////////////////////iwAAAAAAAAAAACY//////////////////////////////////////////////////////+aAAAAAAAAAAAAAAjM////////////////////////////////////////////////////zggAAAAAAAAAAAAAABvM/////////////////////////////////////////////////84cAAAAAAAAAAAAAAAAAAiY/v////////////////////////////////////////////6ZCAAAAAAAAAAAAAAAAAAAAAArjdDz////////////////////////////////////89COKwAAAAAAAAAAAID//////////////////////////////////////u/HgB4AAAAAAAAAAACA///////////////////////////////////////////5gQIAAAAAAAAAgP////////////////////////////////////////////+7DwAAAAAAAID//////////////////////////////////////////////7EBAAAAAACA////////////////////////////////////////////////cwAAAAAAgP////////////////////////////////////////////////AOAAAAAID/////////////////////////////////////////////////XwAAAACA/////////////////////////////////////////////////54AAAAAgP////////////////////////////////////////////////+/AAAAAGLExMTExMTExMTExMTExMTExMTExMTExMTExMTE////////////ywAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAtjs/z///////////////////////////////////+6cyLLwAAAAAAAAAAAAAAAAAAAAAJnP7/////////////////////////////////////////////rRoAAAAAAAAAAAAAAAAAH9H/////////////////////////////////////////////////7jMAAAAAAAAAAAAAAArR////////////////////////////////////////////////////7SoAAAAAAAAAAAAAnv//////////////////////////////////////////////////////xQEAAAAAAAAAAC3+////////////////////////////////////////////////////////WAAAAAAAAAAAj/////////////////////////////////////////////////////////+uAAAAAAAAAADQ//////////////////////////////////////////////////////////QAAAAAAAAAAPP//////////////////////////////////////////////////////////wAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTz////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA/P//////////88TExMTExMTExMTExMTExMTExMTExMTExMTz///////////8AAAAAAAAAADn/////////////////////////////////////////////////////////+gAAAAAAAAAALT/////////////////////////////////////////////////////////uQAAAAAAAAAAYP////////////////////////////////////////////////////////9uAAAAAAAAAAAM+v//////////////////////////////////////////////////////+xEAAAAAAAAAACv/////////////////////////////////////////////////////////PwAAAAAAAAAAif////////////////////////////////////////////////////////+eAAAAAAAAAADR/////////////////////////////////////////////////////////9kAAAAAAAAAAPX/////////////////////////////////////////////////////////9gAAAAAAAAAA////////////////////////////////////////////////////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAA////////////88TExMTExMTExMTExMTExMTExMTExMTExMTz////////////AAAAAAAAAAD0//////////////////////////////////////////////////////////MAAAAAAAAAANL/////////////////////////////////////////////////////////0AAAAAAAAAAAkP////////////////////////////////////////////////////////+OAAAAAAAAAAAt/v///////////////////////////////////////////////////////SoAAAAAAAAAAACb//////////////////////////////////////////////////////+XAAAAAAAAAAAAAAjN////////////////////////////////////////////////////ywcAAAAAAAAAAAAAABzN/////////////////////////////////////////////////8wbAAAAAAAAAAAAAAAAAAiY/v////////////////////////////////////////////6YCAAAAAAAAAAAAAAAAAAAAAArjdDz////////////////////////////////////89COKwAAAAAAAAAAAAAAAAAAAAAALo/Q8/////////////////////////////////////TTlDMAAAAAAAAAAAAAAAAAAAAKn/7/////////////////////////////////////////////pw4AAAAAAAAAAAAAAAAi1P/////////////////////////////////////////////////aJwAAAAAAAAAAAAAL1P///////////////////////////////////////////////////9oOAAAAAAAAAAAAo///////////////////////////////////////////////////////pwAAAAAAAAAAMf////////////////////////////////////////////////////////8zAAAAAAAAAJP/////////////////////////////////////////////////////////kwAAAAAAAADS/////////////////////////////////////////////////////////9IAAAAAAAAA9f/////////////////////////////////////////////////////////zAAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAP///////////8wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAD////////////MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAA////////////zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAP////////////PExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAADy//////////////////////////////////////////////////////////8AAAAAAAAAz///////////////////////////////////////////////////////////AAAAAAAAAI3//////////////////////////////////////////////////////////wAAAAAAAAAr/v////////////////////////////////////////////////////////8AAAAAAAAAAJj/////////////////////////////////////////////////////////AAAAAAAAAAAIzf///////////////////////////////////////////////////////wAAAAAAAAAAABzN//////////////////////////////////////////////////////8AAAAAAAAAAAAACJv+////////////////////////////////////////////////////AAAAAAAAAAAAAAAALY/R8////////////////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAEcPExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE8////////////wAAAAAAAADb//////////////////////////////////////////////////////////MAAAAAAAAAl//////////////////////////////////////////////////////////PAAAAAAAAAC/+////////////////////////////////////////////////////////jgAAAAAAAAAAr////////////////////////////////////////////////////////i0AAAAAAAAAACby/////////////////////////////////////////////////////50AAAAAAAAAAAAAUv///////////////////////////////////////////////////9MKAAAAAAAAAAAAAABp/P///////////////////////////////////////////////9MhAAAAAAAAAAAAAAAAAEbp/////////////////////////////////////////////6MLAAAAAAAAAAAAAAAAAAAADnPF8f////////////////////////////////////XTkzEAAAAAAAAAAAAAAADExMTExMTExMScAAAAAP///////////8wAAAAA////////////zAAAAAD////////////MAAAAAP///////////8wAAAAA////////////zAAAAAD////////////MAAAAAP///////////8wAAAAA////////////zAAAAAD////////////MAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAMTExMTExMTExJwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMTExMTExMTExJwAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAP///////////8wAAAAAAADExMTExMTExMTExMTExMTExMTExMTExMTExMQAAAAAAAAA////////////////////////////////////AAAAAAAAAP///////////////////////////////////wAAAAAAAAD///////////////////////////////////8AAAAAAAAA////////////////////////////////////AAAAAAAAAP///////////////////////////////////wAAAAAAAAD///////////////////////////////////8AAAAAAAAA////////////////////////////////////AAAAAAAAAP///////////////////////////////////wAAAAAAAAD///////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAD///////////////////////////////////8AAP///////////////////////////////////wAA////////////////////////////////////AAD///////////////////////////////////8AAP///////////////////////////////////wAA////////////////////////////////////AAD///////////////////////////////////8AAP///////////////////////////////////wAA////////////////////////////////////AADExMTExMTExPP////////////ExMTExMTExMQAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAMz///////////8AAAAAAAAAAAAAAAAAAAAAAAAAzP///////////wAAAAAAAAAAAAAAAAAAAAAAAADM////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQu///6gAAAAAAAAAAAAAAAAAAAAWdr3o+v//////+ui9dhYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGP6////qAAAAAAAAAAAAAAAAAAAavX/////////////////9WoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGH//////+oAAAAAAAAAAAAAAAAAab//////////////////////6UBAAAAAAAAAAAAAAAAAAAAAAAAAAAJrP///////6gAAAAAAAAAAAAAAAB9/////////////////////////30AAAAAAAAAAAAAAAAAAAAAAAAAF8n/////////qAAAAAAAAAAAAAAAJ/z//////////////////////////CYAAAAAAAAAAAAAAAAAAAAAACzg//////////+oAAAAAAAAAAAAAACO////////////////////////////jQAAAAAAAAAAAAAAAAAAAABH8f///////////6gAAAAAAAAAAAAAANH////////////////////////////QAAAAAAAAAAAAAAAAAAAAaPv/////////////qAAAAAAAAAAAAAAA9P////////////////////////////MAAAAAAAAAAAAAAAAAAo3///////////////+oAAAAAAAAAAAAAAD//////////7EjAQABI7P//////////wAAAAAAAAAAAAAAAAux/////////////////6gAAAAAAAAAAAAAAP//////////EgAAAAAAE///////////AAAAAAAAAAAAAAAazf/////////////////8YQAAAAAAAAAAAAAA//////////8AAAAAAAAA//////////8AAAAAAAAAAAAAMOT/////////////////80sAAAAAAAAAAAAAAAD//////////xIAAAAAABP//////////wAAAAAAAAAAAEzz/////////////////+MvAAAAAAAAAAAAAAAAAP//////////sSIBAAEjs///////////AAAAAAAAAABu/f/////////////////NGgAAAAAAAAAAAAAAAAAA8/////////////////////////////IAAAAAAAADk///////////////////sAsAAAAAAAAAAAAAAAAAAADP////////////////////////////zgAAAAAADbb//////////////////40CAAAAAAAAAAAAAAAAAAAAAIr///////////////////////////+JAAAAAB3R//////////////////tnAAAAAAAAAAAAAAAAAAAAAAAAIvv/////////////////////////+yIAAAA05v/////////////////xRgAAAAAAAAAAAAAAAAAAAAAAAAAAdf////////////////////////9zAAAAUfX/////////////////4CsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAm///////////////////////mwAAAHT9/////////////////8gXAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZPT/////////////////9GQAAASZ//////////////////+qCQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFHS96Pv///////vovXQUAAAPu///////////////////hwEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAINX/////////////////+mEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADjp/////////////////+5BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABW9//////////////////cJwAAJInM8f7//////fDLiSUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAev7/////////////////xBQAA4L8/////////////////YQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZ///////////////////6UHAAS5/////////////////////7sEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABG///////////////////+BAAAAjf///////////////////////40AAAAAAAAAAAAAAAAAAAAAAAAAAAAk2f/////////////////4WwAAAC7+/////////////////////////i0AAAAAAAAAAAAAAAAAAAAAAAAAPez/////////////////7DwAAAAAk///////////////////////////kgAAAAAAAAAAAAAAAAAAAAAAAFz5/////////////////9gjAAAAAADU///////////////////////////SAAAAAAAAAAAAAAAAAAAAAACA//////////////////+/EQAAAAAAAPX///////////////////////////MAAAAAAAAAAAAAAAAAAAAHpP//////////////////nwUAAAAAAAAA//////////+kFQAAFaT//////////wAAAAAAAAAAAAAAAAAAFMT//////////////////noAAAAAAAAAAAD//////////xAAAAAAEP//////////AAAAAAAAAAAAAAAAACfc//////////////////dWAAAAAAAAAAAAAP//////////AAAAAAAA//////////8AAAAAAAAAAAAAAAA57v/////////////////pOAAAAAAAAAAAAAAA//////////8QAAAAABD//////////wAAAAAAAAAAAAAAAID/////////////////1CAAAAAAAAAAAAAAAAD//////////6QVAAAVpP//////////AAAAAAAAAAAAAAAAgP///////////////7oPAAAAAAAAAAAAAAAAAPT///////////////////////////MAAAAAAAAAAAAAAACA//////////////+YBAAAAAAAAAAAAAAAAAAA0f//////////////////////////0AAAAAAAAAAAAAAAAID////////////9dAAAAAAAAAAAAAAAAAAAAACP//////////////////////////+OAAAAAAAAAAAAAAAAgP//////////9VAAAAAAAAAAAAAAAAAAAAAAACn9/////////////////////////SkAAAAAAAAAAAAAAACA/////////+YzAAAAAAAAAAAAAAAAAAAAAAAAAIT///////////////////////+DAAAAAAAAAAAAAAAAAID////////QHAAAAAAAAAAAAAAAAAAAAAAAAAAAAq//////////////////////sQIAAAAAAAAAAAAAAAAAgP//////tAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAnz8/////////////////H8CAAAAAAAAAAAAAAAAAACA/////5MDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACOIzPH+//////7wy4gjAAAAAAAAAAAAAAAAAAAAAID///xtAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKYrL8P7//////vHNiykAAAAAAAAAAAAAAAAJmf3////////////////9mQgAAAAAAAAAAAAg0f/////////////////////RHwAAAAAAAAAL0v///////////////////////9EKAAAAAAAApP//////////////////////////oAAAAAAAM/////////////////////////////4wAAAAAJX/////////////////////////////kwAAAADU/////////////////////////////9MAAAAA9f/////////////////////////////zAAAAAP///////////wAAAAAAAP///////////wAAAAD///////////8AAAAAAAD///////////8AAAAA////////////AAAAAAAA////////////AAAAAP///////////wAAAAAAAP///////////wAAAAD///////////8AAAAAAAD///////////8AAAAA8//////////////////////////////yAAAAANL/////////////////////////////0AAAAACQ/////////////////////////////40AAAAALf7///////////////////////////0qAAAAAACZ//////////////////////////+VAAAAAAAAB8r////////////////////////IBwAAAAAAAAAayf/////////////////////IGQAAAAAAAAAAAAaR/P////////////////yRBgAAAAAAAAAAAAAAACaIy/H+///////yzIkmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==");
@@ -751,6 +757,43 @@ return { rpm, speedKmh, coolantC, iatC, mapKpa, timingAdv, stftPct, ltftPct, thr
 }
 
 /* skipped: extern TelemetryStore Telemetry; */
+// ---- lib\Settings\Settings.h ----
+const S_BRIGHT = 0;
+const S_LEDB = 1;
+const S_HINTS = 2;
+const S_AUTOON = 3;
+const S_SLP = 4;
+const S_SLPSRC = 5;
+const S_HOMEDM = 6;
+const S_SEENMAP = 7;
+const S_COUNT = 8;
+const __enum_SettingId = {S_BRIGHT: 0, S_LEDB: 1, S_HINTS: 2, S_AUTOON: 3, S_SLP: 4, S_SLPSRC: 5, S_HOMEDM: 6, S_SEENMAP: 7, S_COUNT: 8};
+
+const ST_INT = 0;
+const ST_BOOL = 1;
+const ST_ENUM = 2;
+const __enum_SetType = {ST_INT: 0, ST_BOOL: 1, ST_ENUM: 2};
+
+const SLP_STD = 0;
+const SLP_HOME = 1;
+const SLP_TRIM = 2;
+const SLP_CONSOLE = 3;
+const __enum_SlpSource = {SLP_STD: 0, SLP_HOME: 1, SLP_TRIM: 2, SLP_CONSOLE: 3};
+
+const HINTS_AUTO = 0;
+const HINTS_ALWAYS = 1;
+const HINTS_OFF = 2;
+const __enum_HintMode = {HINTS_AUTO: 0, HINTS_ALWAYS: 1, HINTS_OFF: 2};
+
+const LEDB_LOW = 0;
+const LEDB_MID = 1;
+const LEDB_HIGH = 2;
+const __enum_LedLevel = {LEDB_LOW: 0, LEDB_MID: 1, LEDB_HIGH: 2};
+
+let kSlpMinPa = ~~(87000);
+let kSlpMaxPa = ~~(108500);
+let kSettingsCommitMs = ~~(1500);
+let kButtonMapVersion = ~~(1);
 // ---- lib\Insights\Insights.h ----
 const SEV_NONE = 0;
 const SEV_INFO = 1;
@@ -866,7 +909,8 @@ const LED_NOPUSH = 2;
 const LED_CALM = 3;
 const LED_NORMAL = 4;
 const LED_OFF = 5;
-const __enum_LedMode = {LED_STARTUP: 0, LED_ALERT: 1, LED_NOPUSH: 2, LED_CALM: 3, LED_NORMAL: 4, LED_OFF: 5};
+const LED_DARK = 6;
+const __enum_LedMode = {LED_STARTUP: 0, LED_ALERT: 1, LED_NOPUSH: 2, LED_CALM: 3, LED_NORMAL: 4, LED_OFF: 5, LED_DARK: 6};
 
 // ---- lib\Inputs\Inputs.h ----
 const EV_NONE = 0;
@@ -877,6 +921,85 @@ const EV_B_LONG = 4;
 const EV_BOTH = 5;
 const __enum_InputEvent = {EV_NONE: 0, EV_A_SHORT: 1, EV_A_LONG: 2, EV_B_SHORT: 3, EV_B_LONG: 4, EV_BOTH: 5};
 
+// ---- lib\Shell\Shell.h ----
+const ACT_NONE = 0;
+const ACT_SKIP_SPLASH = 1;
+const ACT_WAKE = 2;
+const ACT_NEXT_PAGE = 3;
+const ACT_HOME = 4;
+const ACT_ACK = 5;
+const ACT_MARK = 6;
+const ACT_REC = 7;
+const ACT_SETTINGS = 8;
+const ACT_REFUSE = 9;
+const ACT_S_NEXT = 10;
+const ACT_S_BACK = 11;
+const ACT_S_CLOSE = 12;
+const ACT_S_ENTER = 13;
+const ACT_S_RUN = 14;
+const ACT_S_UP = 15;
+const ACT_S_DOWN = 16;
+const ACT_S_ARM = 17;
+const ACT_S_CONFIRM = 18;
+const ACT_S_DISARM = 19;
+const ACT_S_INFO = 20;
+const ACT_S_LOCKED = 21;
+const ACT_COUNT = 22;
+const __enum_ShellAct = {ACT_NONE: 0, ACT_SKIP_SPLASH: 1, ACT_WAKE: 2, ACT_NEXT_PAGE: 3, ACT_HOME: 4, ACT_ACK: 5, ACT_MARK: 6, ACT_REC: 7, ACT_SETTINGS: 8, ACT_REFUSE: 9, ACT_S_NEXT: 10, ACT_S_BACK: 11, ACT_S_CLOSE: 12, ACT_S_ENTER: 13, ACT_S_RUN: 14, ACT_S_UP: 15, ACT_S_DOWN: 16, ACT_S_ARM: 17, ACT_S_CONFIRM: 18, ACT_S_DISARM: 19, ACT_S_INFO: 20, ACT_S_LOCKED: 21, ACT_COUNT: 22};
+
+const FX_NONE = 0;
+const FX_REC_TOGGLE = 1;
+const FX_REC_MARK = 2;
+const FX_LEVEL_IMU = 3;
+const FX_STORE_CLEAR = 4;
+const __enum_ShellFx = {FX_NONE: 0, FX_REC_TOGGLE: 1, FX_REC_MARK: 2, FX_LEVEL_IMU: 3, FX_STORE_CLEAR: 4};
+
+const SEC_TOP = 0;
+const SEC_ALT = 1;
+const SEC_REC = 2;
+const SEC_DISP = 3;
+const SEC_CAR = 4;
+const SEC_SYS = 5;
+const SEC_QUICK = 6;
+const SEC_COUNT = 7;
+const __enum_SetSection = {SEC_TOP: 0, SEC_ALT: 1, SEC_REC: 2, SEC_DISP: 3, SEC_CAR: 4, SEC_SYS: 5, SEC_QUICK: 6, SEC_COUNT: 7};
+
+const ROW_ALT = 0;
+const ROW_REC = 1;
+const ROW_DISP = 2;
+const ROW_CAR = 3;
+const ROW_SYS = 4;
+const ROW_REMAP = 5;
+const ROW_HOME = 6;
+const ROW_TRIM = 7;
+const ROW_STD = 8;
+const ROW_STORAGE = 9;
+const ROW_LAP = 10;
+const ROW_BRIGHT = 11;
+const ROW_LEDB = 12;
+const ROW_HINTS = 13;
+const ROW_LEVEL = 14;
+const ROW_TRIP = 15;
+const ROW_ABOUT = 16;
+const ROW_AUTOON = 17;
+const ROW_RESET = 18;
+const ROW_COUNT = 19;
+const __enum_SetRow = {ROW_ALT: 0, ROW_REC: 1, ROW_DISP: 2, ROW_CAR: 3, ROW_SYS: 4, ROW_REMAP: 5, ROW_HOME: 6, ROW_TRIM: 7, ROW_STD: 8, ROW_STORAGE: 9, ROW_LAP: 10, ROW_BRIGHT: 11, ROW_LEDB: 12, ROW_HINTS: 13, ROW_LEVEL: 14, ROW_TRIP: 15, ROW_ABOUT: 16, ROW_AUTOON: 17, ROW_RESET: 18, ROW_COUNT: 19};
+
+const RK_SECTION = 0;
+const RK_ACTION = 1;
+const RK_STEP = 2;
+const RK_CHOICE = 3;
+const RK_INFO = 4;
+const __enum_RowKind = {RK_SECTION: 0, RK_ACTION: 1, RK_STEP: 2, RK_CHOICE: 3, RK_INFO: 4};
+
+let kPeekMs = ~~(30000);
+let kPeekDimMs = ~~(3000);
+let kSettingsIdleMs = ~~(20000);
+let kArmMs = ~~(3000);
+let kParkHoldMs = ~~(2000);
+let kParkKmh = ~~(5);
+let kAltTrimM = ~~(10);
 // ---- lib\Ui\Ui.h ----
 const PRESET_DYNAMIC = 0;
 const PRESET_MORE = 1;
@@ -926,13 +1049,6 @@ const STYLE_HERO = 1;
 const STYLE_CORAL = 2;
 const __enum_TileStyle = {STYLE_DARK: 0, STYLE_HERO: 1, STYLE_CORAL: 2};
 
-const MENU_NONE = 0;
-const MENU_BRIGHTNESS = 1;
-const MENU_LEVEL = 2;
-const MENU_TRIP = 3;
-const MENU_EXIT = 4;
-const __enum_MenuAction = {MENU_NONE: 0, MENU_BRIGHTNESS: 1, MENU_LEVEL: 2, MENU_TRIP: 3, MENU_EXIT: 4};
-
 function RunView() {
 
     let active = false;
@@ -949,8 +1065,9 @@ function RunView() {
     let peakBrakeG = 0.0;
     let peakHp = 0.0;
     let best0100 = 0.0;
+    let markers = ~~(0);     
 
-return { active, fsOk, run, samples, freeKB, durationS, distanceKm, avgKmh, peakKmh, peakLatG, peakAccelG, peakBrakeG, peakHp, best0100 };
+return { active, fsOk, run, samples, freeKB, durationS, distanceKm, avgKmh, peakKmh, peakLatG, peakAccelG, peakBrakeG, peakHp, best0100, markers };
 }
 
 function SysStatus() {
@@ -1056,6 +1173,156 @@ function isCanFresh(nowMs, timeoutMs) {
     return ok;
 }
 return { begin, isCanFresh, setCanStatus, setRecording, setSensorStatus, snapshot, writeEngine, writeEnv, writeImu, writePitch, __vars: {  } };
+})();
+// ---- settings: transpiled from Settings.cpp ----
+const settings = (function () {
+
+let s_val = __arr(S_COUNT, 0);
+let s_stored = __arr(S_COUNT, 0);
+let s_init = false;
+let s_urgent = false, s_flush = false;
+let s_changeMs = ~~(0), s_commitMs = ~~(0);
+let s_txt = "";
+function key(id) {
+    switch (id) {
+        case S_BRIGHT:  return "bright";
+        case S_LEDB:    return "ledb";
+        case S_HINTS:   return "hints";
+        case S_AUTOON:  return "autoon";
+        case S_SLP:     return "slp";
+        case S_SLPSRC:  return "slpsrc";
+        case S_HOMEDM:  return "homedm";
+        case S_SEENMAP: return "seenmap";
+        default:        return "";
+    }
+}
+function type(id) {
+    switch (id) {
+        case S_AUTOON: return ST_BOOL;
+        case S_LEDB: case S_HINTS: return ST_ENUM;
+        default: return ST_INT;
+    }
+}
+function byteSized(id) { return id == S_BRIGHT; }
+function def(id) {
+    switch (id) {
+        case S_BRIGHT:  return 3;
+        case S_LEDB:    return LEDB_HIGH;
+        case S_HINTS:   return HINTS_AUTO;
+        case S_AUTOON:  return 1;
+        case S_HOMEDM:  return ~~lroundf(vehicle.kHomeElevationM * 10.0);
+        default:        return 0;            
+    }
+}
+function lo(id) {
+    switch (id) {
+        case S_HOMEDM: return -500;          
+        default:       return 0;
+    }
+}
+function hi(id) {
+    switch (id) {
+        case S_BRIGHT:  return 4;
+        case S_LEDB:    return LEDB_HIGH;
+        case S_HINTS:   return HINTS_OFF;
+        case S_AUTOON:  return 1;
+        case S_SLP:     return kSlpMaxPa;
+        case S_SLPSRC:  return SLP_CONSOLE;
+        case S_HOMEDM:  return 50000;        
+        case S_SEENMAP: return 255;
+        default:        return 0;
+    }
+}
+function init() {
+    if (s_init) return;
+    for (let i = ~~(0); i < S_COUNT; i++) { s_val[i] = def(i); s_stored[i] = s_val[i]; }
+    s_init = true;
+}
+function valid(id, v) {
+    if (id >= S_COUNT || v < lo(id) || v > hi(id)) return false;
+    if (id == S_SLP && v != 0 && v < kSlpMinPa) return false;   
+    return true;
+}
+function value(id) { init(); return id < S_COUNT ? s_val[id] : 0; }
+function setValue(id, v, now) {
+    init();
+    if (!valid(id, v)) return false;
+    if (s_val[id] == v) return true;
+    s_val[id] = v;
+    s_changeMs = now;
+    if (id == S_AUTOON) s_urgent = true;                 
+    return true;
+}
+function step(id, dir, now) {
+    let v = ~~(value(id) + dir);
+    if (id == S_HINTS) { if (v > hi(id)) v = lo(id); if (v < lo(id)) v = hi(id); }
+    if (v > hi(id)) v = hi(id);
+    if (v < lo(id)) v = lo(id);
+    setValue(id, v, now);
+}
+function valueText(id) {
+    let v = ~~(value(id));
+    switch (id) {
+        case S_BRIGHT: s_txt = __snprintf( (28), "%d / 5", ~~v + 1); break;
+        case S_LEDB:   s_txt = __snprintf( (28), "%s", v == LEDB_LOW ? "LOW" : (v == LEDB_MID ? "MID" : "HIGH")); break;
+        case S_HINTS:  s_txt = __snprintf( (28), "%s", v == HINTS_AUTO ? "AUTO" : (v == HINTS_ALWAYS ? "ALWAYS" : "OFF")); break;
+        case S_AUTOON: s_txt = __snprintf( (28), "%s", v ? "ON" : "OFF"); break;
+        case S_SLP:    s_txt = __snprintf( (28), "%.1f HPA", seaLevelKpa() * 10.0); break;
+        case S_HOMEDM: s_txt = __snprintf( (28), "%.1f M", v / 10.0); break;
+        default:       s_txt = __snprintf( (28), "%d", ~~v); break;
+    }
+    return s_txt;
+}
+function same(a, b) {
+    for (let k = ~~(0); k < 16; k++) {
+        if (a[k] != b[k]) return false;
+        if (!a[k]) return true;
+    }
+    return true;
+}
+function find(k) {
+    for (let i = ~~(0); i < S_COUNT; i++) if (same(key(i), k)) return i;
+    return -1;
+}
+function load(id, v) {
+    init();
+    if (id >= S_COUNT) return;
+    if (!valid(id, v)) v = def(id);                      
+    s_val[id] = v;
+    s_stored[id] = v;
+}
+function dirtyMask() {
+    init();
+    let m = ~~(0);
+    for (let i = ~~(0); i < S_COUNT; i++) if (s_val[i] != s_stored[i]) m |= (1 << i);
+    return m;
+}
+function commitDue(now) {
+    if (!dirtyMask()) { s_urgent = false; s_flush = false; return false; }
+    if (s_urgent || s_flush) return true;
+    return (now - s_changeMs) >= ~~kSettingsCommitMs && (now - s_commitMs) >= ~~kSettingsCommitMs;
+}
+function committed(now) {
+    for (let i = ~~(0); i < S_COUNT; i++) s_stored[i] = s_val[i];
+    s_commitMs = now;
+    s_urgent = false;
+    s_flush = false;
+}
+function flushSoon() { s_flush = true; }
+function resetAll() {
+    for (let i = ~~(0); i < S_COUNT; i++) { s_val[i] = def(i); s_stored[i] = s_val[i]; }
+    s_init = true;
+    s_urgent = false;
+    s_flush = false;
+}
+function seaLevelKpa() {
+    let pa = ~~(value(S_SLP));
+    return pa > 0 ? pa / 1000.0 : vehicle.kSeaLevelKpa;
+}
+function altitudeFor(p, p0) { return 44330.0 * (1.0 - powf(p / p0, 0.1903)); }
+function seaLevelFor(p, h) { return p / powf(1.0 - h / 44330.0, 1.0 / 0.1903); }
+function homeElevationM() { return value(S_HOMEDM) / 10.0; }
+return { altitudeFor, byteSized, commitDue, committed, def, dirtyMask, find, flushSoon, hi, homeElevationM, init, key, lo, load, resetAll, same, seaLevelFor, seaLevelKpa, setValue, step, type, valid, value, valueText, __vars: { get s_changeMs() { return s_changeMs; }, set s_changeMs(x) { s_changeMs = x; }, get s_commitMs() { return s_commitMs; }, set s_commitMs(x) { s_commitMs = x; }, get s_flush() { return s_flush; }, set s_flush(x) { s_flush = x; }, get s_init() { return s_init; }, set s_init(x) { s_init = x; }, get s_stored() { return s_stored; }, set s_stored(x) { s_stored = x; }, get s_txt() { return s_txt; }, set s_txt(x) { s_txt = x; }, get s_urgent() { return s_urgent; }, set s_urgent(x) { s_urgent = x; }, get s_val() { return s_val; }, set s_val(x) { s_val = x; } } };
 })();
 // ---- insights: transpiled from Insights.cpp ----
 const insights = (function () {
@@ -1357,7 +1624,7 @@ function updateMessages(d, now) {
 
     rule(MSG_ECU_LOST, !live && s_everLive, 1500, 7, "ECU DATA LOST", now);
 
-    t = __snprintf( (30), "CHARGING LOW %.1fV", d.batteryV);
+    t = __snprintf( (30), "VOLTAGE LOW %.1fV", d.batteryV);
     rule(MSG_VOLT_LOW, live && s.running && s.runSeconds > 10.0 && d.batteryV >= vehicle.kVoltFailRunning &&
                        d.batteryV < vehicle.kVoltLowRunning, 5000, 6, t, now);
 
@@ -1469,6 +1736,8 @@ let kCalmWhite = [255, 178, 92];
 let strip = new Adafruit_NeoPixel(WS2812_COUNT, PIN_WS2812_DIN, NEO_GRB + NEO_KHZ800);
 let s_bootMs = ~~(0), s_lastMs = ~~(0), s_lastSpiritedMs = ~~(0), s_testUntil = ~~(0);
 let s_calm = false;
+let s_dark = false, s_noStartup = false;
+let s_cap = LED_MAX_PERCEIVED;
 let s_mode = ~~(LED_STARTUP);
 let s_cur = __arrN([WS2812_COUNT, 3], 0);
 let s_tgt = __arrN([WS2812_COUNT, 3], 0);
@@ -1479,7 +1748,7 @@ function lstarToY(p) {
     return L > 8.0 ? powf((L + 16.0) / 116.0, 3.0) : L / 903.3;
 }
 function put(i, col, p) {
-    let y = lstarToY(clamp01(p) * LED_MAX_PERCEIVED);
+    let y = lstarToY(clamp01(p) * s_cap);
     s_tgt[i][0] = y * col[0];
     s_tgt[i][1] = y * col[1];
     s_tgt[i][2] = y * col[2];
@@ -1494,6 +1763,9 @@ function begin(nowMs) {
     strip.show();
     s_bootMs = nowMs; s_lastMs = nowMs; s_lastSpiritedMs = nowMs;
     s_calm = false; s_mode = LED_STARTUP;
+    s_noStartup = !settings.value(S_AUTOON);  
+    s_dark = s_noStartup;
+    if (s_dark) s_mode = LED_DARK;
     for (let i = ~~(0); i < WS2812_COUNT; i++) for (let c = ~~(0); c < 3; c++) { s_cur[i][c] = 0; s_tgt[i][c] = 0; }
 }
 function test(nowMs) { s_testUntil = nowMs + 8000; }
@@ -1505,8 +1777,11 @@ function mark(n) {
     strip.show();
 }
 function mode() { return s_mode; }
+function setDark(d) { s_dark = d; }
+function dark() { return s_dark; }
 function calm() { return s_calm; }
 function startup(now) {
+    if (s_noStartup) return false;
     let t = ~~(~~(now - s_bootMs) - kDelayMs);
     let tTop = ~~(kRevMs), tDown = ~~(tTop + kRedHoldMs), tWhite = ~~(tDown + kRevDownMs), tHold = ~~(tWhite + kWhiteInMs), tOut = ~~(tHold + kWhiteHoldMs), total = ~~(tOut + kOutMs);
     if (t >= total) return false;
@@ -1561,6 +1836,8 @@ function compute(d, ins, now, out) {
     s_lastMs = now;
     clearTgt();
     let snap = false;   
+    let lv = ~~(settings.value(S_LEDB));
+    s_cap = lv <= LEDB_LOW ? 0.30 : (lv == LEDB_MID ? 0.45 : LED_MAX_PERCEIVED);
 
     
     if (d.rpm > vehicle.kCalmSpiritedRpm && !s_calm) s_lastSpiritedMs = now;
@@ -1569,7 +1846,10 @@ function compute(d, ins, now, out) {
         s_calm = false; s_lastSpiritedMs = now;
     }
 
-    if (~~(s_testUntil - now) > 0) {   
+    if (s_dark) {                             
+        s_mode = LED_DARK;
+        s_noStartup = true;                   
+    } else if (~~(s_testUntil - now) > 0) {   
         /*static hoisted*/
         let phase = ~~(~~((8000 - (s_testUntil - now)) / 2000));
         if (phase > 3) phase = 3;
@@ -1601,7 +1881,7 @@ function compute(d, ins, now, out) {
     let k = clamp01(dt / tau);
     for (let i = ~~(0); i < WS2812_COUNT; i++) {
         for (let c = ~~(0); c < 3; c++) {
-            if (snap || s_mode == LED_STARTUP) s_cur[i][c] = s_tgt[i][c];
+            if (snap || s_mode == LED_STARTUP || s_mode == LED_DARK) s_cur[i][c] = s_tgt[i][c];
             else s_cur[i][c] += (s_tgt[i][c] - s_cur[i][c]) * k;
             let v = s_cur[i][c] + 0.5;
             out[i][c] = v > 255.0 ? 255 : ~~v;
@@ -1612,7 +1892,7 @@ function show(frame) {
     for (let i = ~~(0); i < WS2812_COUNT; i++) strip.setPixelColor(i, frame[i][0], frame[i][1], frame[i][2]);
     strip.show();
 }
-return { begin, calm, clamp01, clearTgt, coldness, compute, easeInOut, lstarToY, mark, mode, normalBar, put, show, startup, test, __vars: { get kBlue() { return kBlue; }, set kBlue(x) { kBlue = x; }, get kCalmWhite() { return kCalmWhite; }, set kCalmWhite(x) { kCalmWhite = x; }, get kDelayMs() { return kDelayMs; }, set kDelayMs(x) { kDelayMs = x; }, get kGreen() { return kGreen; }, set kGreen(x) { kGreen = x; }, get kOutMs() { return kOutMs; }, set kOutMs(x) { kOutMs = x; }, get kRed() { return kRed; }, set kRed(x) { kRed = x; }, get kRedHoldMs() { return kRedHoldMs; }, set kRedHoldMs(x) { kRedHoldMs = x; }, get kRevDownMs() { return kRevDownMs; }, set kRevDownMs(x) { kRevDownMs = x; }, get kRevMs() { return kRevMs; }, set kRevMs(x) { kRevMs = x; }, get kTest() { return kTest; }, set kTest(x) { kTest = x; }, get kWarm() { return kWarm; }, set kWarm(x) { kWarm = x; }, get kWhiteHoldMs() { return kWhiteHoldMs; }, set kWhiteHoldMs(x) { kWhiteHoldMs = x; }, get kWhiteInMs() { return kWhiteInMs; }, set kWhiteInMs(x) { kWhiteInMs = x; }, get kYellow() { return kYellow; }, set kYellow(x) { kYellow = x; }, get s_bootMs() { return s_bootMs; }, set s_bootMs(x) { s_bootMs = x; }, get s_calm() { return s_calm; }, set s_calm(x) { s_calm = x; }, get s_cur() { return s_cur; }, set s_cur(x) { s_cur = x; }, get s_lastMs() { return s_lastMs; }, set s_lastMs(x) { s_lastMs = x; }, get s_lastSpiritedMs() { return s_lastSpiritedMs; }, set s_lastSpiritedMs(x) { s_lastSpiritedMs = x; }, get s_mode() { return s_mode; }, set s_mode(x) { s_mode = x; }, get s_testUntil() { return s_testUntil; }, set s_testUntil(x) { s_testUntil = x; }, get s_tgt() { return s_tgt; }, set s_tgt(x) { s_tgt = x; }, get started() { return started; }, set started(x) { started = x; }, get strip() { return strip; }, set strip(x) { strip = x; } } };
+return { begin, calm, clamp01, clearTgt, coldness, compute, dark, easeInOut, lstarToY, mark, mode, normalBar, put, setDark, show, startup, test, __vars: { get kBlue() { return kBlue; }, set kBlue(x) { kBlue = x; }, get kCalmWhite() { return kCalmWhite; }, set kCalmWhite(x) { kCalmWhite = x; }, get kDelayMs() { return kDelayMs; }, set kDelayMs(x) { kDelayMs = x; }, get kGreen() { return kGreen; }, set kGreen(x) { kGreen = x; }, get kOutMs() { return kOutMs; }, set kOutMs(x) { kOutMs = x; }, get kRed() { return kRed; }, set kRed(x) { kRed = x; }, get kRedHoldMs() { return kRedHoldMs; }, set kRedHoldMs(x) { kRedHoldMs = x; }, get kRevDownMs() { return kRevDownMs; }, set kRevDownMs(x) { kRevDownMs = x; }, get kRevMs() { return kRevMs; }, set kRevMs(x) { kRevMs = x; }, get kTest() { return kTest; }, set kTest(x) { kTest = x; }, get kWarm() { return kWarm; }, set kWarm(x) { kWarm = x; }, get kWhiteHoldMs() { return kWhiteHoldMs; }, set kWhiteHoldMs(x) { kWhiteHoldMs = x; }, get kWhiteInMs() { return kWhiteInMs; }, set kWhiteInMs(x) { kWhiteInMs = x; }, get kYellow() { return kYellow; }, set kYellow(x) { kYellow = x; }, get s_bootMs() { return s_bootMs; }, set s_bootMs(x) { s_bootMs = x; }, get s_calm() { return s_calm; }, set s_calm(x) { s_calm = x; }, get s_cap() { return s_cap; }, set s_cap(x) { s_cap = x; }, get s_cur() { return s_cur; }, set s_cur(x) { s_cur = x; }, get s_dark() { return s_dark; }, set s_dark(x) { s_dark = x; }, get s_lastMs() { return s_lastMs; }, set s_lastMs(x) { s_lastMs = x; }, get s_lastSpiritedMs() { return s_lastSpiritedMs; }, set s_lastSpiritedMs(x) { s_lastSpiritedMs = x; }, get s_mode() { return s_mode; }, set s_mode(x) { s_mode = x; }, get s_noStartup() { return s_noStartup; }, set s_noStartup(x) { s_noStartup = x; }, get s_testUntil() { return s_testUntil; }, set s_testUntil(x) { s_testUntil = x; }, get s_tgt() { return s_tgt; }, set s_tgt(x) { s_tgt = x; }, get started() { return started; }, set started(x) { started = x; }, get strip() { return strip; }, set strip(x) { strip = x; } } };
 })();
 // ---- inputs: transpiled from Inputs.cpp ----
 const inputs = (function () {
@@ -1633,6 +1913,13 @@ function begin() {
     s_bLongFired = s_bDown;
 }
 function anyDown() { return s_aDown || s_bDown; }
+function heldMs(btn, now) {
+    if (s_bothArmed || (s_aDown && s_bDown)) return 0;
+    let d = ~~(0);
+    if (btn == 0 && s_aDown && !s_aLongFired) d = ~~(now - s_aDownMs);
+    if (btn == 1 && s_bDown && !s_bLongFired) d = ~~(now - s_bDownMs);
+    return d > 0 ? ~~d : 0;                
+}
 function pollRaw(aRaw, bRaw, now) {
     let ev = EV_NONE;
 
@@ -1663,7 +1950,344 @@ function pollRaw(aRaw, bRaw, now) {
     if (!s_aDown && !s_bDown) { s_bothArmed = false; s_bothFired = false; }
     return ev;
 }
-return { anyDown, begin, pollRaw, __vars: { get s_aDown() { return s_aDown; }, set s_aDown(x) { s_aDown = x; }, get s_aDownMs() { return s_aDownMs; }, set s_aDownMs(x) { s_aDownMs = x; }, get s_aEdgeMs() { return s_aEdgeMs; }, set s_aEdgeMs(x) { s_aEdgeMs = x; }, get s_aLongFired() { return s_aLongFired; }, set s_aLongFired(x) { s_aLongFired = x; }, get s_bDown() { return s_bDown; }, set s_bDown(x) { s_bDown = x; }, get s_bDownMs() { return s_bDownMs; }, set s_bDownMs(x) { s_bDownMs = x; }, get s_bEdgeMs() { return s_bEdgeMs; }, set s_bEdgeMs(x) { s_bEdgeMs = x; }, get s_bLongFired() { return s_bLongFired; }, set s_bLongFired(x) { s_bLongFired = x; }, get s_bothArmed() { return s_bothArmed; }, set s_bothArmed(x) { s_bothArmed = x; }, get s_bothFired() { return s_bothFired; }, set s_bothFired(x) { s_bothFired = x; } } };
+return { anyDown, begin, heldMs, pollRaw, __vars: { get s_aDown() { return s_aDown; }, set s_aDown(x) { s_aDown = x; }, get s_aDownMs() { return s_aDownMs; }, set s_aDownMs(x) { s_aDownMs = x; }, get s_aEdgeMs() { return s_aEdgeMs; }, set s_aEdgeMs(x) { s_aEdgeMs = x; }, get s_aLongFired() { return s_aLongFired; }, set s_aLongFired(x) { s_aLongFired = x; }, get s_bDown() { return s_bDown; }, set s_bDown(x) { s_bDown = x; }, get s_bDownMs() { return s_bDownMs; }, set s_bDownMs(x) { s_bDownMs = x; }, get s_bEdgeMs() { return s_bEdgeMs; }, set s_bEdgeMs(x) { s_bEdgeMs = x; }, get s_bLongFired() { return s_bLongFired; }, set s_bLongFired(x) { s_bLongFired = x; }, get s_bothArmed() { return s_bothArmed; }, set s_bothArmed(x) { s_bothArmed = x; }, get s_bothFired() { return s_bothFired; }, set s_bothFired(x) { s_bothFired = x; } } };
+})();
+// ---- shell: transpiled from Shell.cpp ----
+const shell = (function () {
+
+const DOT = "·";
+let s_now = ~~(0);
+let s_open = false;
+let s_sec = ~~(SEC_TOP);
+let s_sel = ~~(0);
+let s_topSel = ~~(0);
+let s_armed = false;
+let s_armMs = ~~(0), s_inMs = ~~(0);
+let s_about = ~~(0);
+let s_peek = false;
+let s_peekMs = ~~(0);
+let s_crit = false;
+let s_aoInit = false;
+let s_aoWas = ~~(1);
+let s_imuRest = false;
+let s_parked = false;
+let s_wasStill = false;
+let s_stillMs = ~~(0);
+let s_toastBuf = "";
+function rowCount(sec) {
+    switch (sec) {
+        case SEC_TOP:   return 6;
+        case SEC_ALT:   return 3;
+        case SEC_REC:   return 2;
+        case SEC_DISP:  return 3;
+        case SEC_CAR:   return 2;
+        case SEC_SYS:   return 3;
+        case SEC_QUICK: return 4;
+        default:        return 0;
+    }
+}
+function rowAt(sec, i) {
+    switch (sec) {
+        case SEC_TOP:   return ~~(ROW_ALT + i);
+        case SEC_ALT:   return ~~(ROW_HOME + i);
+        case SEC_REC:   return ~~(ROW_STORAGE + i);
+        case SEC_DISP:  return ~~(ROW_BRIGHT + i);
+        case SEC_CAR:   return ~~(ROW_LEVEL + i);
+        case SEC_SYS:   return ~~(ROW_ABOUT + i);
+        case SEC_QUICK: {                                    
+            switch (i) { case 0: return ROW_BRIGHT; case 1: return ROW_LEDB; case 2: return ROW_TRIP; default: return ROW_AUTOON; }
+        }
+        default: return ROW_ALT;
+    }
+}
+function sectionOf(r) {
+    switch (r) {
+        case ROW_ALT: return SEC_ALT;   case ROW_REC: return SEC_REC;   case ROW_DISP: return SEC_DISP;
+        case ROW_CAR: return SEC_CAR;   case ROW_SYS: return SEC_SYS;   default: return SEC_TOP;
+    }
+}
+function rowKind(r) {
+    switch (r) {
+        case ROW_ALT: case ROW_REC: case ROW_DISP: case ROW_CAR: case ROW_SYS: return RK_SECTION;
+        case ROW_TRIM: case ROW_BRIGHT: case ROW_LEDB: return RK_STEP;
+        case ROW_HINTS: case ROW_AUTOON: return RK_CHOICE;
+        case ROW_STORAGE: case ROW_LAP: case ROW_ABOUT: return RK_INFO;
+        default: return RK_ACTION;          
+    }
+}
+function rowParkedOnly(r) { return r == ROW_HOME || r == ROW_LEVEL || r == ROW_RESET; }
+function rowConfirm(r) { return r == ROW_STD || r == ROW_RESET; }
+function rowLocked(r) { return rowParkedOnly(r) && !s_parked; }
+function rowTitle(r) {
+    switch (r) {
+        case ROW_ALT: return "ALTITUDE";        case ROW_REC: return "RECORDING";   case ROW_DISP: return "DISPLAY";
+        case ROW_CAR: return "CAR";             case ROW_SYS: return "SYSTEM";      case ROW_REMAP: return "REMAP";
+        case ROW_HOME: return "I'M HOME";       case ROW_TRIM: return "TRIM";       case ROW_STD: return "RESET TO STANDARD";
+        case ROW_STORAGE: return "STORAGE";     case ROW_LAP: return "LAP MARK";
+        case ROW_BRIGHT: return "BRIGHTNESS";   case ROW_LEDB: return "LED BRIGHTNESS"; case ROW_HINTS: return "BUTTON HINTS";
+        case ROW_LEVEL: return "LEVEL IMU";     case ROW_TRIP: return "RESET TRIP";
+        case ROW_ABOUT: return "ABOUT";         case ROW_AUTOON: return "AUTO START GAUGE"; case ROW_RESET: return "RESET SETTINGS";
+        default: return "";
+    }
+}
+function rowHint(r) {
+    switch (r) {
+        case ROW_ALT:     return "HOME REFERENCE " + DOT + " TRIM " + DOT + " STANDARD";
+        case ROW_REC:     return "B HOLD ON ANY PAGE STARTS / STOPS A RUN";
+        case ROW_DISP:    return "SCREEN, LEDS, BUTTON HINTS";
+        case ROW_CAR:     return "LEVEL THE IMU " + DOT + " RESET THE TRIP";
+        case ROW_SYS:     return "ABOUT " + DOT + " AUTO START " + DOT + " RESET";
+        case ROW_REMAP:   return "LIVE ECU MAPS " + DOT + " COMING WITH THE L SWAP";
+        case ROW_HOME:    return "SETS ALTITUDE TO HOME HERE " + DOT + " PARK AT HOME";
+        case ROW_TRIM:    return "NUDGE THE ALTITUDE BY 10 M";
+        case ROW_STD:     return "BACK TO 1013.25 HPA " + DOT + " TAP, THEN HOLD B";
+        case ROW_STORAGE: return "EXPORT OVER USB " + DOT + " TOOLS/BRIO_EXPORT.PY";
+        case ROW_LAP:     return "WHILE RECORDING, B TAP MARKS A LAP";
+        case ROW_BRIGHT:  return "B BRIGHTER " + DOT + " HOLD B DIMMER";
+        case ROW_LEDB:    return "SHIFT-LIGHT BAR LEVEL";
+        case ROW_HINTS:   return "THE BUTTON CHIP, TOP RIGHT";
+        case ROW_LEVEL:   return "PARK ON FLAT GROUND " + DOT + " LEVELS IN 2 S STILL";
+        case ROW_TRIP:    return "RESETS THE TRIP ECONOMY";
+        case ROW_ABOUT:   return "B FOR MORE";
+        case ROW_AUTOON:  return "OFF = DARK UNTIL A BUTTON " + DOT + " LOGGING RUNS ON";
+        case ROW_RESET:   return "KEEPS IMU CAL + RUNS " + DOT + " TAP, THEN HOLD B";
+        default:          return "";
+    }
+}
+function sectionTitle(sec) {
+    switch (sec) {
+        case SEC_ALT:   return "SETTINGS " + DOT + " ALTITUDE";
+        case SEC_REC:   return "SETTINGS " + DOT + " RECORDING";
+        case SEC_DISP:  return "SETTINGS " + DOT + " DISPLAY";
+        case SEC_CAR:   return "SETTINGS " + DOT + " CAR";
+        case SEC_SYS:   return "SETTINGS " + DOT + " SYSTEM";
+        case SEC_QUICK: return "QUICK " + DOT + " MOVING";
+        default:        return "SETTINGS";
+    }
+}
+function settingsOpen() { return s_open; }
+function section() { return s_sec; }
+function selected() { return s_sel; }
+function selectedRow() { return rowAt(s_sec, s_sel); }
+function armed() { return s_armed; }
+function armedMs() { return s_armMs; }
+function aboutPage() { return s_about; }
+function parked() { return s_parked; }
+function setImuRest(rest) { s_imuRest = rest; }
+function lit() {
+    if (settings.value(S_AUTOON) || s_open || s_crit) return true;
+    return s_peek && (s_now - s_peekMs) < ~~kPeekMs;
+}
+function peekLeftMs() {
+    if (settings.value(S_AUTOON) || s_open || s_crit || !s_peek) return 0x7FFFFFFF;
+    let el = ~~(s_now - s_peekMs);
+    return el >= ~~kPeekMs ? 0 : ~~kPeekMs - el;
+}
+function openSettings(now) {
+    s_open = true;
+    s_sec = s_parked ? SEC_TOP : SEC_QUICK;
+    s_sel = 0; s_topSel = 0;
+    s_armed = false;
+    s_about = 0;
+    s_inMs = now;
+}
+function closeSettings(now) {
+    if (!s_open) return;
+    s_open = false;
+    s_armed = false;
+    s_peekMs = now;                 
+    settings.flushSoon();
+}
+function tick(d, ins, now) {
+    s_now = now;
+    
+    let still = ins.live ? d.speedKmh <= kParkKmh : s_imuRest;
+    if (still && !s_wasStill) s_stillMs = now;
+    s_wasStill = still;
+    s_parked = still && (now - s_stillMs) >= ~~kParkHoldMs;
+    
+    let ao = ~~(settings.value(S_AUTOON));
+    if (s_aoInit && s_aoWas && !ao) { s_peek = true; s_peekMs = now; }
+    s_aoWas = ao; s_aoInit = true;
+    
+    if (s_crit && !ins.critActive) { s_peek = true; s_peekMs = now; }
+    s_crit = ins.critActive;
+    if (s_open) {
+        s_peekMs = now;                                       
+        if (ins.topMsg < MSG_COUNT && ins.topPrio >= 9) { closeSettings(now); ui.toast("ALERT", now); }   
+        else if (now - s_inMs > ~~kSettingsIdleMs) closeSettings(now);
+        if (s_armed && now - s_armMs > ~~kArmMs) s_armed = false;
+    }
+    if (s_peek && (now - s_peekMs) >= ~~kPeekMs) s_peek = false;
+}
+function resolveSettings(ev) {
+    let r = ~~(rowAt(s_sec, s_sel));
+    let k = ~~(rowKind(r));
+    switch (ev) {
+        case EV_A_SHORT: return ACT_S_NEXT;
+        case EV_A_LONG:  return ACT_S_BACK;
+        case EV_BOTH:    return ACT_S_CLOSE;
+        case EV_B_SHORT:
+            if (s_armed) return ACT_S_DISARM;
+            if (rowLocked(r)) return ACT_S_LOCKED;
+            if (k == RK_SECTION) return ACT_S_ENTER;
+            if (k == RK_ACTION) return rowConfirm(r) ? ACT_S_ARM : ACT_S_RUN;
+            if (k == RK_STEP) return ACT_S_UP;
+            if (k == RK_CHOICE) return (r == ROW_AUTOON && settings.value(S_AUTOON)) ? ACT_S_ARM : ACT_S_UP;
+            return r == ROW_ABOUT ? ACT_S_INFO : ACT_NONE;
+        case EV_B_LONG:
+            if (s_armed) return ACT_S_CONFIRM;
+            if (rowLocked(r)) return ACT_S_LOCKED;
+            if (k == RK_STEP || (k == RK_CHOICE && r != ROW_AUTOON)) return ACT_S_DOWN;
+            return ACT_NONE;
+        default: return ACT_NONE;
+    }
+}
+function resolve(ev) {
+    if (ev == EV_NONE) return ACT_NONE;
+    if (ui.inSplash(s_now)) return ACT_SKIP_SPLASH;
+    if (!lit()) return ACT_WAKE;
+    if (s_open) return resolveSettings(ev);
+    let is = insights.state();
+    let note = is.topMsg < MSG_COUNT;                       
+    let p9 = note && is.topPrio >= 9;
+    let rec = ui.recording();
+    switch (ev) {
+        case EV_A_SHORT: return p9 ? ACT_REFUSE : ACT_NEXT_PAGE;
+        case EV_A_LONG:  return ACT_HOME;
+        case EV_B_SHORT:
+            if (p9) return ACT_ACK;
+            if (ui.preset() == PRESET_RECORD) return rec ? ACT_MARK : ACT_REC;
+            if (note) return ACT_ACK;
+            return rec ? ACT_MARK : ACT_NONE;
+        case EV_B_LONG:  return ACT_REC;
+        case EV_BOTH:    return p9 ? ACT_REFUSE : ACT_SETTINGS;
+        default:         return ACT_NONE;
+    }
+}
+function actLabel(act) {
+    let r = ~~(rowAt(s_sec, s_sel));
+    switch (act) {
+        case ACT_NEXT_PAGE: return "NEXT";
+        case ACT_HOME:      return "HOME";
+        case ACT_ACK:       return "ACK";
+        case ACT_MARK:      return "MARK";
+        case ACT_REC:       return ui.recording() ? "STOP" : "REC";
+        case ACT_SETTINGS:  return "SET";
+        case ACT_S_NEXT:    return "NEXT";
+        case ACT_S_BACK:    return (s_sec == SEC_TOP || s_sec == SEC_QUICK) ? "EXIT" : "BACK";
+        case ACT_S_CLOSE:   return "EXIT";
+        case ACT_S_ENTER:   return "OPEN";
+        case ACT_S_RUN:     return r == ROW_REMAP ? "OPEN" : "SET";
+        case ACT_S_UP:      return r == ROW_TRIM ? "+10" : (rowKind(r) == RK_CHOICE ? "SET" : "+");
+        case ACT_S_DOWN:    return r == ROW_TRIM ? "-10" : (rowKind(r) == RK_CHOICE ? "SET" : "-");
+        case ACT_S_ARM:     return "SET";
+        case ACT_S_CONFIRM: return "HOLD";
+        case ACT_S_DISARM:  return "UNDO";
+        case ACT_S_INFO:    return "MORE";
+        case ACT_S_LOCKED:  return "PARK";
+        default:            return "";                       
+    }
+}
+function storeSeaLevel(p, p0, src, now) {
+    if (!isfinite(p) || p < 30.0 || p > 110.0 || !isfinite(p0) ||
+        p0 * 1000.0 < kSlpMinPa || p0 * 1000.0 > kSlpMaxPa) {
+        ui.toast("BARO OUT OF RANGE", now);
+        return false;
+    }
+    settings.setValue(S_SLP, ~~lroundf(p0 * 1000.0), now);
+    settings.setValue(S_SLPSRC, src, now);
+    return true;
+}
+function altHome(now) {
+    if (!ui.baroValid()) { ui.toast("NO BAROMETER", now); return; }
+    let p = ui.baroMeanKpa();
+    let h = settings.homeElevationM();
+    if (storeSeaLevel(p, settings.seaLevelFor(p, h), SLP_HOME, now)) {
+        s_toastBuf = __snprintf( (32), "ALTITUDE SET TO %d M", ~~lroundf(h));
+        ui.toast(s_toastBuf, now);
+    }
+}
+function altTrim(dm, now) {
+    if (!ui.baroValid()) { ui.toast("NO BAROMETER", now); return; }
+    let p = ui.baroMeanKpa();
+    let h = settings.altitudeFor(p, settings.seaLevelKpa()) + dm;
+    if (storeSeaLevel(p, settings.seaLevelFor(p, h), SLP_TRIM, now)) {
+        s_toastBuf = __snprintf( (32), "ALTITUDE %d M", ~~lroundf(h));
+        ui.toast(s_toastBuf, now);
+    }
+}
+function runRow(r, now) {
+    switch (r) {
+        case ROW_REMAP:  closeSettings(now); ui.showPage(PRESET_RETUNE, now); return FX_NONE;
+        case ROW_HOME:   altHome(now); return FX_NONE;
+        case ROW_STD:
+            settings.setValue(S_SLP, 0, now); settings.setValue(S_SLPSRC, SLP_STD, now);
+            ui.toast("ALTITUDE " + DOT + " 1013 HPA STANDARD", now);
+            return FX_NONE;
+        case ROW_LEVEL:  return FX_LEVEL_IMU;
+        case ROW_TRIP:   insights.resetTrip(); ui.toast("TRIP RESET", now); return FX_NONE;
+        case ROW_AUTOON:                                     
+            settings.setValue(S_AUTOON, 0, now);
+            ui.toast("DARK 30 S AFTER SETTINGS", now);
+            return FX_NONE;
+        case ROW_RESET:
+            settings.resetAll();
+            s_aoWas = 1;                                     
+            ui.toast("SETTINGS RESET", now);
+            return FX_STORE_CLEAR;
+        default: return FX_NONE;
+    }
+}
+function stepRow(r, dir, now) {
+    switch (r) {
+        case ROW_TRIM:   altTrim(dir * kAltTrimM, now); break;
+        case ROW_BRIGHT: settings.step(S_BRIGHT, dir, now); break;
+        case ROW_LEDB:   settings.step(S_LEDB, dir, now); break;
+        case ROW_HINTS:  settings.step(S_HINTS, dir, now); break;
+        case ROW_AUTOON: settings.setValue(S_AUTOON, 1, now); ui.toast("AUTO START " + DOT + " ON", now); break;
+        default: break;
+    }
+}
+function handle(ev, now) {
+    s_now = now;
+    if (ev == EV_NONE) return FX_NONE;
+    let act = ~~(resolve(ev));
+    let r = ~~(rowAt(s_sec, s_sel));
+    if (act != ACT_SKIP_SPLASH) ui.legendPoke(now);
+    if (s_peek) s_peekMs = now;                              
+    s_inMs = now;
+    switch (act) {
+        case ACT_SKIP_SPLASH: ui.skipSplash(now); break;
+        case ACT_WAKE:        s_peek = true; s_peekMs = now; break;   
+        case ACT_NEXT_PAGE:   ui.nextPreset(now); break;
+        case ACT_HOME:        ui.home(now); break;
+        case ACT_ACK:         insights.ackTop(); break;
+        case ACT_MARK:        return FX_REC_MARK;
+        case ACT_REC:         return FX_REC_TOGGLE;
+        case ACT_SETTINGS:    openSettings(now); break;
+        case ACT_REFUSE:      ui.toast("ALERT " + DOT + " B TO ACKNOWLEDGE", now); break;
+        case ACT_S_NEXT:      s_armed = false; s_about = 0; s_sel = (s_sel + 1) % rowCount(s_sec); break;
+        case ACT_S_BACK:
+            s_armed = false; s_about = 0;
+            if (s_sec == SEC_TOP || s_sec == SEC_QUICK) closeSettings(now);
+            else { s_sec = SEC_TOP; s_sel = s_topSel; }
+            break;
+        case ACT_S_CLOSE:     closeSettings(now); break;
+        case ACT_S_ENTER:     s_topSel = s_sel; s_sec = sectionOf(r); s_sel = 0; s_about = 0; break;
+        case ACT_S_RUN:       return runRow(r, now);
+        case ACT_S_UP:        stepRow(r, 1, now); break;
+        case ACT_S_DOWN:      stepRow(r, -1, now); break;
+        case ACT_S_ARM:       s_armed = true; s_armMs = now; break;
+        case ACT_S_DISARM:    s_armed = false; break;
+        case ACT_S_CONFIRM:   s_armed = false; return runRow(r, now);
+        case ACT_S_INFO:      s_about = (s_about + 1) % 3; break;
+        case ACT_S_LOCKED:    ui.toast("PARK TO CHANGE", now); break;
+        default: break;
+    }
+    return FX_NONE;
+}
+return { aboutPage, actLabel, altHome, altTrim, armed, armedMs, closeSettings, handle, lit, openSettings, parked, peekLeftMs, resolve, resolveSettings, rowAt, rowConfirm, rowCount, rowHint, rowKind, rowLocked, rowParkedOnly, rowTitle, runRow, section, sectionOf, sectionTitle, selected, selectedRow, setImuRest, settingsOpen, stepRow, storeSeaLevel, tick, __vars: { get s_about() { return s_about; }, set s_about(x) { s_about = x; }, get s_aoInit() { return s_aoInit; }, set s_aoInit(x) { s_aoInit = x; }, get s_aoWas() { return s_aoWas; }, set s_aoWas(x) { s_aoWas = x; }, get s_armMs() { return s_armMs; }, set s_armMs(x) { s_armMs = x; }, get s_armed() { return s_armed; }, set s_armed(x) { s_armed = x; }, get s_crit() { return s_crit; }, set s_crit(x) { s_crit = x; }, get s_imuRest() { return s_imuRest; }, set s_imuRest(x) { s_imuRest = x; }, get s_inMs() { return s_inMs; }, set s_inMs(x) { s_inMs = x; }, get s_now() { return s_now; }, set s_now(x) { s_now = x; }, get s_open() { return s_open; }, set s_open(x) { s_open = x; }, get s_parked() { return s_parked; }, set s_parked(x) { s_parked = x; }, get s_peek() { return s_peek; }, set s_peek(x) { s_peek = x; }, get s_peekMs() { return s_peekMs; }, set s_peekMs(x) { s_peekMs = x; }, get s_sec() { return s_sec; }, set s_sec(x) { s_sec = x; }, get s_sel() { return s_sel; }, set s_sel(x) { s_sel = x; }, get s_stillMs() { return s_stillMs; }, set s_stillMs(x) { s_stillMs = x; }, get s_toastBuf() { return s_toastBuf; }, set s_toastBuf(x) { s_toastBuf = x; }, get s_topSel() { return s_topSel; }, set s_topSel(x) { s_topSel = x; }, get s_wasStill() { return s_wasStill; }, set s_wasStill(x) { s_wasStill = x; } } };
 })();
 // ---- ui: transpiled from Ui.cpp ----
 const ui = (function () {
@@ -1678,6 +2302,8 @@ let s_now = ~~(0), s_lastNow = ~~(0);
 let s_dt = 0.0;
 let s_alt = 0.0, s_altRate = 0.0;
 let s_altInit = false;
+let s_baroMean = 0.0;
+let s_slpSeen = ~~(-1);
 let s_bandY = ~~(0);
 let s_alpha = 1.0;
 let s_cFill = ~~(0), s_cFill2 = ~~(0), s_cInk = ~~(0), s_cLab = ~~(0), s_cDim = ~~(0), s_cBorder = ~~(0), s_cSeg = ~~(0);
@@ -1694,7 +2320,6 @@ let s_brickCount = ~~(0);
 let s_want = __arr(kMaxBricks, 0);
 let s_wantN = ~~(0);
 let s_preset = ~~(PRESET_DYNAMIC);
-let s_smart = true;
 let s_heroW = ~~(W_COUNT);
 let s_notesOn = false;
 let kPoolN = ~~(5);
@@ -1706,7 +2331,6 @@ let s_colW = __arr(2, 0), s_moreW = __arr(kPoolN, 0);
 let s_colN = ~~(0), s_moreN = ~~(0);
 let s_colWt = __arr(3, 0);
 let s_appliedKey = ~~(0), s_pendKeyU = ~~(0);
-let s_on = true;
 let s_forceFull = true;
 let s_splash = false;
 let s_splashMs = ~~(0);
@@ -1744,18 +2368,25 @@ let s_noteMajor = ~~(0);
 let s_noteHash = ~~(0), s_notesT0 = ~~(0);
 let s_layoutMs = ~~(0);
 let s_pendMs = ~~(0);
-let s_wokeMsg = ~~(MSG_COUNT);
-let s_wokeSince = ~~(0);
 let s_infoShown = ~~(MSG_COUNT);
 let s_infoMs = ~~(0);
 let s_toast = "";
-let s_menu = false;
+let s_setShown = false;
+let s_secShown = ~~(0);
 let s_menuSel = ~~(0), s_menuPrevSel = ~~(0);
 let s_menuMs = ~~(0), s_menuSelMs = ~~(0), s_menuKey = ~~(0);
 let S = SysStatus();
-let s_brightStep = ~~(3);
 let kBrightDuty = [ 24, 60, 120, 190, 255 ];
-let s_toastMs = ~~(0);
+let s_litShown = true;
+let s_waking = false;
+let s_wakeMs = ~~(0);
+let s_legendMs = ~~(0);
+let s_legendOnMs = ~~(0);
+let s_legendVis = false;
+let s_chipKey = ~~(0);
+let kLegendHoldMs = ~~(3000), kLegendInMs = ~~(80), kLegendOutMs = ~~(250), kLegendPeekMs = ~~(150);
+let kChipX = ~~(267), kChipY = ~~(5), kChipW = ~~(48), kChipH = ~~(24);
+let s_toastMs = ~~(0), s_toastDur = ~~(theme.kPresetToastMs);
 let s_infoKey = ~~(0);
 let R = RunView();
 function clamp01(x) { return x < 0.0 ? 0.0 : (x > 1.0 ? 1.0 : x); }
@@ -1931,6 +2562,11 @@ function scrollOffset(over) {
 }
 function notesBody(h) { return h >= 56 ? h - 26 : h - 8; }
 function notesRowH(w, h) { return (w > 180 && h > 120) ? 20 : 15; }
+function altScore() {
+    if (!D.baroOk) return 0.0;
+    let k = clamp01((fabsf(s_alt) - 80.0) / 120.0);
+    return k > 0.0 ? 0.25 + 0.35 * k : 0.0;
+}
 function scoreTarget(w) {
     
     
@@ -1939,7 +2575,7 @@ function scoreTarget(w) {
         switch (w) {
             case W_GFORCE:  return imu ? 1.0 : 0.0;
             case W_INCLINE: return 0.0;                     
-            case W_ALT:     return D.baroOk ? 0.5 : 0.0;  
+            case W_ALT:     return altScore();
             case W_FUEL:    return ecu ? 0.45 * (1.0 - I.push) + 0.50 * I.econ : 0.0;
             case W_POWER:   return ecu ? 0.15 + 0.45 * I.push : 0.0;
             case W_TEMPS:   return ecu ? 0.30 + 0.70 * I.thermal : 0.0;
@@ -1949,7 +2585,7 @@ function scoreTarget(w) {
     switch (w) {
         case W_GFORCE:  return 0.25 + 0.75 * fmaxf(I.twisty, I.push);        
         case W_INCLINE: return I.gradeOk ? 0.20 + 0.80 * I.hill : 0.0;
-        case W_ALT:     return D.baroOk ? 0.10 + 0.30 * clamp01((fabsf(s_altRate) - 0.5) / 1.5) : 0.0;   
+        case W_ALT:     return altScore();
         case W_FUEL:    return 0.45 * (1.0 - I.push) + 0.50 * I.econ;       
         case W_POWER:   return 0.15 + 0.45 * I.push;
         case W_TEMPS:   return 0.30 + 0.70 * I.thermal;
@@ -1967,6 +2603,7 @@ function computeWish() {
     for (let i = ~~(0); i <= kPoolN; i++) {
         let c = ~~(i < kPoolN ? kPool[i] : W_TEMPS);
         if (c == W_TEMPS && I.thermal < 0.6) continue;      
+        if (c == W_ALT) continue;                            
         let sc = s_score[c] + (c == s_heroW ? 0.12 : 0.0);
         if (sc > best) { best = sc; s_wHero = c; }
     }
@@ -1995,7 +2632,6 @@ function computeWish() {
         let t = ~~(s_wCol[0]); s_wCol[0] = s_wCol[1]; s_wCol[1] = t;
     }
 }
-function ranked() { return s_smart; }
 function wishKey() {                                   
     let h = ~~(wantHero());
     let k = ~~(mix(mix(mix(1, s_preset), h), wantNotes()));
@@ -2008,7 +2644,6 @@ function wishKey() {
 function wantHero() {
     if (s_preset != PRESET_DYNAMIC) return W_COUNT;
     if (s_notePrio >= 8 || s_noteMajor >= 3) return W_NOTES;     
-    if (!ranked()) return W_COUNT;
     return s_wHero;                                              
 }
 function wantNotes() { return s_preset == PRESET_DYNAMIC && s_noteN > 0; }
@@ -2017,15 +2652,11 @@ function wantList() {
     if (s_preset == PRESET_DYNAMIC) {
         if (s_heroW == W_NOTES) {                            
             s_want[0] = W_NOTES; s_want[1] = W_TEMPS; s_want[2] = W_FUEL; s_want[3] = W_POWER; s_wantN = 4;
-        } else if (s_heroW != W_COUNT) {                     
+        } else {                                             
             if (s_notesOn) { s_want[s_wantN] = W_NOTES; s_wantN++; }
             s_want[s_wantN] = W_TEMPS; s_wantN++;
             if (s_heroW != W_TEMPS) { s_want[s_wantN] = s_heroW; s_wantN++; }
             for (let i = ~~(0); i < s_colN; i++) { s_want[s_wantN] = s_colW[i]; s_wantN++; }
-        } else {
-            s_want[0] = W_FUEL; s_want[1] = W_INCLINE; s_want[2] = W_GFORCE; s_want[3] = W_POWER; s_want[4] = W_TEMPS;
-            s_wantN = 5;
-            if (s_notesOn) { s_want[s_wantN] = W_NOTES; s_wantN++; }
         }
         s_want[s_wantN] = W_GEAR; s_wantN++;                 
     } else if (s_preset == PRESET_MORE) {                    
@@ -2047,32 +2678,10 @@ function layoutAll() {
     let W = theme.kScreenW - 2 * theme.kMargin;                         
     let H = theme.kScreenH - theme.kInfoBarH - theme.kMargin - G;      
     
-    let n = ~~(0);                                    
-    for (let i = ~~(0); i < s_brickCount; i++) {
-        let w = ~~(s_bricks[i].widget);
-        if (w != s_heroW && !(w == W_TEMPS && s_heroW != W_TEMPS)) n++;
-    }
-    let top = T;                                
-    if (s_preset == PRESET_DYNAMIC && s_heroW == W_COUNT) top = T + (s_notesOn ? 44 + G : 0) + 58 + G;
-    else if (s_preset == PRESET_DYNAMIC && s_heroW != W_NOTES && s_heroW != W_TEMPS) top = T + 58 + G;
-    let bh = T + H - top;                       
-    let gh = (bh - G) / 2.0;                   
     let k = ~~(0);
     for (let i = ~~(0); i < s_brickCount; i++) {
         let w = ~~(s_bricks[i].widget);
-        if (s_preset == PRESET_DYNAMIC && s_heroW == W_COUNT) {
-            
-            
-            
-            
-            if (w == W_NOTES)   setTarget(i, L, T, W, 44);
-            if (w == W_TEMPS)   setTarget(i, L, top - G - 58, W, 58);
-            if (w == W_FUEL)    setTarget(i, L, top, 150, bh);
-            if (w == W_INCLINE) setTarget(i, L + 155, top, 75, gh);
-            if (w == W_GFORCE)  setTarget(i, L + 235, top, 75, gh);
-            if (w == W_POWER)   setTarget(i, L + 155, top + gh + G, 75, gh);
-            if (w == W_GEAR)    setTarget(i, L + 235, top + gh + G, 75, gh);
-        } else if (s_preset == PRESET_DYNAMIC && s_heroW == W_NOTES) {
+        if (s_preset == PRESET_DYNAMIC && s_heroW == W_NOTES) {
             
             if (w == W_NOTES) setTarget(i, L, T, W, 92);
             if (w == W_TEMPS) setTarget(i, L, T + 97, W, 58);
@@ -2120,10 +2729,7 @@ function layoutAll() {
 function wantStyle(i) {
     let w = ~~(s_bricks[i].widget);
     if (w == W_REC) return R.active ? STYLE_CORAL : STYLE_HERO;
-    if (s_preset == PRESET_DYNAMIC) {
-        if (s_heroW != W_COUNT) return w == s_heroW ? STYLE_HERO : STYLE_DARK;
-        return w == W_FUEL ? STYLE_HERO : STYLE_DARK;    
-    }
+    if (s_preset == PRESET_DYNAMIC) return w == s_heroW ? STYLE_HERO : STYLE_DARK;
     if (s_preset == PRESET_MORE) return (i == 0 && w != W_GEAR) ? STYLE_HERO : STYLE_DARK;
     return STYLE_DARK;
 }
@@ -2137,9 +2743,12 @@ function rebuild(transition) {
         for (let i = ~~(0); i < s_wColN; i++) { s_colW[i] = s_wCol[i]; s_colWt[i] = 0.6 + s_score[s_wCol[i]]; s_colN++; }
         s_colWt[s_colN] = I.live ? 0.85 : 0.45;        
     }
-    if (ranked()) {
+    {
         if (s_heroW == W_NOTES) { s_moreW[0] = W_INCLINE; s_moreW[1] = W_GFORCE; s_moreW[2] = W_ALT; s_moreN = 3; }   
-        else for (let i = ~~(0); i < s_wMoreN; i++) { s_moreW[i] = s_wMore[i]; s_moreN++; }
+        else {
+            for (let i = ~~(0); i < s_wMoreN; i++) if (s_wMore[i] != W_ALT) { s_moreW[s_moreN] = s_wMore[i]; s_moreN++; }
+            for (let i = ~~(0); i < s_wMoreN; i++) if (s_wMore[i] == W_ALT) { s_moreW[s_moreN] = W_ALT; s_moreN++; }   
+        }
     }
     s_appliedKey = key;
     wantList();
@@ -2213,7 +2822,7 @@ function presetName(p) {
         case PRESET_MORE:    return "DYNAMIC " + DOT + " MORE";
         case PRESET_ENGINE:  return "ENGINE";
         case PRESET_RECORD:  return "RECORD";
-        default:             return "RETUNE";
+        default:             return "REMAP";
     }
 }
 function widgetLabel(w) {
@@ -2230,7 +2839,7 @@ function wGear(x, y, w, h) {
     let big = h > 90;
     let b = "";
     if (compact) txt("GEAR", x + theme.kPadX, y + ~~(h / 2), ML_DATUM, FONT_LABEL, s_cLab);
-    else header(x, y, w, big ? (s_gearShown > 0 ? "GEAR " + DOT + " SURE" : "GEAR " + DOT + " --") : "GEAR",
+    else header(x, y, w, "GEAR",
                 s_gearShown > 0 ? s_cDim : theme.kDotOff);
     let f = compact ? FONT_TITLE : (big ? FONT_GEAR : FONT_HERO);
     let cx = ~~(compact ? x + w - 18 : x + ~~(w / 2) + (big ? 0 : 8));
@@ -2419,14 +3028,20 @@ function wGForce(x, y, w, h) {
     }
     gDot(x + ~~(w / 2), y + ~~(h / 2), hero);                         
 }
-function altText(b, n, m) {
-    if (fabsf(m) < 999.5) b = __snprintf( n, "%d M", ~~lroundf(m));
-    else                   b = __snprintf( n, "%.2f KM", m / 1000.0);
+let s_altBuf = "";
+function altText(m) {
+    if (fabsf(m) < 999.5) s_altBuf = __snprintf( (16), "%d M", ~~lroundf(m));
+    else                   s_altBuf = __snprintf( (16), "%.2f KM", m / 1000.0);
+    return s_altBuf;
+}
+function slpTag() {
+    switch (settings.value(S_SLPSRC)) {
+        case SLP_HOME: return "HOME";  case SLP_TRIM: return "TRIM";  case SLP_CONSOLE: return "SET";  default: return "STD";
+    }
 }
 function wAlt(x, y, w, h) {
     let b = "";
-    let compact = h < 56;
-    let hero = w > 150 && h > 120;
+    let compact = h < 56;                                   
     if (!D.baroOk) {                                         
         if (compact) { txt("ALT", x + theme.kPadX, y + (h - 9) / 2, ML_DATUM, FONT_LABEL, s_cLab);
                        txt("--", x + w - theme.kPadX, y + (h - 9) / 2 + 1, MR_DATUM, FONT_VALUE, s_cDim); return; }
@@ -2434,7 +3049,7 @@ function wAlt(x, y, w, h) {
         txt("--", x + theme.kPadX - 1, y + h - 7, BL_DATUM, FONT_VALUE, s_cDim);
         return;
     }
-    altText(b, (24), s_alt);
+    b = __snprintf( (24), "%s", altText(s_alt));
     let trend = s_altRate > 0.4 ? "CLIMBING" : (s_altRate < -0.4 ? "DESCENDING" : "LEVEL");
     if (compact) {
         txt("ALT", x + theme.kPadX, y + (h - 9) / 2, ML_DATUM, FONT_LABEL, s_cLab);
@@ -2445,18 +3060,33 @@ function wAlt(x, y, w, h) {
     if (w >= 120) hd = __snprintf( (32), "ALTITUDE " + DOT + " %s", trend);
     else          hd = __snprintf( (32), "ALT " + DOT + " %s", s_altRate > 0.4 ? "UP" : (s_altRate < -0.4 ? "DOWN" : "LEVEL"));
     header(x, y, w, hd, s_cDim);
-    txt(b, x + theme.kPadX - 1, y + h - (hero ? 10 : 6), BL_DATUM, hero ? FONT_HERO : (w >= 80 ? FONT_TITLE : FONT_VALUE), s_cInk);
-    if (hero) {
-        hd = __snprintf( (32), "%+.0f M/MIN", s_altRate * 60.0);
-        txt(hd, x + w - theme.kPadX, y + h - 26, BR_DATUM, FONT_LABEL, s_cLab);
-        hd = __snprintf( (32), "REF %.0f HPA", vehicle.kSeaLevelKpa * 10.0);
-        txt(hd, x + w - theme.kPadX, y + h - 12, BR_DATUM, FONT_LABEL, s_cLab);
-    } else if (h >= 70 && w >= 100) {
+    
+    
+    let km = fabsf(s_alt) >= 999.5;
+    if (km) b = __snprintf( (24), "%.2f", s_alt / 1000.0);
+    else    b = __snprintf( (24), "%d", ~~lroundf(s_alt));
+    let f = w >= 80 ? FONT_TITLE : FONT_VALUE;
+    let bx = ~~(x + theme.kPadX - 1), by = ~~(y + h - 6);
+    txt(b, bx, by, BL_DATUM, f, s_cInk);
+    let ux = ~~(bx + txtW(b, f) + 3);
+    txt(km ? "KM" : "M", ux, by, BL_DATUM, FONT_LABEL, s_cLab);
+    if (settings.value(S_SLPSRC) != SLP_STD) {              
+        hd = __snprintf( (32), DOT + " %s", slpTag());
+        txt(hd, ux + txtW(km ? "KM" : "M", FONT_LABEL) + 4, by, BL_DATUM, FONT_LABEL, s_cDim);
+    }
+    if (h >= 70 && w >= 100) {
         let lo = 1e9, hi = -1e9;
         for (let k = ~~(0); k < kSpark; k++) { lo = fminf(lo, s_spark[W_ALT][k]); hi = fmaxf(hi, s_spark[W_ALT][k]); }
         if (hi - lo < 5.0) { let c = 0.5 * (hi + lo); lo = c - 2.5; hi = c + 2.5; }
         sparkBars(W_ALT, x + w - theme.kPadX, y + h - 8, lo, hi);
     }
+}
+function gradeAlt(x, y, w, h, hero) {
+    if (!D.baroOk || h < 60) return;
+    let b = "";
+    b = __snprintf( (24), "ALT %s", altText(s_alt));
+    if (hero) txt(b, x + w - theme.kPadX, y + h - 12, BR_DATUM, FONT_LABEL, s_cLab);   
+    else      txt(b, x + w - theme.kPadX, y + h - 26, BR_DATUM, FONT_LABEL, s_cLab);   
 }
 function wIncline(x, y, w, h) {
     let b = "";
@@ -2470,6 +3100,7 @@ function wIncline(x, y, w, h) {
         }
         header(x, y, w, w < 100 ? "GRADE" : "GRADE " + DOT + " NO SPEED", s_cDim);
         txt("--", x + theme.kPadX - 1, y + h - 7, BL_DATUM, FONT_VALUE, s_cDim);
+        gradeAlt(x, y, w, h, w > 150 && h > 120);
         return;
     }
     let rad = atanf(s_v[V_GRADE] / 100.0);
@@ -2520,11 +3151,7 @@ function wIncline(x, y, w, h) {
     header(x, y, w, w < 100 ? (deg > 2.0 ? "CLIMB" : (deg < -2.0 ? "DESCENT" : "GRADE")) : st,
            fabsf(deg) > 6.0 ? theme.kSevAdv : s_cDim);
     txt(b, x + theme.kPadX - 1, y + h - (hero ? 10 : 7), BL_DATUM, hero ? FONT_HERO : FONT_VALUE, ink);
-    if (hero) {
-        let altM = 44330.0 * (1.0 - powf(D.baroKpa / 101.325, 0.1903));
-        b = __snprintf( (24), "ALT %d M", ~~altM);
-        txt(b, x + w - theme.kPadX, y + h - 12, BR_DATUM, FONT_LABEL, s_cLab);
-    }
+    gradeAlt(x, y, w, h, hero);
 }
 function wPower(x, y, w, h) {
     let b = "";
@@ -2726,8 +3353,8 @@ function wRetune(x, y, w, h) {
     for (let r = ~~(0); r <= rows; r++) spr.drawFastHLine(gx, Y(gy + ~~(r * ch)), gw, col(theme.kWire));
     for (let c = ~~(0); c <= cols; c++) spr.drawFastVLine(gx + ~~(c * cw), Y(gy), gh, col(theme.kWire));
     spr.drawRect(gx + ~~(scan * cw), Y(gy), ~~cw + 1, gh + 1, col(theme.kRedDim));
-    header(x, y, w, "RETUNE " + DOT + " OFFLINE", theme.kSevAdv);
-    txt("RETUNE", x + theme.kPadX - 1, y + 46, BL_DATUM, FONT_TITLE, s_cInk);
+    header(x, y, w, "REMAP " + DOT + " OFFLINE", theme.kSevAdv);
+    txt("REMAP", x + theme.kPadX - 1, y + 46, BL_DATUM, FONT_TITLE, s_cInk);
     txt("LIVE ECU MAPS OVER OBD", x + w - theme.kPadX, y + 43, BR_DATUM, FONT_LABEL, s_cLab);
     txt("NOT YET " + DOT + " COMING WITH THE L SWAP", x + theme.kPadX, y + h - 12, ML_DATUM, FONT_LABEL, s_cLab);
 }
@@ -2819,7 +3446,7 @@ function brickKey(i) {
                         if (s_now - s_gearSwapMs < ~~theme.kGearSwapMs + 40) k = mix(k, ~~(s_now / 16)); break;
         case W_GFORCE:  k = mix(k, s_gLatOnly); k = mix(k, q(s_v[V_LAT], 0.02)); k = mix(k, q(s_v[V_LONG], 0.02)); k = mix(k, s_gSeq); break;
         case W_ALT:     k = mix(k, D.baroOk); k = mix(k, ~~lroundf(s_alt)); k = mix(k, ~~(s_altRate * 4.0)); k = mix(k, s_sparkSeq); break;
-        case W_INCLINE: k = mix(k, I.gradeOk); k = mix(k, q(s_v[V_GRADE], 0.15)); k = mix(k, q(D.baroKpa, 0.1)); break;
+        case W_INCLINE: k = mix(k, ~~lroundf(s_alt)); k = mix(k, I.gradeOk); k = mix(k, q(s_v[V_GRADE], 0.15)); k = mix(k, q(D.baroKpa, 0.1)); break;
         case W_POWER:   k = mix(k, ~~lroundf(s_v[V_HP])); break;
         case W_NOTES:   k = mix(k, s_noteHash); k = mix(k, s_noteN);
                         for (let r = ~~(0); r < s_noteN; r++) {          
@@ -2859,22 +3486,26 @@ function drawInfoBar() {
     s_alpha = 1.0;
     let cy = ~~(y0 + theme.kInfoBarH / 2);
     
+    
+    let inSet = shell.settingsOpen();
     let px = ~~(theme.kScreenW - theme.kMargin - 4);
-    for (let p = ~~(PRESET_COUNT - 1); p >= 0; p--) {
-        let pw = ~~((p == s_preset) ? 12 : 4);
-        px -= pw;
-        spr.fillRoundRect(px, Y(cy - 1), pw, 3, 1, p == s_preset ? theme.kAmber : theme.kWireHi);
-        px -= 4;
+    if (!inSet) {
+        for (let p = ~~(PRESET_RETUNE - 1); p >= 0; p--) {
+            let pw = ~~((p == s_preset) ? 12 : 4);
+            px -= pw;
+            spr.fillRoundRect(px, Y(cy - 1), pw, 3, 1, p == s_preset ? theme.kAmber : theme.kWireHi);
+            px -= 4;
+        }
     }
-    if (s_preset == PRESET_DYNAMIC) {                        
-        spr.fillCircle(px - 4, Y(cy), 2, s_smart ? theme.kAmber : theme.kWireHi);
-        px -= 10;
-    }
-    let toastOn = s_toast[0] && (s_now - s_toastMs) < ~~theme.kPresetToastMs;
+    let toastOn = s_toast[0] && (s_now - s_toastMs) < s_toastDur;
     let tx = ~~(theme.kMargin + 2);
     let onCard = notesCardShown() && I.topMsg < MSG_COUNT && I.topPrio >= 4;
-    if (s_menu && !toastOn) {
-        txt("A " + DOT + " NEXT    B " + DOT + " SELECT    A+B " + DOT + " CLOSE", tx, cy, ML_DATUM, FONT_LABEL, theme.kLabel);
+    if (inSet && !toastOn) {                                   
+        let r = ~~(shell.selectedRow());
+        let h = shell.rowLocked(r) ? "PARK TO CHANGE THIS" : shell.rowHint(r);
+        if (shell.section() == SEC_QUICK && !shell.armed()) h = "MORE SETTINGS WHEN PARKED";
+        if (shell.armed()) h = "HOLD B TO CONFIRM " + DOT + " ANY OTHER PRESS CANCELS";
+        txt(h, tx, cy, ML_DATUM, FONT_LABEL, shell.armed() ? theme.kSevCrit : theme.kLabel);
     } else if (toastOn) {
         s_alpha = easeOutCubic((s_now - s_toastMs) / +theme.kInfoSlideMs);
         txt(s_toast, tx + ~~((1.0 - s_alpha) * 14), cy, ML_DATUM, FONT_LABEL, theme.kAmber);
@@ -2901,10 +3532,10 @@ function infoKey() {
     let k = ~~(mix(I.topMsg, I.activeCount));
     if (I.topMsg < MSG_COUNT) for (let i = ~~(0); i < 30 && I.msgs[I.topMsg].text.charCodeAt(i); i++) k = mix(k, I.msgs[I.topMsg].text.charCodeAt(i));
     if (s_now - s_infoMs < ~~theme.kInfoSlideMs + 40) k = mix(k, ~~(s_now / 16));
-    let toastOn = s_toast[0] && (s_now - s_toastMs) < ~~theme.kPresetToastMs;
-    k = mix(k, toastOn); if (toastOn) { for (let i = ~~(0); s_toast[i]; i++) k = mix(k, s_toast[i]);
+    let toastOn = s_toast[0] && (s_now - s_toastMs) < s_toastDur;
+    k = mix(k, toastOn); if (toastOn) { k = mix(k, s_toastMs); for (let i = ~~(0); s_toast[i]; i++) k = mix(k, s_toast[i]);
         if (s_now - s_toastMs < ~~theme.kInfoSlideMs + 40) k = mix(k, ~~(s_now / 16)); }
-    k = mix(k, s_smart); k = mix(k, s_preset); k = mix(k, notesCardShown()); k = mix(k, s_menu);
+    k = mix(k, s_preset); k = mix(k, notesCardShown()); k = mix(k, shell.settingsOpen());
     return k;
 }
 function drawSplash() {
@@ -2984,113 +3615,243 @@ function drawSplash() {
 }
 let s_blLive = false;
 let s_blFadeMs = ~~(0);
+let s_blDuty = ~~(-1);
+function dutyNow() {
+    let st = ~~(settings.value(S_BRIGHT));
+    let d = ~~(kBrightDuty[st < 0 ? 0 : (st > 4 ? 4 : st)]);
+    if (shell.peekLeftMs() < ~~kPeekDimMs) d = ~~(d / 2);   
+    return d;
+}
 function backlightBoot(now) {
     if (s_blLive) return;
     if (!s_blFadeMs) s_blFadeMs = now | 1;
     let f = clamp01((now - s_blFadeMs) / 250.0);
-    backlight(~~(kBrightDuty[s_brightStep] * f * f + 0.5));
+    backlight(~~(dutyNow() * f * f + 0.5));
     if (f >= 1.0) s_blLive = true;
 }
+function backlightService(now) {
+    if (!s_blLive) { backlightBoot(now); return; }
+    let d = ~~(dutyNow());
+    if (d != s_blDuty) backlight(d);
+}
 function backlight(duty) {
+    s_blDuty = duty;
 
     ledcWrite(PIN_TFT_BACKLIGHT, duty);
 
     ledcWrite(BL_LEDC_CHANNEL, duty);
 
 }
-let kMenuRows = ~~(6);
-function menuTitle(r) {
-    switch (r) {
-        case 0: return "BRIGHTNESS";  case 1: return "LEVEL IMU";  case 2: return "RESET TRIP";
-        case 3: return "RECORDINGS";  case 4: return "SYSTEM";     default: return "EXIT";
+let s_legendPoked = false;
+let s_lgA = "";
+let s_lgB = "";
+let s_lgAc = ~~(0), s_lgBc = ~~(0);
+let s_lgAf = 0.0, s_lgBf = 0.0;
+let s_lgAk = ~~(0), s_lgBk = ~~(0);
+function legendResolve() {
+    let ha = ~~(inputs.heldMs(0, s_now)), hb = ~~(inputs.heldMs(1, s_now));
+    let aT = ~~(shell.resolve(EV_A_SHORT)), aH = ~~(shell.resolve(EV_A_LONG));
+    let bT = ~~(shell.resolve(EV_B_SHORT)), bH = ~~(shell.resolve(EV_B_LONG));
+    if (aT == ACT_REFUSE) aT = ACT_NONE;
+    if (bT == ACT_REFUSE) bT = ACT_NONE;
+    s_lgAf = ha >= ~~kLegendPeekMs ? clamp01(ha / +BTN_LONG_MS) : 0.0;
+    s_lgBf = hb >= ~~kLegendPeekMs ? clamp01(hb / +BTN_LONG_MS) : 0.0;
+    if (s_lgAf > 0.0)       { s_lgA = shell.actLabel(aH); s_lgAc = theme.kAmber; s_lgAk = 100 + aH; }
+    else if (aT != ACT_NONE) { s_lgA = shell.actLabel(aT); s_lgAc = theme.kAmber; s_lgAk = aT; }
+    else if (aH != ACT_NONE) { s_lgA = shell.actLabel(aH); s_lgAc = theme.kLabel; s_lgAk = 200 + aH; }
+    else                     { s_lgA = "";                  s_lgAc = theme.kWire;  s_lgAk = 0; }
+    if (shell.settingsOpen() && shell.armed()) { s_lgB = "HOLD"; s_lgBc = theme.kSevCrit; s_lgBk = 300; }
+    else if (s_lgBf > 0.0)  { s_lgB = shell.actLabel(bH); s_lgBc = theme.kAmber; s_lgBk = 100 + bH; }
+    else if (bT != ACT_NONE) { s_lgB = shell.actLabel(bT); s_lgBc = theme.kAmber; s_lgBk = bT; }
+    else if (bH != ACT_NONE) { s_lgB = shell.actLabel(bH); s_lgBc = theme.kLabel; s_lgBk = 200 + bH; }
+    else                     { s_lgB = "";                  s_lgBc = theme.kWire;  s_lgBk = 0; }
+}
+function legendAlpha() {
+    if (shell.settingsOpen()) { s_legendVis = true; return 1.0; }
+    let mode = ~~(settings.value(S_HINTS));
+    if (mode == HINTS_OFF) { s_legendVis = false; return 0.0; }
+    if (s_lgAf > 0.0 || s_lgBf > 0.0) { s_legendMs = s_now; s_legendPoked = true; }   
+    let always = mode == HINTS_ALWAYS && s_preset != PRESET_DYNAMIC;
+    let since = ~~(~~(s_now - s_legendMs));
+    let on = always || (s_legendPoked && since < kLegendHoldMs + kLegendOutMs);
+    if (!on) { s_legendVis = false; return 0.0; }
+    if (!s_legendVis) { s_legendVis = true; s_legendOnMs = s_now; }
+    let a = clamp01((s_now - s_legendOnMs) / +kLegendInMs);
+    if (!always && since > kLegendHoldMs) a *= 1.0 - clamp01((since - kLegendHoldMs) / +kLegendOutMs);
+    return a;
+}
+function chipKey(a) {
+    if (a <= 0.0) return 1;
+    let k = ~~(mix(mix(7, q(a, 0.125)), q(s_lgAf, 0.0834)));
+    k = mix(k, q(s_lgBf, 0.0834)); k = mix(k, s_lgAk); k = mix(k, s_lgBk);
+    k = mix(k, s_lgAc); k = mix(k, s_lgBc); k = mix(k, R.active);
+    return k;
+}
+function ring(cx, cy, r, c, f, a, fill) {
+    spr.drawCircle(cx, Y(cy), r, blend(fill, c, a));
+    spr.drawCircle(cx, Y(cy), r - 1, blend(fill, c, a * 0.45));
+    if (f > 0.02) {                                         
+        let end = ~~(180 + ~~(f * 359.0));
+        let ir = ~~(r - 2 > 0 ? r - 2 : 0);
+        let c2 = ~~(blend(fill, theme.kAmber, a));
+        if (end <= 360) spr.drawArc(cx, Y(cy), r + 1, ir, 180, end, c2, fill, true);
+        else {
+            spr.drawArc(cx, Y(cy), r + 1, ir, 180, 360, c2, fill, true);
+            spr.drawArc(cx, Y(cy), r + 1, ir, 0, end - 360, c2, fill, true);
+        }
     }
 }
-let s_menuBuf = "";
-function menuSub(r) {     
-    switch (r) {
-        case 0: s_menuBuf = __snprintf( (32), "%d / 5", s_brightStep + 1); break;
-        case 1: s_menuBuf = __snprintf( (32), "%s", S.imuId ? (S.fwdLearned ? "PARK FLAT " + DOT + " B" : "PARK FLAT " + DOT + " FWD LEARNING") : "IMU MISSING"); break;
-        case 2: if (I.kmplTrip > 0.0) s_menuBuf = __snprintf( (32), "AVG %.1f KM/L", I.kmplTrip); else s_menuBuf = __snprintf( (32), "AVG --"); break;
-        case 3: if (S.fsOk) s_menuBuf = __snprintf( (32), "%d RUN%s " + DOT + " %luK FREE", S.runs, S.runs == 1 ? "" : "S", ~~S.freeKB);
-                else s_menuBuf = __snprintf( (32), "STORAGE ERROR"); break;
-        case 4: if (S.canBitrate) s_menuBuf = __snprintf( (32), "V" + FW_VERSION + " " + DOT + " ECU %luK %03X", ~~(S.canBitrate / 1000), S.canReqId);
-                else s_menuBuf = __snprintf( (32), "V" + FW_VERSION + " " + DOT + " ECU SEARCHING"); break;
-        default: s_menuBuf = __snprintf( (32), "A+B"); break;
-    }
-    return s_menuBuf;
+function drawLegend(a) {
+    if (a <= 0.0 || s_bandY != 0) return;                   
+    let base = ~~(shell.settingsOpen() ? theme.kBg : theme.kSurface);
+    let fill = ~~(blend(base, theme.kSurfaceHi, a));
+    spr.fillRoundRect(kChipX, Y(kChipY), kChipW, kChipH, 3, fill);
+    spr.drawRoundRect(kChipX, Y(kChipY), kChipW, kChipH, 3, blend(base, theme.kWire, a));
+    s_cFill = fill; s_cFill2 = fill; s_tileY = kChipY; s_tileH = kChipH; s_alpha = a;
+    ring(305, 12, 5, s_lgAc, s_lgAf, a, fill);               
+    txt(s_lgA, 297, 12, MR_DATUM, FONT_LABEL, s_lgAc);
+    ring(273, 22, 3, s_lgBc, s_lgBf, a, fill);               
+    txt(s_lgB, 279, 22, ML_DATUM, FONT_LABEL, s_lgBc);
+    s_alpha = 1.0;
 }
-function menuKeyNow() {
-    let k = ~~(mix(s_menuSel, s_brightStep));
-    for (let r = ~~(0); r < kMenuRows; r++) { let b = menuSub(r); for (let i = ~~(0); b[i]; i++) k = mix(k, b[i]); }
+function firstLegend(now) {
+    if (settings.value(S_SEENMAP) >= kButtonMapVersion) return;
+    settings.setValue(S_SEENMAP, kButtonMapVersion, now);
+    s_legendMs = now + 5000; s_legendPoked = true;           
+    s_toast = __snprintf( (40), "NEW BUTTONS " + DOT + " SEE TOP RIGHT");
+    s_toastMs = now; s_toastDur = 5000;
+}
+let s_rowBuf = "";
+let s_hdrBuf = "";
+function altHeader() {                             
+    if (!D.baroOk) s_hdrBuf = __snprintf( (48), "NO BAROMETER");
+    else s_hdrBuf = __snprintf( (48), "NOW %s " + DOT + " REF %.1f HPA " + DOT + " %s", altText(s_alt), settings.seaLevelKpa() * 10.0, slpTag());
+    return s_hdrBuf;
+}
+function rowValue(r) {
+    if (shell.rowLocked(r)) return "PARKED";
+    switch (r) {
+        case ROW_ALT:
+            if (!D.baroOk) s_rowBuf = __snprintf( (40), "NO BAROMETER");
+            else s_rowBuf = __snprintf( (40), "%s " + DOT + " %s", altText(s_alt), slpTag());
+            break;
+        case ROW_REC:
+            if (R.active) s_rowBuf = __snprintf( (40), "REC " + DOT + " RUN %d", ~~R.run);
+            else if (S.fsOk) s_rowBuf = __snprintf( (40), "%luK FREE", ~~S.freeKB);
+            else s_rowBuf = __snprintf( (40), "STORAGE ERROR");
+            break;
+        case ROW_DISP:  s_rowBuf = __snprintf( (40), "BRIGHT %d/5", ~~settings.value(S_BRIGHT) + 1); break;
+        case ROW_CAR:   s_rowBuf = __snprintf( (40), "%s", S.imuId ? (S.fwdLearned ? "IMU OK" : "FWD LEARNING") : "IMU MISSING"); break;
+        case ROW_SYS:   s_rowBuf = __snprintf( (40), "V" + FW_VERSION); break;
+        case ROW_REMAP: s_rowBuf = __snprintf( (40), "OFFLINE"); break;
+        case ROW_HOME:  s_rowBuf = __snprintf( (40), "SET %d M", ~~lroundf(settings.homeElevationM())); break;
+        case ROW_TRIM:  s_rowBuf = __snprintf( (40), "B +10 " + DOT + " HOLD -10"); break;
+        case ROW_STD:   s_rowBuf = __snprintf( (40), "%s", settings.value(S_SLP) ? "1013 HPA" : "IN USE"); break;
+        case ROW_STORAGE:
+            if (S.fsOk) s_rowBuf = __snprintf( (40), "%luK " + DOT + " ~%d H " + DOT + " %d RUNS", ~~S.freeKB,
+                                 ~~(S.freeKB * 1024 / 1008000), ~~S.runs);       
+            else s_rowBuf = __snprintf( (40), "STORAGE ERROR");
+            break;
+        case ROW_LAP:
+            if (R.active) s_rowBuf = __snprintf( (40), "%d MARKED", ~~R.markers);
+            else s_rowBuf = __snprintf( (40), "WHILE RECORDING");
+            break;
+        case ROW_BRIGHT: return settings.valueText(S_BRIGHT);
+        case ROW_LEDB:   return settings.valueText(S_LEDB);
+        case ROW_HINTS:  return settings.valueText(S_HINTS);
+        case ROW_AUTOON: return settings.valueText(S_AUTOON);
+        case ROW_LEVEL:  s_rowBuf = __snprintf( (40), "%s", S.imuId ? "PARK FLAT" : "IMU MISSING"); break;
+        case ROW_TRIP:
+            if (I.kmplTrip > 0.0) s_rowBuf = __snprintf( (40), "AVG %.1f KM/L", I.kmplTrip);
+            else s_rowBuf = __snprintf( (40), "AVG --");
+            break;
+        case ROW_ABOUT:
+            if (shell.aboutPage() == 0) s_rowBuf = __snprintf( (40), "V" + FW_VERSION + " " + DOT + " %s", __DATE__);
+            else if (shell.aboutPage() == 1) {
+                if (S.canBitrate) s_rowBuf = __snprintf( (40), "ECU %luK %03X LIVE", ~~(S.canBitrate / 1000), S.canReqId);
+                else s_rowBuf = __snprintf( (40), "ECU NOT CONNECTED");
+            } else s_rowBuf = __snprintf( (40), "IMU %s " + DOT + " BARO %s", S.imuId ? (S.fwdLearned ? "LVL FWD" : "LVL") : "--",
+                            S.baroId == 0x60 ? "BME280" : (S.baroId ? "BMP280" : "--"));
+            break;
+        case ROW_RESET: s_rowBuf = __snprintf( (40), "KEEPS IMU + RUNS"); break;
+        default: s_rowBuf = __snprintf( (40), " "); break;
+    }
+    return s_rowBuf;
+}
+function settingsKey() {
+    let k = ~~(mix(mix(mix(shell.section(), shell.selected()), shell.armed()), shell.parked()));
+    k = mix(k, shell.aboutPage());
+    for (let i = ~~(0); i < S_COUNT; i++) k = mix(k, settings.value(i));
+    k = mix(k, D.baroOk); k = mix(k, ~~lroundf(s_alt)); k = mix(k, R.active); k = mix(k, R.run); k = mix(k, R.markers);
+    k = mix(k, S.freeKB / 4); k = mix(k, S.runs); k = mix(k, S.fsOk); k = mix(k, S.imuId); k = mix(k, S.fwdLearned);
+    k = mix(k, S.canBitrate / 1000); k = mix(k, q(I.kmplTrip, 0.1));
+    if (shell.armed()) k = mix(k, (s_now - shell.armedMs()) / 100);
     return k;
 }
 function menuAnimating() {
-    return (s_now - s_menuMs) < ~~(theme.kMoveMs + kMenuRows * theme.kStaggerMs + 50) ||   
-           (s_now - s_menuSelMs) < ~~theme.kLitBlendMs + 50;                              
+    let n = ~~(shell.rowCount(shell.section()));
+    return (s_now - s_menuMs) < ~~(theme.kMoveMs + n * theme.kStaggerMs + 50) ||   
+           (s_now - s_menuSelMs) < ~~theme.kLitBlendMs + 50;                     
 }
-function drawMenu() {
+function drawSettings() {
     spr.fillSprite(theme.kBg);
+    let sec = ~~(shell.section());
+    
+    if (s_bandY == 0) {
+        s_cFill = theme.kBg; s_cFill2 = theme.kBg; s_tileY = 0; s_tileH = 30;
+        s_alpha = easeOutCubic((s_now - s_menuMs) / +theme.kMoveMs);
+        txt(shell.sectionTitle(sec), theme.kMargin + 4, sec == SEC_ALT ? 6 : 11, TL_DATUM, FONT_LABEL, theme.kAmber);
+        if (sec == SEC_ALT) txt(altHeader(), theme.kMargin + 4, 18, TL_DATUM, FONT_LABEL, theme.kLabel);
+        s_alpha = 1.0;
+    }
     let num = "";
-    for (let r = ~~(0); r < kMenuRows; r++) {
-        let h = ~~(31);
-        let y = ~~(theme.kMargin + r * (h + 4));
+    let n = ~~(shell.rowCount(sec));
+    for (let r = ~~(0); r < n; r++) {
+        let h = ~~(27);
+        let y = ~~(31 + r * (h + 4));
         if (y > s_bandY + theme.kBandH || y + h < s_bandY) continue;
         let e = easeOutCubic((~~(s_now - s_menuMs) - r * theme.kStaggerMs) / +theme.kMoveMs);
         if (e <= 0.0) continue;
+        let row = ~~(shell.rowAt(sec, r));
+        let arm = shell.armed() && r == shell.selected();
+        let locked = shell.rowLocked(row);
         let x = ~~(theme.kMargin + ~~((1.0 - e) * 24)), w = ~~(theme.kScreenW - 2 * theme.kMargin);
         let sel = clamp01((s_now - s_menuSelMs) / +theme.kLitBlendMs);
         let on = r == s_menuSel ? sel : (r == s_menuPrevSel ? 1.0 - sel : 0.0);
         let base = ~~(blend(theme.kSurface, theme.kBg, r * 0.07));          
-        let top = ~~(blend(theme.kBg, blend(base, theme.kCoral, on), e));
-        let bot = ~~(blend(theme.kBg, blend(base, theme.kCoralDeep, on), e));
+        let hiT = ~~(arm ? theme.kRed : theme.kCoral), hiB = ~~(arm ? theme.kRedDim : theme.kCoralDeep);
+        let top = ~~(blend(theme.kBg, blend(base, hiT, on), e));
+        let bot = ~~(blend(theme.kBg, blend(base, hiB, on), e));
         tileBody(x, y, w, h, top, bot);
         s_cFill = top; s_cFill2 = bot; s_tileY = y; s_tileH = h; s_alpha = e;
         if (on > 0.5) {
             s_bx = x; s_by = y; s_bw = w; s_bh = h;
-            hatch(x + ~~(w / 2), y + 4, ~~(w / 2) - 6, h - 8, blend(bot, theme.kCoralDeep, 0.35));
+            hatch(x + ~~(w / 2), y + 4, ~~(w / 2) - 6, h - 8, blend(bot, hiB, 0.35));
             spr.setViewport(0, 0, theme.kScreenW, theme.kBandH, false);
         }
         let ink = ~~(blend(theme.kAmber, theme.kInk, on)), lab = ~~(blend(theme.kLabel, theme.kInk, on));
+        if (locked) { ink = blend(ink, top, 0.5); lab = blend(lab, top, 0.5); }
         num = __snprintf( (4), "%02d", r + 1);
-        txt(num, x + 10, y + ~~(h / 2), ML_DATUM, FONT_LABEL, blend(theme.kLabel, theme.kInk, on));
-        txt(menuTitle(r), x + 34, y + ~~(h / 2) + 1, ML_DATUM, FONT_TEXT, ink);
-        txt(menuSub(r), x + w - 10, y + ~~(h / 2), MR_DATUM, FONT_LABEL, lab);
+        txt(num, x + 10, y + ~~(h / 2), ML_DATUM, FONT_LABEL, lab);
+        txt(shell.rowTitle(row), x + 34, y + ~~(h / 2) + 1, ML_DATUM, FONT_TEXT, ink);
+        txt(arm ? "HOLD B" : rowValue(row), x + w - 10, y + ~~(h / 2), MR_DATUM, FONT_LABEL, lab);
+        if (arm) {                                           
+            let left = 1.0 - clamp01((s_now - shell.armedMs()) / +kArmMs);
+            let bw = ~~(~~((w - 16) * left));
+            if (bw > 0) spr.fillRect(x + 8, Y(y + h - 3), bw, 2, theme.kRedHot);
+        }
     }
     s_alpha = 1.0;
+    drawLegend(1.0);
     drawInfoBar();
-}
-function menuToggle(now) {
-    s_now = now;
-    if (inSplash(now)) return;
-    endSplash();
-    s_menu = !s_menu;
-    s_menuMs = s_menuSelMs = now;
-    s_menuSel = s_menuPrevSel = 0;
-    s_menuKey = 0;
-    if (!s_menu) { s_brickCount = 0; rebuild(false); }   
-    s_forceFull = true;
-}
-function menuOpen() { return s_menu; }
-function menuNext(now) {
-    s_menuPrevSel = s_menuSel;
-    s_menuSel = (s_menuSel + 1) % kMenuRows;
-    s_menuSelMs = now;
-}
-function menuSelect(now) {
-    s_menuSelMs = now - theme.kLitBlendMs;   
-    s_menuMs = s_menuMs;                      
-    switch (s_menuSel) {
-        case 0: s_brightStep = (s_brightStep + 1) % 5; backlight(kBrightDuty[s_brightStep]); return MENU_BRIGHTNESS;
-        case 1: return MENU_LEVEL;
-        case 2: return MENU_TRIP;
-        case 5: menuToggle(now); return MENU_EXIT;
-        default: return MENU_NONE;
-    }
 }
 function setStatus(st) { S = __clone(st); }
 function setRun(r) { R = __clone(r); }
-function brightnessStep() { return s_brightStep; }
-function setBrightnessStep(st) { s_brightStep = st < 5 ? st : 4; if (s_on && s_blLive) backlight(kBrightDuty[s_brightStep]); }
+function recording() { return R.active; }
+function baroValid() { return D.baroOk && s_altInit && isfinite(s_baroMean) && s_baroMean > 30.0; }
+function baroMeanKpa() { return s_baroMean; }
+function altitudeM() { return s_alt; }
+function legendPoke(now) { s_legendMs = now; s_legendPoked = true; }
 function begin() {
     tft.init();
     tft.setRotation(TFT_ROTATION);
@@ -3102,13 +3863,17 @@ function begin() {
     ledcAttachPin(PIN_TFT_BACKLIGHT, BL_LEDC_CHANNEL);
 
     backlight(0);                       
+    s_litShown = settings.value(S_AUTOON) != 0;
+    if (!s_litShown) {                  
+        tft.writecommand(0x28);         
+        tft.writecommand(0x10);         
+    }
     spr.setColorDepth(16);
     spr.createSprite(theme.kScreenW, theme.kBandH);
     spr.setCallback(pixelUnder);
     for (let i = ~~(0); i < V_COUNT; i++) s_v[i] = 0.0;
     for (let k = ~~(0); k < kGSeg; k++) s_gPeak[k] = 0.0;
     for (let w = ~~(0); w < W_COUNT; w++) for (let k = ~~(0); k < kSpark; k++) s_spark[w][k] = 0.0;
-    s_on = true;
     s_preset = PRESET_DYNAMIC;
     s_brickCount = 0;
     rebuild(false);
@@ -3116,13 +3881,17 @@ function begin() {
 function endSplash() {
     if (!s_splash) return;
     s_splash = false;
-    if (!s_blLive) { s_blLive = true; if (s_on) backlight(kBrightDuty[s_brightStep]); }   
+    if (!s_blLive) { s_blLive = true; backlight(dutyNow()); }   
     s_preset = PRESET_DYNAMIC;
     collectNotes();
     s_brickCount = 0;                             
     rebuild(false);
+    firstLegend(s_now);
 }
-function startSplash(now) { s_splash = true; s_splashMs = now; }
+function startSplash(now) {
+    if (!settings.value(S_AUTOON)) return;       
+    s_splash = true; s_splashMs = now;
+}
 function inSplash(now) { return s_splash && (now - s_splashMs) < ~~theme.kSplashMs; }
 function skipSplash(now) { if (s_splash) s_splashMs = now - theme.kSplashMs; }
 function nextPreset(now) {
@@ -3130,31 +3899,33 @@ function nextPreset(now) {
     if (inSplash(now)) return;
     endSplash();
     if (I.topMsg < MSG_COUNT && I.topPrio >= 9) { toast("ALERT " + DOT + " B TO ACKNOWLEDGE", now); return; }
-    s_preset = (s_preset + 1) % PRESET_COUNT;
-    if (s_preset == PRESET_MORE && !ranked()) s_preset = (s_preset + 1) % PRESET_COUNT;   
+    s_preset = s_preset >= PRESET_RETUNE - 1 ? PRESET_DYNAMIC : s_preset + 1;
     rebuild(true);
     toast(presetName(s_preset), now);
 }
-function preset() { return s_preset; }
-function toggleSmart(now) {
-    s_smart = !s_smart;
+function home(now) {
     s_now = now;
-    if (!inSplash(now)) endSplash();
-    if (s_preset == PRESET_MORE && !s_smart) s_preset = PRESET_DYNAMIC;   
-    if ((s_preset == PRESET_DYNAMIC || s_preset == PRESET_MORE) && !s_splash) rebuild(true);   
-    toast(s_smart ? "SMART RANKING " + DOT + " ON" : "SMART RANKING " + DOT + " OFF", now);
+    if (inSplash(now)) return;
+    endSplash();
+    if (s_preset == PRESET_DYNAMIC) return;       
+    s_preset = PRESET_DYNAMIC;
+    rebuild(true);
+    toast(presetName(s_preset), now);
 }
-function smart() { return s_smart; }
-function setScreenOn(on) {
-    s_on = on;
-    backlight(on ? kBrightDuty[s_brightStep] : 0);
-    if (!on) tft.fillScreen(TFT_BLACK);
-    s_forceFull = true;
+function showPage(p, now) {
+    s_now = now;
+    if (inSplash(now)) return;
+    endSplash();
+    if (p >= PRESET_COUNT || p == s_preset) return;
+    s_preset = p;
+    rebuild(true);
+    toast(presetName(p), now);
 }
-function screenOn() { return s_on; }
+function preset() { return s_preset; }
 function toast(t, now) {
-    s_toast = __snprintf( (28), "%s", t);
+    s_toast = __snprintf( (40), "%s", t);
     s_toastMs = now;
+    s_toastDur = theme.kPresetToastMs;
 }
 function prePass() {
     {   
@@ -3169,10 +3940,13 @@ function prePass() {
     }
     s_v[V_GRADE] = smoothTo(s_v[V_GRADE], I.gradePct, 0.30);
     if (D.baroOk && isfinite(D.baroKpa) && D.baroKpa > 30.0) {
-        let a = 44330.0 * (1.0 - powf(D.baroKpa / vehicle.kSeaLevelKpa, 0.1903));
-        if (!s_altInit) { s_alt = a; s_altRate = 0.0; s_altInit = true; }
+        let slp = ~~(settings.value(S_SLP));
+        let a = settings.altitudeFor(D.baroKpa, settings.seaLevelKpa());
+        if (!s_altInit) { s_alt = a; s_altRate = 0.0; s_baroMean = D.baroKpa; s_slpSeen = slp; s_altInit = true; }
+        if (slp != s_slpSeen) { s_slpSeen = slp; s_alt = a; s_altRate = 0.0; }   
         let prev = s_alt;
         s_alt = smoothTo(s_alt, a, 1.0);                    
+        s_baroMean = smoothTo(s_baroMean, D.baroKpa, 1.0);
         if (s_dt > 0.0) s_altRate = smoothTo(s_altRate, (s_alt - prev) / s_dt, 3.0);
     } else s_altInit = false;
     s_v[V_ECT]   = smoothTo(s_v[V_ECT],   D.coolantC, 0.50);
@@ -3251,18 +4025,42 @@ function prePass() {
 }
 let s_abort = false;
 function interrupt() { s_abort = true; }
+function panelSleep() {
+    backlight(0);
+    s_blLive = false; s_blFadeMs = 0;
+    tft.writecommand(0x28);             
+    tft.writecommand(0x10);             
+}
 function render(d, ins, now) {
     s_abort = false;
     D = __clone(d); I = __clone(ins);
     s_dt = (now - s_lastNow) / 1000.0;
     if (s_dt > 0.2) s_dt = 0.2;
     s_lastNow = now; s_now = now;
-    if (I.topMsg < MSG_COUNT && I.topPrio >= 8 &&
-        (I.topMsg != s_wokeMsg || I.msgs[I.topMsg].sinceMs != s_wokeSince)) {
-        s_wokeMsg = I.topMsg; s_wokeSince = I.msgs[I.topMsg].sinceMs;
-        if (!s_on) setScreenOn(true);                  
+
+    
+    shell.tick(D, I, now);
+    let lit = shell.lit();
+    revled.setDark(!lit);
+    if (lit != s_litShown) {
+        s_litShown = lit;
+        if (!lit) panelSleep();
+        else { tft.writecommand(0x11); s_waking = true; s_wakeMs = now; }   
     }
-    if (!s_on) return;
+    if (!lit) return;                                  
+    if (s_waking) {
+        if (now - s_wakeMs < 120) return;              
+        tft.writecommand(0x29);                        
+        s_waking = false;
+        s_altInit = false;                             
+        s_splash = false;
+        s_brickCount = 0;
+        rebuild(false);                                
+        s_blLive = false; s_blFadeMs = 0;              
+        s_menuKey = 0;
+        s_forceFull = true;
+        firstLegend(now);
+    }
 
     if (s_splash) {
         if (inSplash(now)) {
@@ -3278,22 +4076,39 @@ function render(d, ins, now) {
 
     prePass();
 
-    if (s_menu) {
-        if (I.topMsg < MSG_COUNT && I.topPrio >= 9) { menuToggle(now); toast("ALERT", now); }   
-        else if (s_now - (s_menuSelMs > s_menuMs ? s_menuSelMs : s_menuMs) > 15000) menuToggle(now);   
-        else {
-            let mk = ~~(mix(menuKeyNow(), infoKey()));
-            if (s_forceFull || menuAnimating() || mk != s_menuKey) {
-                for (s_bandY = 0; s_bandY < theme.kScreenH; s_bandY += theme.kBandH) {
-                    if (s_abort) { s_forceFull = true; return; }   
-                    drawMenu();
-                    spr.pushSprite(0, s_bandY);
-                }
-            }
-            s_menuKey = mk;
-            s_forceFull = false;
-            return;
+    
+    let open = shell.settingsOpen();
+    if (open != s_setShown) {
+        s_setShown = open;
+        s_menuMs = s_menuSelMs = now;
+        s_secShown = shell.section();
+        s_menuSel = s_menuPrevSel = shell.selected();
+        s_menuKey = 0;
+        s_forceFull = true;
+        if (!open) { s_brickCount = 0; rebuild(false); }   
+    }
+    if (open) {
+        if (shell.section() != s_secShown) {
+            s_secShown = shell.section();
+            s_menuMs = s_menuSelMs = now;
+            s_menuSel = s_menuPrevSel = shell.selected();
+        } else if (shell.selected() != s_menuSel) {
+            s_menuPrevSel = s_menuSel; s_menuSel = shell.selected(); s_menuSelMs = now;
         }
+        legendResolve();
+        s_legendVis = true; s_legendOnMs = now;          
+        let mk = ~~(mix(mix(settingsKey(), infoKey()), chipKey(1.0)));
+        if (s_forceFull || menuAnimating() || mk != s_menuKey) {
+            for (s_bandY = 0; s_bandY < theme.kScreenH; s_bandY += theme.kBandH) {
+                if (s_abort) { s_forceFull = true; return; }   
+                drawSettings();
+                spr.pushSprite(0, s_bandY);
+            }
+        }
+        s_menuKey = mk;
+        s_forceFull = false;
+        backlightService(now);
+        return;
     }
 
     let exiting = s_oldCount > 0 && (now - s_exitMs) < ~~theme.kExitMs;
@@ -3347,9 +4162,15 @@ function render(d, ins, now) {
     let ik = ~~(infoKey());
     let infoDirty = full || ik != s_infoKey;
     s_infoKey = ik;
+    
+    legendResolve();
+    let la = legendAlpha();
+    let ck = ~~(chipKey(la));
+    let chipDirty = ck != s_chipKey;
+    s_chipKey = ck;
 
     for (s_bandY = 0; s_bandY < theme.kScreenH; s_bandY += theme.kBandH) {
-        if (s_abort) { s_forceFull = true; return; }   
+        if (s_abort) { s_forceFull = true; s_chipKey = 0; return; }   
         let x0 = ~~(theme.kScreenW), x1 = ~~(0);
         if (full) { x0 = 0; x1 = theme.kScreenW; }
         for (let i = ~~(0); i < s_brickCount && !full; i++) {
@@ -3359,6 +4180,7 @@ function render(d, ins, now) {
                 if (~~(s_bricks[i].x + s_bricks[i].w) > x1) x1 = ~~(s_bricks[i].x + s_bricks[i].w);
             }
         }
+        if (chipDirty && s_bandY == 0) { if (x0 > kChipX - 8) x0 = kChipX - 8; x1 = theme.kScreenW; }
         if (infoDirty && s_bandY + theme.kBandH > theme.kScreenH - theme.kInfoBarH) { x0 = 0; x1 = theme.kScreenW; }
         if (x1 <= x0) continue;
         if (x0 < 0) x0 = 0;
@@ -3367,12 +4189,14 @@ function render(d, ins, now) {
         if (exiting) for (let i = ~~(0); i < s_oldCount; i++) drawExit(i);
         for (let i = ~~(0); i < s_brickCount; i++) drawBrick(i);
         drawInfoBar();
+        drawLegend(la);
         if (x0 == 0 && x1 == theme.kScreenW) spr.pushSprite(0, s_bandY);
         else spr.pushSprite(x0, s_bandY, x0, 0, x1 - x0, theme.kBandH);
     }
     s_forceFull = anyMoving;
+    backlightService(now);
 }
-return { R_BORDER, R_DIM, R_FILL, R_FILL2, R_INK, R_LAB, R_SEG, V_CAB, V_COUNT, V_ECT, V_GRADE, V_HP, V_IAT, V_KMPL, V_LAT, V_LONG, V_LPH, V_LTFT, V_STFT, V_TRIP, V_VOLT, Y, advance, altText, backlight, backlightBoot, begin, blend, brickKey, brightnessStep, clamp01, clipBox, col, collectNotes, computeWish, cornerInset, dotRow, drawBrick, drawExit, drawInfoBar, drawMenu, drawSplash, easeInOutSine, easeOutBack, easeOutCubic, ectColor, elapsed, endSplash, fillAt, gDial, gDot, gEllipse, gLimLon, gMap, gUse, gWord, gateStep, hatch, header, inColApplied, inSplash, infoKey, interrupt, lambdaShort, layoutAll, lerpf, menuAnimating, menuKeyNow, menuNext, menuOpen, menuSelect, menuSub, menuTitle, menuToggle, mix, nextPreset, notesBody, notesCardShown, notesRowH, pixelUnder, prePass, preset, presetName, q, ranked, rebuild, recCell, render, resolvePalette, restoreClip, role, scoreTarget, screenOn, scrollOffset, segBar, segBarC, setBrightnessStep, setRun, setScreenOn, setStatus, setTarget, sevColor, skipSplash, smart, smoothTo, sparkBars, startSplash, tempRow, tile, tileBody, toast, toggleSmart, tweenRect, txt, txtW, updateScores, useFont, vrun, wAlt, wEngine, wFuel, wGForce, wGear, wIncline, wNotes, wPower, wRec, wRetune, wTemps, wantHero, wantList, wantNotes, wantStyle, widgetLabel, wishKey, __vars: { get D() { return D; }, set D(x) { D = x; }, get I() { return I; }, set I(x) { I = x; }, get R() { return R; }, set R(x) { R = x; }, get S() { return S; }, set S(x) { S = x; }, get kBrightDuty() { return kBrightDuty; }, set kBrightDuty(x) { kBrightDuty = x; }, get kGSeg() { return kGSeg; }, set kGSeg(x) { kGSeg = x; }, get kMenuRows() { return kMenuRows; }, set kMenuRows(x) { kMenuRows = x; }, get kPool() { return kPool; }, set kPool(x) { kPool = x; }, get kPoolN() { return kPoolN; }, set kPoolN(x) { kPoolN = x; }, get kSpark() { return kSpark; }, set kSpark(x) { kSpark = x; }, get s_abort() { return s_abort; }, set s_abort(x) { s_abort = x; }, get s_alpha() { return s_alpha; }, set s_alpha(x) { s_alpha = x; }, get s_alt() { return s_alt; }, set s_alt(x) { s_alt = x; }, get s_altInit() { return s_altInit; }, set s_altInit(x) { s_altInit = x; }, get s_altRate() { return s_altRate; }, set s_altRate(x) { s_altRate = x; }, get s_appliedKey() { return s_appliedKey; }, set s_appliedKey(x) { s_appliedKey = x; }, get s_bandY() { return s_bandY; }, set s_bandY(x) { s_bandY = x; }, get s_bh() { return s_bh; }, set s_bh(x) { s_bh = x; }, get s_blFadeMs() { return s_blFadeMs; }, set s_blFadeMs(x) { s_blFadeMs = x; }, get s_blLive() { return s_blLive; }, set s_blLive(x) { s_blLive = x; }, get s_brickCount() { return s_brickCount; }, set s_brickCount(x) { s_brickCount = x; }, get s_bricks() { return s_bricks; }, set s_bricks(x) { s_bricks = x; }, get s_brightStep() { return s_brightStep; }, set s_brightStep(x) { s_brightStep = x; }, get s_bw() { return s_bw; }, set s_bw(x) { s_bw = x; }, get s_bx() { return s_bx; }, set s_bx(x) { s_bx = x; }, get s_by() { return s_by; }, set s_by(x) { s_by = x; }, get s_cBorder() { return s_cBorder; }, set s_cBorder(x) { s_cBorder = x; }, get s_cDim() { return s_cDim; }, set s_cDim(x) { s_cDim = x; }, get s_cFill() { return s_cFill; }, set s_cFill(x) { s_cFill = x; }, get s_cFill2() { return s_cFill2; }, set s_cFill2(x) { s_cFill2 = x; }, get s_cInk() { return s_cInk; }, set s_cInk(x) { s_cInk = x; }, get s_cLab() { return s_cLab; }, set s_cLab(x) { s_cLab = x; }, get s_cSeg() { return s_cSeg; }, set s_cSeg(x) { s_cSeg = x; }, get s_cabLab() { return s_cabLab; }, set s_cabLab(x) { s_cabLab = x; }, get s_colN() { return s_colN; }, set s_colN(x) { s_colN = x; }, get s_colW() { return s_colW; }, set s_colW(x) { s_colW = x; }, get s_colWt() { return s_colWt; }, set s_colWt(x) { s_colWt = x; }, get s_dirty() { return s_dirty; }, set s_dirty(x) { s_dirty = x; }, get s_dt() { return s_dt; }, set s_dt(x) { s_dt = x; }, get s_exitMs() { return s_exitMs; }, set s_exitMs(x) { s_exitMs = x; }, get s_font() { return s_font; }, set s_font(x) { s_font = x; }, get s_forceFull() { return s_forceFull; }, set s_forceFull(x) { s_forceFull = x; }, get s_gLatOnly() { return s_gLatOnly; }, set s_gLatOnly(x) { s_gLatOnly = x; }, get s_gMs() { return s_gMs; }, set s_gMs(x) { s_gMs = x; }, get s_gMx() { return s_gMx; }, set s_gMx(x) { s_gMx = x; }, get s_gMy() { return s_gMy; }, set s_gMy(x) { s_gMy = x; }, get s_gPeak() { return s_gPeak; }, set s_gPeak(x) { s_gPeak = x; }, get s_gRx() { return s_gRx; }, set s_gRx(x) { s_gRx = x; }, get s_gRy() { return s_gRy; }, set s_gRy(x) { s_gRy = x; }, get s_gSeq() { return s_gSeq; }, set s_gSeq(x) { s_gSeq = x; }, get s_gX0() { return s_gX0; }, set s_gX0(x) { s_gX0 = x; }, get s_gX1() { return s_gX1; }, set s_gX1(x) { s_gX1 = x; }, get s_gY0() { return s_gY0; }, set s_gY0(x) { s_gY0 = x; }, get s_gY1() { return s_gY1; }, set s_gY1(x) { s_gY1 = x; }, get s_gearPrev() { return s_gearPrev; }, set s_gearPrev(x) { s_gearPrev = x; }, get s_gearShown() { return s_gearShown; }, set s_gearShown(x) { s_gearShown = x; }, get s_gearSwapMs() { return s_gearSwapMs; }, set s_gearSwapMs(x) { s_gearSwapMs = x; }, get s_heroW() { return s_heroW; }, set s_heroW(x) { s_heroW = x; }, get s_infoKey() { return s_infoKey; }, set s_infoKey(x) { s_infoKey = x; }, get s_infoMs() { return s_infoMs; }, set s_infoMs(x) { s_infoMs = x; }, get s_infoShown() { return s_infoShown; }, set s_infoShown(x) { s_infoShown = x; }, get s_lastNow() { return s_lastNow; }, set s_lastNow(x) { s_lastNow = x; }, get s_layoutMs() { return s_layoutMs; }, set s_layoutMs(x) { s_layoutMs = x; }, get s_menu() { return s_menu; }, set s_menu(x) { s_menu = x; }, get s_menuBuf() { return s_menuBuf; }, set s_menuBuf(x) { s_menuBuf = x; }, get s_menuKey() { return s_menuKey; }, set s_menuKey(x) { s_menuKey = x; }, get s_menuMs() { return s_menuMs; }, set s_menuMs(x) { s_menuMs = x; }, get s_menuPrevSel() { return s_menuPrevSel; }, set s_menuPrevSel(x) { s_menuPrevSel = x; }, get s_menuSel() { return s_menuSel; }, set s_menuSel(x) { s_menuSel = x; }, get s_menuSelMs() { return s_menuSelMs; }, set s_menuSelMs(x) { s_menuSelMs = x; }, get s_moreN() { return s_moreN; }, set s_moreN(x) { s_moreN = x; }, get s_moreW() { return s_moreW; }, set s_moreW(x) { s_moreW = x; }, get s_next() { return s_next; }, set s_next(x) { s_next = x; }, get s_noteHash() { return s_noteHash; }, set s_noteHash(x) { s_noteHash = x; }, get s_noteMajor() { return s_noteMajor; }, set s_noteMajor(x) { s_noteMajor = x; }, get s_noteN() { return s_noteN; }, set s_noteN(x) { s_noteN = x; }, get s_notePrio() { return s_notePrio; }, set s_notePrio(x) { s_notePrio = x; }, get s_noteSev() { return s_noteSev; }, set s_noteSev(x) { s_noteSev = x; }, get s_notes() { return s_notes; }, set s_notes(x) { s_notes = x; }, get s_notesOn() { return s_notesOn; }, set s_notesOn(x) { s_notesOn = x; }, get s_notesT0() { return s_notesT0; }, set s_notesT0(x) { s_notesT0 = x; }, get s_now() { return s_now; }, set s_now(x) { s_now = x; }, get s_old() { return s_old; }, set s_old(x) { s_old = x; }, get s_oldCount() { return s_oldCount; }, set s_oldCount(x) { s_oldCount = x; }, get s_on() { return s_on; }, set s_on(x) { s_on = x; }, get s_pendKeyU() { return s_pendKeyU; }, set s_pendKeyU(x) { s_pendKeyU = x; }, get s_pendMs() { return s_pendMs; }, set s_pendMs(x) { s_pendMs = x; }, get s_preset() { return s_preset; }, set s_preset(x) { s_preset = x; }, get s_score() { return s_score; }, set s_score(x) { s_score = x; }, get s_smart() { return s_smart; }, set s_smart(x) { s_smart = x; }, get s_spark() { return s_spark; }, set s_spark(x) { s_spark = x; }, get s_sparkHead() { return s_sparkHead; }, set s_sparkHead(x) { s_sparkHead = x; }, get s_sparkMs() { return s_sparkMs; }, set s_sparkMs(x) { s_sparkMs = x; }, get s_sparkSeq() { return s_sparkSeq; }, set s_sparkSeq(x) { s_sparkSeq = x; }, get s_splash() { return s_splash; }, set s_splash(x) { s_splash = x; }, get s_splashMs() { return s_splashMs; }, set s_splashMs(x) { s_splashMs = x; }, get s_th() { return s_th; }, set s_th(x) { s_th = x; }, get s_tileH() { return s_tileH; }, set s_tileH(x) { s_tileH = x; }, get s_tileY() { return s_tileY; }, set s_tileY(x) { s_tileY = x; }, get s_toast() { return s_toast; }, set s_toast(x) { s_toast = x; }, get s_toastMs() { return s_toastMs; }, set s_toastMs(x) { s_toastMs = x; }, get s_trC() { return s_trC; }, set s_trC(x) { s_trC = x; }, get s_trHi() { return s_trHi; }, set s_trHi(x) { s_trHi = x; }, get s_trLab() { return s_trLab; }, set s_trLab(x) { s_trLab = x; }, get s_trLo() { return s_trLo; }, set s_trLo(x) { s_trLo = x; }, get s_trV() { return s_trV; }, set s_trV(x) { s_trV = x; }, get s_transMs() { return s_transMs; }, set s_transMs(x) { s_transMs = x; }, get s_tw() { return s_tw; }, set s_tw(x) { s_tw = x; }, get s_tx() { return s_tx; }, set s_tx(x) { s_tx = x; }, get s_ty() { return s_ty; }, set s_ty(x) { s_ty = x; }, get s_v() { return s_v; }, set s_v(x) { s_v = x; }, get s_wCol() { return s_wCol; }, set s_wCol(x) { s_wCol = x; }, get s_wColN() { return s_wColN; }, set s_wColN(x) { s_wColN = x; }, get s_wHero() { return s_wHero; }, set s_wHero(x) { s_wHero = x; }, get s_wMore() { return s_wMore; }, set s_wMore(x) { s_wMore = x; }, get s_wMoreN() { return s_wMoreN; }, set s_wMoreN(x) { s_wMoreN = x; }, get s_want() { return s_want; }, set s_want(x) { s_want = x; }, get s_wantN() { return s_wantN; }, set s_wantN(x) { s_wantN = x; }, get s_wokeMsg() { return s_wokeMsg; }, set s_wokeMsg(x) { s_wokeMsg = x; }, get s_wokeSince() { return s_wokeSince; }, set s_wokeSince(x) { s_wokeSince = x; }, get spr() { return spr; }, set spr(x) { spr = x; } } };
+return { R_BORDER, R_DIM, R_FILL, R_FILL2, R_INK, R_LAB, R_SEG, V_CAB, V_COUNT, V_ECT, V_GRADE, V_HP, V_IAT, V_KMPL, V_LAT, V_LONG, V_LPH, V_LTFT, V_STFT, V_TRIP, V_VOLT, Y, advance, altHeader, altScore, altText, altitudeM, backlight, backlightBoot, backlightService, baroMeanKpa, baroValid, begin, blend, brickKey, chipKey, clamp01, clipBox, col, collectNotes, computeWish, cornerInset, dotRow, drawBrick, drawExit, drawInfoBar, drawLegend, drawSettings, drawSplash, dutyNow, easeInOutSine, easeOutBack, easeOutCubic, ectColor, elapsed, endSplash, fillAt, firstLegend, gDial, gDot, gEllipse, gLimLon, gMap, gUse, gWord, gateStep, gradeAlt, hatch, header, home, inColApplied, inSplash, infoKey, interrupt, lambdaShort, layoutAll, legendAlpha, legendPoke, legendResolve, lerpf, menuAnimating, mix, nextPreset, notesBody, notesCardShown, notesRowH, panelSleep, pixelUnder, prePass, preset, presetName, q, rebuild, recCell, recording, render, resolvePalette, restoreClip, ring, role, rowValue, scoreTarget, scrollOffset, segBar, segBarC, setRun, setStatus, setTarget, settingsKey, sevColor, showPage, skipSplash, slpTag, smoothTo, sparkBars, startSplash, tempRow, tile, tileBody, toast, tweenRect, txt, txtW, updateScores, useFont, vrun, wAlt, wEngine, wFuel, wGForce, wGear, wIncline, wNotes, wPower, wRec, wRetune, wTemps, wantHero, wantList, wantNotes, wantStyle, widgetLabel, wishKey, __vars: { get D() { return D; }, set D(x) { D = x; }, get I() { return I; }, set I(x) { I = x; }, get R() { return R; }, set R(x) { R = x; }, get S() { return S; }, set S(x) { S = x; }, get kBrightDuty() { return kBrightDuty; }, set kBrightDuty(x) { kBrightDuty = x; }, get kChipH() { return kChipH; }, set kChipH(x) { kChipH = x; }, get kChipW() { return kChipW; }, set kChipW(x) { kChipW = x; }, get kChipX() { return kChipX; }, set kChipX(x) { kChipX = x; }, get kChipY() { return kChipY; }, set kChipY(x) { kChipY = x; }, get kGSeg() { return kGSeg; }, set kGSeg(x) { kGSeg = x; }, get kLegendHoldMs() { return kLegendHoldMs; }, set kLegendHoldMs(x) { kLegendHoldMs = x; }, get kLegendInMs() { return kLegendInMs; }, set kLegendInMs(x) { kLegendInMs = x; }, get kLegendOutMs() { return kLegendOutMs; }, set kLegendOutMs(x) { kLegendOutMs = x; }, get kLegendPeekMs() { return kLegendPeekMs; }, set kLegendPeekMs(x) { kLegendPeekMs = x; }, get kPool() { return kPool; }, set kPool(x) { kPool = x; }, get kPoolN() { return kPoolN; }, set kPoolN(x) { kPoolN = x; }, get kSpark() { return kSpark; }, set kSpark(x) { kSpark = x; }, get s_abort() { return s_abort; }, set s_abort(x) { s_abort = x; }, get s_alpha() { return s_alpha; }, set s_alpha(x) { s_alpha = x; }, get s_alt() { return s_alt; }, set s_alt(x) { s_alt = x; }, get s_altBuf() { return s_altBuf; }, set s_altBuf(x) { s_altBuf = x; }, get s_altInit() { return s_altInit; }, set s_altInit(x) { s_altInit = x; }, get s_altRate() { return s_altRate; }, set s_altRate(x) { s_altRate = x; }, get s_appliedKey() { return s_appliedKey; }, set s_appliedKey(x) { s_appliedKey = x; }, get s_bandY() { return s_bandY; }, set s_bandY(x) { s_bandY = x; }, get s_baroMean() { return s_baroMean; }, set s_baroMean(x) { s_baroMean = x; }, get s_bh() { return s_bh; }, set s_bh(x) { s_bh = x; }, get s_blDuty() { return s_blDuty; }, set s_blDuty(x) { s_blDuty = x; }, get s_blFadeMs() { return s_blFadeMs; }, set s_blFadeMs(x) { s_blFadeMs = x; }, get s_blLive() { return s_blLive; }, set s_blLive(x) { s_blLive = x; }, get s_brickCount() { return s_brickCount; }, set s_brickCount(x) { s_brickCount = x; }, get s_bricks() { return s_bricks; }, set s_bricks(x) { s_bricks = x; }, get s_bw() { return s_bw; }, set s_bw(x) { s_bw = x; }, get s_bx() { return s_bx; }, set s_bx(x) { s_bx = x; }, get s_by() { return s_by; }, set s_by(x) { s_by = x; }, get s_cBorder() { return s_cBorder; }, set s_cBorder(x) { s_cBorder = x; }, get s_cDim() { return s_cDim; }, set s_cDim(x) { s_cDim = x; }, get s_cFill() { return s_cFill; }, set s_cFill(x) { s_cFill = x; }, get s_cFill2() { return s_cFill2; }, set s_cFill2(x) { s_cFill2 = x; }, get s_cInk() { return s_cInk; }, set s_cInk(x) { s_cInk = x; }, get s_cLab() { return s_cLab; }, set s_cLab(x) { s_cLab = x; }, get s_cSeg() { return s_cSeg; }, set s_cSeg(x) { s_cSeg = x; }, get s_cabLab() { return s_cabLab; }, set s_cabLab(x) { s_cabLab = x; }, get s_chipKey() { return s_chipKey; }, set s_chipKey(x) { s_chipKey = x; }, get s_colN() { return s_colN; }, set s_colN(x) { s_colN = x; }, get s_colW() { return s_colW; }, set s_colW(x) { s_colW = x; }, get s_colWt() { return s_colWt; }, set s_colWt(x) { s_colWt = x; }, get s_dirty() { return s_dirty; }, set s_dirty(x) { s_dirty = x; }, get s_dt() { return s_dt; }, set s_dt(x) { s_dt = x; }, get s_exitMs() { return s_exitMs; }, set s_exitMs(x) { s_exitMs = x; }, get s_font() { return s_font; }, set s_font(x) { s_font = x; }, get s_forceFull() { return s_forceFull; }, set s_forceFull(x) { s_forceFull = x; }, get s_gLatOnly() { return s_gLatOnly; }, set s_gLatOnly(x) { s_gLatOnly = x; }, get s_gMs() { return s_gMs; }, set s_gMs(x) { s_gMs = x; }, get s_gMx() { return s_gMx; }, set s_gMx(x) { s_gMx = x; }, get s_gMy() { return s_gMy; }, set s_gMy(x) { s_gMy = x; }, get s_gPeak() { return s_gPeak; }, set s_gPeak(x) { s_gPeak = x; }, get s_gRx() { return s_gRx; }, set s_gRx(x) { s_gRx = x; }, get s_gRy() { return s_gRy; }, set s_gRy(x) { s_gRy = x; }, get s_gSeq() { return s_gSeq; }, set s_gSeq(x) { s_gSeq = x; }, get s_gX0() { return s_gX0; }, set s_gX0(x) { s_gX0 = x; }, get s_gX1() { return s_gX1; }, set s_gX1(x) { s_gX1 = x; }, get s_gY0() { return s_gY0; }, set s_gY0(x) { s_gY0 = x; }, get s_gY1() { return s_gY1; }, set s_gY1(x) { s_gY1 = x; }, get s_gearPrev() { return s_gearPrev; }, set s_gearPrev(x) { s_gearPrev = x; }, get s_gearShown() { return s_gearShown; }, set s_gearShown(x) { s_gearShown = x; }, get s_gearSwapMs() { return s_gearSwapMs; }, set s_gearSwapMs(x) { s_gearSwapMs = x; }, get s_hdrBuf() { return s_hdrBuf; }, set s_hdrBuf(x) { s_hdrBuf = x; }, get s_heroW() { return s_heroW; }, set s_heroW(x) { s_heroW = x; }, get s_infoKey() { return s_infoKey; }, set s_infoKey(x) { s_infoKey = x; }, get s_infoMs() { return s_infoMs; }, set s_infoMs(x) { s_infoMs = x; }, get s_infoShown() { return s_infoShown; }, set s_infoShown(x) { s_infoShown = x; }, get s_lastNow() { return s_lastNow; }, set s_lastNow(x) { s_lastNow = x; }, get s_layoutMs() { return s_layoutMs; }, set s_layoutMs(x) { s_layoutMs = x; }, get s_legendMs() { return s_legendMs; }, set s_legendMs(x) { s_legendMs = x; }, get s_legendOnMs() { return s_legendOnMs; }, set s_legendOnMs(x) { s_legendOnMs = x; }, get s_legendPoked() { return s_legendPoked; }, set s_legendPoked(x) { s_legendPoked = x; }, get s_legendVis() { return s_legendVis; }, set s_legendVis(x) { s_legendVis = x; }, get s_lgA() { return s_lgA; }, set s_lgA(x) { s_lgA = x; }, get s_lgAc() { return s_lgAc; }, set s_lgAc(x) { s_lgAc = x; }, get s_lgAf() { return s_lgAf; }, set s_lgAf(x) { s_lgAf = x; }, get s_lgAk() { return s_lgAk; }, set s_lgAk(x) { s_lgAk = x; }, get s_lgB() { return s_lgB; }, set s_lgB(x) { s_lgB = x; }, get s_lgBc() { return s_lgBc; }, set s_lgBc(x) { s_lgBc = x; }, get s_lgBf() { return s_lgBf; }, set s_lgBf(x) { s_lgBf = x; }, get s_lgBk() { return s_lgBk; }, set s_lgBk(x) { s_lgBk = x; }, get s_litShown() { return s_litShown; }, set s_litShown(x) { s_litShown = x; }, get s_menuKey() { return s_menuKey; }, set s_menuKey(x) { s_menuKey = x; }, get s_menuMs() { return s_menuMs; }, set s_menuMs(x) { s_menuMs = x; }, get s_menuPrevSel() { return s_menuPrevSel; }, set s_menuPrevSel(x) { s_menuPrevSel = x; }, get s_menuSel() { return s_menuSel; }, set s_menuSel(x) { s_menuSel = x; }, get s_menuSelMs() { return s_menuSelMs; }, set s_menuSelMs(x) { s_menuSelMs = x; }, get s_moreN() { return s_moreN; }, set s_moreN(x) { s_moreN = x; }, get s_moreW() { return s_moreW; }, set s_moreW(x) { s_moreW = x; }, get s_next() { return s_next; }, set s_next(x) { s_next = x; }, get s_noteHash() { return s_noteHash; }, set s_noteHash(x) { s_noteHash = x; }, get s_noteMajor() { return s_noteMajor; }, set s_noteMajor(x) { s_noteMajor = x; }, get s_noteN() { return s_noteN; }, set s_noteN(x) { s_noteN = x; }, get s_notePrio() { return s_notePrio; }, set s_notePrio(x) { s_notePrio = x; }, get s_noteSev() { return s_noteSev; }, set s_noteSev(x) { s_noteSev = x; }, get s_notes() { return s_notes; }, set s_notes(x) { s_notes = x; }, get s_notesOn() { return s_notesOn; }, set s_notesOn(x) { s_notesOn = x; }, get s_notesT0() { return s_notesT0; }, set s_notesT0(x) { s_notesT0 = x; }, get s_now() { return s_now; }, set s_now(x) { s_now = x; }, get s_old() { return s_old; }, set s_old(x) { s_old = x; }, get s_oldCount() { return s_oldCount; }, set s_oldCount(x) { s_oldCount = x; }, get s_pendKeyU() { return s_pendKeyU; }, set s_pendKeyU(x) { s_pendKeyU = x; }, get s_pendMs() { return s_pendMs; }, set s_pendMs(x) { s_pendMs = x; }, get s_preset() { return s_preset; }, set s_preset(x) { s_preset = x; }, get s_rowBuf() { return s_rowBuf; }, set s_rowBuf(x) { s_rowBuf = x; }, get s_score() { return s_score; }, set s_score(x) { s_score = x; }, get s_secShown() { return s_secShown; }, set s_secShown(x) { s_secShown = x; }, get s_setShown() { return s_setShown; }, set s_setShown(x) { s_setShown = x; }, get s_slpSeen() { return s_slpSeen; }, set s_slpSeen(x) { s_slpSeen = x; }, get s_spark() { return s_spark; }, set s_spark(x) { s_spark = x; }, get s_sparkHead() { return s_sparkHead; }, set s_sparkHead(x) { s_sparkHead = x; }, get s_sparkMs() { return s_sparkMs; }, set s_sparkMs(x) { s_sparkMs = x; }, get s_sparkSeq() { return s_sparkSeq; }, set s_sparkSeq(x) { s_sparkSeq = x; }, get s_splash() { return s_splash; }, set s_splash(x) { s_splash = x; }, get s_splashMs() { return s_splashMs; }, set s_splashMs(x) { s_splashMs = x; }, get s_th() { return s_th; }, set s_th(x) { s_th = x; }, get s_tileH() { return s_tileH; }, set s_tileH(x) { s_tileH = x; }, get s_tileY() { return s_tileY; }, set s_tileY(x) { s_tileY = x; }, get s_toast() { return s_toast; }, set s_toast(x) { s_toast = x; }, get s_toastDur() { return s_toastDur; }, set s_toastDur(x) { s_toastDur = x; }, get s_toastMs() { return s_toastMs; }, set s_toastMs(x) { s_toastMs = x; }, get s_trC() { return s_trC; }, set s_trC(x) { s_trC = x; }, get s_trHi() { return s_trHi; }, set s_trHi(x) { s_trHi = x; }, get s_trLab() { return s_trLab; }, set s_trLab(x) { s_trLab = x; }, get s_trLo() { return s_trLo; }, set s_trLo(x) { s_trLo = x; }, get s_trV() { return s_trV; }, set s_trV(x) { s_trV = x; }, get s_transMs() { return s_transMs; }, set s_transMs(x) { s_transMs = x; }, get s_tw() { return s_tw; }, set s_tw(x) { s_tw = x; }, get s_tx() { return s_tx; }, set s_tx(x) { s_tx = x; }, get s_ty() { return s_ty; }, set s_ty(x) { s_ty = x; }, get s_v() { return s_v; }, set s_v(x) { s_v = x; }, get s_wCol() { return s_wCol; }, set s_wCol(x) { s_wCol = x; }, get s_wColN() { return s_wColN; }, set s_wColN(x) { s_wColN = x; }, get s_wHero() { return s_wHero; }, set s_wHero(x) { s_wHero = x; }, get s_wMore() { return s_wMore; }, set s_wMore(x) { s_wMore = x; }, get s_wMoreN() { return s_wMoreN; }, set s_wMoreN(x) { s_wMoreN = x; }, get s_wakeMs() { return s_wakeMs; }, set s_wakeMs(x) { s_wakeMs = x; }, get s_waking() { return s_waking; }, set s_waking(x) { s_waking = x; }, get s_want() { return s_want; }, set s_want(x) { s_want = x; }, get s_wantN() { return s_wantN; }, set s_wantN(x) { s_wantN = x; }, get spr() { return spr; }, set spr(x) { spr = x; } } };
 })();
 // ---- demo: transpiled from Demo.cpp ----
 const demo = (function () {
@@ -3479,5 +4303,5 @@ function update(now) {
 }
 return { begin, ramp, update, __vars: { get kIntroS() { return kIntroS; }, set kIntroS(x) { kIntroS = x; }, get kLoopS() { return kLoopS; }, set kLoopS(x) { kLoopS = x; }, get s_ect() { return s_ect; }, set s_ect(x) { s_ect = x; }, get s_gear() { return s_gear; }, set s_gear(x) { s_gear = x; }, get s_lastMs() { return s_lastMs; }, set s_lastMs(x) { s_lastMs = x; }, get s_lastT() { return s_lastT; }, set s_lastT(x) { s_lastT = x; }, get s_shiftUntil() { return s_shiftUntil; }, set s_shiftUntil(x) { s_shiftUntil = x; }, get s_speed() { return s_speed; }, set s_speed(x) { s_speed = x; }, get s_t0() { return s_t0; }, set s_t0(x) { s_t0 = x; } } };
 })();
-return { Telemetry, insights, revled, inputs, ui, demo };
+return { Telemetry, settings, insights, revled, inputs, shell, ui, demo };
 }

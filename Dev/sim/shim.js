@@ -55,6 +55,7 @@ const lroundf = (x) => Math.sign(x) * Math.round(Math.abs(x)), lround = lroundf,
 const LOW = 0, HIGH = 1, INPUT = 0, OUTPUT = 1, INPUT_PULLUP = 2;
 function pinMode() { } function digitalWrite() { } function digitalRead() { return HIGH; }   // buttons idle high (pull-up)
 function delayMicroseconds() { }
+const __DATE__ = 'SIM BUILD';   // the C preprocessor's build date
 let __simBacklight = 255;
 function ledcWrite(pinOrCh, duty) { __simBacklight = duty; }
 function ledcAttach() { } function ledcSetup() { } function ledcAttachPin() { }

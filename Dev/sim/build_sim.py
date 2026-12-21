@@ -25,9 +25,9 @@ SRC_THEME = P('include', 'theme.h')
 SRC_FONTS = P('include', 'fonts', 'brio_fonts.h')
 SRC_PIO = P('platformio.ini')
 DIST = os.path.join(HERE, 'dist')
-EXCLUDE_LIBS = {'CanBus', 'Sensors', 'Obd', 'Recorder', 'Console', 'Buttons'}            # sniffer-only / real I²C hardware
+EXCLUDE_LIBS = {'CanBus', 'Sensors', 'Obd', 'Recorder', 'Console', 'Buttons', 'SettStore'}   # sniffer-only / real hardware (I²C, NVS)
 # module load order (others are appended alphabetically)
-MODULE_ORDER = ['Telemetry', 'Insights', 'RevLed', 'Inputs', 'Ui', 'Demo']
+MODULE_ORDER = ['Telemetry', 'Settings', 'Insights', 'RevLed', 'Inputs', 'Shell', 'Ui', 'Demo']
 # extra JS put at the top of a module (hard-coded special cases)
 MODULE_PRELUDE = {'Telemetry': 'let data_ = TelemetryData();   // TelemetryStore member data_ (hard-coded)'}
 SKIP_TOPLEVEL = re.compile(r'\bU8G2|\boled\b|\bTFT_eSPI\s+tft\b|^\s*using\b|\bWire\b|\bportMUX_TYPE\b|^\s*TelemetryStore\s+Telemetry\b|^\s*extern\b')
@@ -526,6 +526,12 @@ def main():
     open(os.path.join(DIST, 'firmware.js'), 'w', encoding='utf-8').write(firmware_js)
 
     page = read(os.path.join(HERE, 'template.html'))
+    photo = os.path.join(HERE, 'assets', 'gauge_photo.jpg')   # made by assets/make_photo.py from Media/CGG.jpeg
+    if os.path.exists(photo):
+        import base64
+        page = page.replace('__GAUGE_PHOTO__', 'data:image/jpeg;base64,' + base64.b64encode(open(photo, 'rb').read()).decode())
+    else:
+        warn('sim/assets/gauge_photo.jpg missing: run sim/assets/make_photo.py')
     esc = lambda js: js.replace('</script', '<\\/script')
     page_js = read(os.path.join(HERE, 'sim_main.js')) + '\n' + read(os.path.join(HERE, 'page.js'))
     gen = (core + fw).replace('&', '&amp;').replace('<', '&lt;')

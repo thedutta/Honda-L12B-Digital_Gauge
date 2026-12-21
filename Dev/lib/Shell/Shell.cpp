@@ -1,0 +1,363 @@
+#include "Shell.h"
+#include "Inputs.h"
+#include "Settings.h"
+#include "Ui.h"
+#include <Arduino.h>
+#include <math.h>
+
+#define DOT "·"
+
+namespace shell {
+
+static uint32_t s_now = 0;
+// SETTINGS page model
+static bool     s_open = false;
+static uint8_t  s_sec = SEC_TOP;
+static int      s_sel = 0;
+static int      s_topSel = 0;          // the section row to land on when going back
+static bool     s_armed = false;
+static uint32_t s_armMs = 0, s_inMs = 0;
+static int      s_about = 0;
+// power
+static bool     s_peek = false;
+static uint32_t s_peekMs = 0;
+static bool     s_crit = false;        // a P9 is active (acked or not): lights a dark gauge
+static bool     s_aoInit = false;
+static int32_t  s_aoWas = 1;
+// parked
+static bool     s_imuRest = false;
+static bool     s_parked = false;
+static bool     s_wasStill = false;
+static uint32_t s_stillMs = 0;
+static char     s_toastBuf[32];
+
+// ── rows ─────────────────────────────────────────────────────────────────────
+int rowCount(uint8_t sec) {
+    switch (sec) {
+        case SEC_TOP:   return 6;
+        case SEC_ALT:   return 3;
+        case SEC_REC:   return 2;
+        case SEC_DISP:  return 3;
+        case SEC_CAR:   return 2;
+        case SEC_SYS:   return 3;
+        case SEC_QUICK: return 4;
+        default:        return 0;
+    }
+}
+uint8_t rowAt(uint8_t sec, int i) {
+    switch (sec) {
+        case SEC_TOP:   return (uint8_t)(ROW_ALT + i);
+        case SEC_ALT:   return (uint8_t)(ROW_HOME + i);
+        case SEC_REC:   return (uint8_t)(ROW_STORAGE + i);
+        case SEC_DISP:  return (uint8_t)(ROW_BRIGHT + i);
+        case SEC_CAR:   return (uint8_t)(ROW_LEVEL + i);
+        case SEC_SYS:   return (uint8_t)(ROW_ABOUT + i);
+        case SEC_QUICK: {                                    // drive-safe rows only
+            switch (i) { case 0: return ROW_BRIGHT; case 1: return ROW_LEDB; case 2: return ROW_TRIP; default: return ROW_AUTOON; }
+        }
+        default: return ROW_ALT;
+    }
+}
+static uint8_t sectionOf(uint8_t r) {
+    switch (r) {
+        case ROW_ALT: return SEC_ALT;   case ROW_REC: return SEC_REC;   case ROW_DISP: return SEC_DISP;
+        case ROW_CAR: return SEC_CAR;   case ROW_SYS: return SEC_SYS;   default: return SEC_TOP;
+    }
+}
+uint8_t rowKind(uint8_t r) {
+    switch (r) {
+        case ROW_ALT: case ROW_REC: case ROW_DISP: case ROW_CAR: case ROW_SYS: return RK_SECTION;
+        case ROW_TRIM: case ROW_BRIGHT: case ROW_LEDB: return RK_STEP;
+        case ROW_HINTS: case ROW_AUTOON: return RK_CHOICE;
+        case ROW_STORAGE: case ROW_LAP: case ROW_ABOUT: return RK_INFO;
+        default: return RK_ACTION;          // REMAP, I'M HOME, RESET TO STANDARD, LEVEL IMU, RESET TRIP, RESET SETTINGS
+    }
+}
+bool rowParkedOnly(uint8_t r) { return r == ROW_HOME || r == ROW_LEVEL || r == ROW_RESET; }
+bool rowConfirm(uint8_t r) { return r == ROW_STD || r == ROW_RESET; }    // AUTO START GAUGE: only switching it OFF
+bool rowLocked(uint8_t r) { return rowParkedOnly(r) && !s_parked; }
+const char* rowTitle(uint8_t r) {
+    switch (r) {
+        case ROW_ALT: return "ALTITUDE";        case ROW_REC: return "RECORDING";   case ROW_DISP: return "DISPLAY";
+        case ROW_CAR: return "CAR";             case ROW_SYS: return "SYSTEM";      case ROW_REMAP: return "REMAP";
+        case ROW_HOME: return "I'M HOME";       case ROW_TRIM: return "TRIM";       case ROW_STD: return "RESET TO STANDARD";
+        case ROW_STORAGE: return "STORAGE";     case ROW_LAP: return "LAP MARK";
+        case ROW_BRIGHT: return "BRIGHTNESS";   case ROW_LEDB: return "LED BRIGHTNESS"; case ROW_HINTS: return "BUTTON HINTS";
+        case ROW_LEVEL: return "LEVEL IMU";     case ROW_TRIP: return "RESET TRIP";
+        case ROW_ABOUT: return "ABOUT";         case ROW_AUTOON: return "AUTO START GAUGE"; case ROW_RESET: return "RESET SETTINGS";
+        default: return "";
+    }
+}
+const char* rowHint(uint8_t r) {
+    switch (r) {
+        case ROW_ALT:     return "HOME REFERENCE " DOT " TRIM " DOT " STANDARD";
+        case ROW_REC:     return "B HOLD ON ANY PAGE STARTS / STOPS A RUN";
+        case ROW_DISP:    return "SCREEN, LEDS, BUTTON HINTS";
+        case ROW_CAR:     return "LEVEL THE IMU " DOT " RESET THE TRIP";
+        case ROW_SYS:     return "ABOUT " DOT " AUTO START " DOT " RESET";
+        case ROW_REMAP:   return "LIVE ECU MAPS " DOT " COMING WITH THE L SWAP";
+        case ROW_HOME:    return "SETS ALTITUDE TO HOME HERE " DOT " PARK AT HOME";
+        case ROW_TRIM:    return "NUDGE THE ALTITUDE BY 10 M";
+        case ROW_STD:     return "BACK TO 1013.25 HPA " DOT " TAP, THEN HOLD B";
+        case ROW_STORAGE: return "EXPORT OVER USB " DOT " TOOLS/BRIO_EXPORT.PY";
+        case ROW_LAP:     return "WHILE RECORDING, B TAP MARKS A LAP";
+        case ROW_BRIGHT:  return "B BRIGHTER " DOT " HOLD B DIMMER";
+        case ROW_LEDB:    return "SHIFT-LIGHT BAR LEVEL";
+        case ROW_HINTS:   return "THE BUTTON CHIP, TOP RIGHT";
+        case ROW_LEVEL:   return "PARK ON FLAT GROUND " DOT " LEVELS IN 2 S STILL";
+        case ROW_TRIP:    return "RESETS THE TRIP ECONOMY";
+        case ROW_ABOUT:   return "B FOR MORE";
+        case ROW_AUTOON:  return "OFF = DARK UNTIL A BUTTON " DOT " LOGGING RUNS ON";
+        case ROW_RESET:   return "KEEPS IMU CAL + RUNS " DOT " TAP, THEN HOLD B";
+        default:          return "";
+    }
+}
+const char* sectionTitle(uint8_t sec) {
+    switch (sec) {
+        case SEC_ALT:   return "SETTINGS " DOT " ALTITUDE";
+        case SEC_REC:   return "SETTINGS " DOT " RECORDING";
+        case SEC_DISP:  return "SETTINGS " DOT " DISPLAY";
+        case SEC_CAR:   return "SETTINGS " DOT " CAR";
+        case SEC_SYS:   return "SETTINGS " DOT " SYSTEM";
+        case SEC_QUICK: return "QUICK " DOT " MOVING";
+        default:        return "SETTINGS";
+    }
+}
+
+bool    settingsOpen() { return s_open; }
+uint8_t section() { return s_sec; }
+int     selected() { return s_sel; }
+uint8_t selectedRow() { return rowAt(s_sec, s_sel); }
+bool    armed() { return s_armed; }
+uint32_t armedMs() { return s_armMs; }
+int     aboutPage() { return s_about; }
+bool    parked() { return s_parked; }
+void    setImuRest(bool rest) { s_imuRest = rest; }
+
+// ── power ────────────────────────────────────────────────────────────────────
+bool lit() {
+    if (settings::value(S_AUTOON) || s_open || s_crit) return true;
+    return s_peek && (s_now - s_peekMs) < (uint32_t)kPeekMs;
+}
+uint32_t peekLeftMs() {
+    if (settings::value(S_AUTOON) || s_open || s_crit || !s_peek) return 0x7FFFFFFF;
+    uint32_t el = s_now - s_peekMs;
+    return el >= (uint32_t)kPeekMs ? 0 : (uint32_t)kPeekMs - el;
+}
+
+static void openSettings(uint32_t now) {
+    s_open = true;
+    s_sec = s_parked ? SEC_TOP : SEC_QUICK;
+    s_sel = 0; s_topSel = 0;
+    s_armed = false;
+    s_about = 0;
+    s_inMs = now;
+}
+static void closeSettings(uint32_t now) {
+    if (!s_open) return;
+    s_open = false;
+    s_armed = false;
+    s_peekMs = now;                 // a peek's 30 s restart when SETTINGS closes
+    settings::flushSoon();
+}
+
+void tick(const TelemetryData& d, const InsightState& ins, uint32_t now) {
+    s_now = now;
+    // parked: ECU speed ≤ 5 km/h for 2 s, or (no ECU) the IMU at rest for 2 s. Moving is instant.
+    bool still = ins.live ? d.speedKmh <= kParkKmh : s_imuRest;
+    if (still && !s_wasStill) s_stillMs = now;
+    s_wasStill = still;
+    s_parked = still && (now - s_stillMs) >= (uint32_t)kParkHoldMs;
+    // AUTO START GAUGE switched off (SETTINGS or console): the 30 s countdown starts
+    int32_t ao = settings::value(S_AUTOON);
+    if (s_aoInit && s_aoWas && !ao) { s_peek = true; s_peekMs = now; }
+    s_aoWas = ao; s_aoInit = true;
+    // a P9 lights a dark gauge while it lasts; when it clears, the normal countdown runs
+    if (s_crit && !ins.critActive) { s_peek = true; s_peekMs = now; }
+    s_crit = ins.critActive;
+    if (s_open) {
+        s_peekMs = now;                                       // SETTINGS pauses the peek
+        if (ins.topMsg < MSG_COUNT && ins.topPrio >= 9) { closeSettings(now); ui::toast("ALERT", now); }   // alerts win
+        else if (now - s_inMs > (uint32_t)kSettingsIdleMs) closeSettings(now);
+        if (s_armed && now - s_armMs > (uint32_t)kArmMs) s_armed = false;
+    }
+    if (s_peek && (now - s_peekMs) >= (uint32_t)kPeekMs) s_peek = false;
+}
+
+// ── the resolver ─────────────────────────────────────────────────────────────
+static uint8_t resolveSettings(uint8_t ev) {
+    uint8_t r = rowAt(s_sec, s_sel);
+    uint8_t k = rowKind(r);
+    switch (ev) {
+        case EV_A_SHORT: return ACT_S_NEXT;
+        case EV_A_LONG:  return ACT_S_BACK;
+        case EV_BOTH:    return ACT_S_CLOSE;
+        case EV_B_SHORT:
+            if (s_armed) return ACT_S_DISARM;
+            if (rowLocked(r)) return ACT_S_LOCKED;
+            if (k == RK_SECTION) return ACT_S_ENTER;
+            if (k == RK_ACTION) return rowConfirm(r) ? ACT_S_ARM : ACT_S_RUN;
+            if (k == RK_STEP) return ACT_S_UP;
+            if (k == RK_CHOICE) return (r == ROW_AUTOON && settings::value(S_AUTOON)) ? ACT_S_ARM : ACT_S_UP;
+            return r == ROW_ABOUT ? ACT_S_INFO : ACT_NONE;
+        case EV_B_LONG:
+            if (s_armed) return ACT_S_CONFIRM;
+            if (rowLocked(r)) return ACT_S_LOCKED;
+            if (k == RK_STEP || (k == RK_CHOICE && r != ROW_AUTOON)) return ACT_S_DOWN;
+            return ACT_NONE;
+        default: return ACT_NONE;
+    }
+}
+
+uint8_t resolve(uint8_t ev) {
+    if (ev == EV_NONE) return ACT_NONE;
+    if (ui::inSplash(s_now)) return ACT_SKIP_SPLASH;
+    if (!lit()) return ACT_WAKE;
+    if (s_open) return resolveSettings(ev);
+    const InsightState& is = insights::state();
+    bool note = is.topMsg < MSG_COUNT;                       // an un-acked message
+    bool p9 = note && is.topPrio >= 9;
+    bool rec = ui::recording();
+    switch (ev) {
+        case EV_A_SHORT: return p9 ? ACT_REFUSE : ACT_NEXT_PAGE;
+        case EV_A_LONG:  return ACT_HOME;
+        case EV_B_SHORT:
+            if (p9) return ACT_ACK;
+            if (ui::preset() == PRESET_RECORD) return rec ? ACT_MARK : ACT_REC;
+            if (note) return ACT_ACK;
+            return rec ? ACT_MARK : ACT_NONE;
+        case EV_B_LONG:  return ACT_REC;
+        case EV_BOTH:    return p9 ? ACT_REFUSE : ACT_SETTINGS;
+        default:         return ACT_NONE;
+    }
+}
+
+const char* actLabel(uint8_t act) {
+    uint8_t r = rowAt(s_sec, s_sel);
+    switch (act) {
+        case ACT_NEXT_PAGE: return "NEXT";
+        case ACT_HOME:      return "HOME";
+        case ACT_ACK:       return "ACK";
+        case ACT_MARK:      return "MARK";
+        case ACT_REC:       return ui::recording() ? "STOP" : "REC";
+        case ACT_SETTINGS:  return "SET";
+        case ACT_S_NEXT:    return "NEXT";
+        case ACT_S_BACK:    return (s_sec == SEC_TOP || s_sec == SEC_QUICK) ? "EXIT" : "BACK";
+        case ACT_S_CLOSE:   return "EXIT";
+        case ACT_S_ENTER:   return "OPEN";
+        case ACT_S_RUN:     return r == ROW_REMAP ? "OPEN" : "SET";
+        case ACT_S_UP:      return r == ROW_TRIM ? "+10" : (rowKind(r) == RK_CHOICE ? "SET" : "+");
+        case ACT_S_DOWN:    return r == ROW_TRIM ? "-10" : (rowKind(r) == RK_CHOICE ? "SET" : "-");
+        case ACT_S_ARM:     return "SET";
+        case ACT_S_CONFIRM: return "HOLD";
+        case ACT_S_DISARM:  return "UNDO";
+        case ACT_S_INFO:    return "MORE";
+        case ACT_S_LOCKED:  return "PARK";
+        default:            return "";                       // NONE, REFUSE, SKIP_SPLASH, WAKE
+    }
+}
+
+// ── altimeter actions ────────────────────────────────────────────────────────
+// wrong data << no data: refuse rather than store a guess
+static bool storeSeaLevel(float p, float p0, uint8_t src, uint32_t now) {
+    if (!isfinite(p) || p < 30.0f || p > 110.0f || !isfinite(p0) ||
+        p0 * 1000.0f < kSlpMinPa || p0 * 1000.0f > kSlpMaxPa) {
+        ui::toast("BARO OUT OF RANGE", now);
+        return false;
+    }
+    settings::setValue(S_SLP, (int32_t)lroundf(p0 * 1000.0f), now);
+    settings::setValue(S_SLPSRC, src, now);
+    return true;
+}
+static void altHome(uint32_t now) {
+    if (!ui::baroValid()) { ui::toast("NO BAROMETER", now); return; }
+    float p = ui::baroMeanKpa();
+    float h = settings::homeElevationM();
+    if (storeSeaLevel(p, settings::seaLevelFor(p, h), SLP_HOME, now)) {
+        snprintf(s_toastBuf, sizeof(s_toastBuf), "ALTITUDE SET TO %d M", (int)lroundf(h));
+        ui::toast(s_toastBuf, now);
+    }
+}
+static void altTrim(int dm, uint32_t now) {
+    if (!ui::baroValid()) { ui::toast("NO BAROMETER", now); return; }
+    float p = ui::baroMeanKpa();
+    float h = settings::altitudeFor(p, settings::seaLevelKpa()) + dm;
+    if (storeSeaLevel(p, settings::seaLevelFor(p, h), SLP_TRIM, now)) {
+        snprintf(s_toastBuf, sizeof(s_toastBuf), "ALTITUDE %d M", (int)lroundf(h));
+        ui::toast(s_toastBuf, now);
+    }
+}
+
+static uint8_t runRow(uint8_t r, uint32_t now) {
+    switch (r) {
+        case ROW_REMAP:  closeSettings(now); ui::showPage(PRESET_RETUNE, now); return FX_NONE;
+        case ROW_HOME:   altHome(now); return FX_NONE;
+        case ROW_STD:
+            settings::setValue(S_SLP, 0, now); settings::setValue(S_SLPSRC, SLP_STD, now);
+            ui::toast("ALTITUDE " DOT " 1013 HPA STANDARD", now);
+            return FX_NONE;
+        case ROW_LEVEL:  return FX_LEVEL_IMU;
+        case ROW_TRIP:   insights::resetTrip(); ui::toast("TRIP RESET", now); return FX_NONE;
+        case ROW_AUTOON:                                     // confirmed: switch it OFF
+            settings::setValue(S_AUTOON, 0, now);
+            ui::toast("DARK 30 S AFTER SETTINGS", now);
+            return FX_NONE;
+        case ROW_RESET:
+            settings::resetAll();
+            s_aoWas = 1;                                     // defaults: AUTO START GAUGE on
+            ui::toast("SETTINGS RESET", now);
+            return FX_STORE_CLEAR;
+        default: return FX_NONE;
+    }
+}
+static void stepRow(uint8_t r, int dir, uint32_t now) {
+    switch (r) {
+        case ROW_TRIM:   altTrim(dir * kAltTrimM, now); break;
+        case ROW_BRIGHT: settings::step(S_BRIGHT, dir, now); break;
+        case ROW_LEDB:   settings::step(S_LEDB, dir, now); break;
+        case ROW_HINTS:  settings::step(S_HINTS, dir, now); break;
+        case ROW_AUTOON: settings::setValue(S_AUTOON, 1, now); ui::toast("AUTO START " DOT " ON", now); break;
+        default: break;
+    }
+}
+
+uint8_t handle(uint8_t ev, uint32_t now) {
+    s_now = now;
+    if (ev == EV_NONE) return FX_NONE;
+    uint8_t act = resolve(ev);
+    uint8_t r = rowAt(s_sec, s_sel);
+    if (act != ACT_SKIP_SPLASH) ui::legendPoke(now);
+    if (s_peek) s_peekMs = now;                              // every press restarts a peek
+    s_inMs = now;
+    switch (act) {
+        case ACT_SKIP_SPLASH: ui::skipSplash(now); break;
+        case ACT_WAKE:        s_peek = true; s_peekMs = now; break;   // consumed: does nothing else
+        case ACT_NEXT_PAGE:   ui::nextPreset(now); break;
+        case ACT_HOME:        ui::home(now); break;
+        case ACT_ACK:         insights::ackTop(); break;
+        case ACT_MARK:        return FX_REC_MARK;
+        case ACT_REC:         return FX_REC_TOGGLE;
+        case ACT_SETTINGS:    openSettings(now); break;
+        case ACT_REFUSE:      ui::toast("ALERT " DOT " B TO ACKNOWLEDGE", now); break;
+        case ACT_S_NEXT:      s_armed = false; s_about = 0; s_sel = (s_sel + 1) % rowCount(s_sec); break;
+        case ACT_S_BACK:
+            s_armed = false; s_about = 0;
+            if (s_sec == SEC_TOP || s_sec == SEC_QUICK) closeSettings(now);
+            else { s_sec = SEC_TOP; s_sel = s_topSel; }
+            break;
+        case ACT_S_CLOSE:     closeSettings(now); break;
+        case ACT_S_ENTER:     s_topSel = s_sel; s_sec = sectionOf(r); s_sel = 0; s_about = 0; break;
+        case ACT_S_RUN:       return runRow(r, now);
+        case ACT_S_UP:        stepRow(r, 1, now); break;
+        case ACT_S_DOWN:      stepRow(r, -1, now); break;
+        case ACT_S_ARM:       s_armed = true; s_armMs = now; break;
+        case ACT_S_DISARM:    s_armed = false; break;
+        case ACT_S_CONFIRM:   s_armed = false; return runRow(r, now);
+        case ACT_S_INFO:      s_about = (s_about + 1) % 3; break;
+        case ACT_S_LOCKED:    ui::toast("PARK TO CHANGE", now); break;
+        default: break;
+    }
+    return FX_NONE;
+}
+
+}  // namespace shell

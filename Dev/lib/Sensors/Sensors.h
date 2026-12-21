@@ -32,6 +32,7 @@ void update(uint32_t nowMs, float speedAccelG, bool speedValid, bool stopped = f
 
 void requestLevel();            // re-level "up" at the next 2 s of stillness (A+B)
 bool levelPending();
+bool atRest();                  // the IMU rest detector (SETTINGS' "parked" without the ECU)
 
 bool    imuOk();
 bool    baroOk();

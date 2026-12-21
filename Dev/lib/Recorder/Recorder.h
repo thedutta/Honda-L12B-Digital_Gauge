@@ -65,6 +65,7 @@ static_assert(sizeof(RecSample) == 28, "RecSample must stay 28 bytes (format v1)
 #define REC_F_LIVE  0x04   // Insights "live" (ECU fresh this frame)
 #define REC_F_RUN   0x08   // engine running
 #define REC_F_GRADE 0x10   // grade valid (IMU levelled + ECU speed); longG - grade = slope-free accel
+#define REC_F_MARK  0x20   // lap marker: the driver pressed B (MARK) just before this sample (fw ≥ 1.0.6)
 
 struct __attribute__((packed)) RecHeader {
     char     magic[4];     // "BRR1"
@@ -99,6 +100,7 @@ struct RunStats {
     float    maxIatC       = -40.0f;
     float    maxGradePct   = 0.0f;
     float    minGradePct   = 0.0f;
+    uint16_t markers       = 0;      // lap marks (REC_F_MARK samples)
     bool     complete      = false;
     bool     recovered     = false;
     bool     fullStop      = false;  // stopped because the filesystem filled
@@ -120,6 +122,7 @@ bool fsOk();
 bool start(uint32_t nowMs);          // false if already active / no FS / no run numbers left
 void stop(uint32_t nowMs);
 bool toggle(uint32_t nowMs);         // start or stop; returns active() afterwards
+int  mark();                         // lap marker on the next sample; returns this run's mark count (0 = not recording)
 bool active();
 
 // Every loop. Samples at 10 Hz while active; also mirrors the recording state

@@ -6,7 +6,7 @@
 //  (manual source, fault injection, scenario jumps, stats) is SIM ONLY.
 // ─────────────────────────────────────────────────────────────────────────────
 const Sim = (() => {
-  let FW = null, Telemetry, insights, revled, inputs, ui, demo;
+  let FW = null, Telemetry, insights, revled, inputs, ui, demo, settings, shell;
   let s_led, s_lastLedMs = 0, s_lastUiMs = 0;                 // [main.cpp] statics
   const io = { aDown: false, bDown: false };                  // raw button state from the page
   const h = {
@@ -16,6 +16,8 @@ const Sim = (() => {
       throttlePct: 22, loadPct: 35, batteryV: 14.1, o2UpV: 0.45, o2DownV: 0.68, fuelSys: 2, dtcCount: 0, mil: false,
       latG: 0, longG: 0, yawDps: 0, cabinC: 28, baroKpa: 96.5, humidityPct: 50, canOk: true },
     lastEvent: '', eventLog: [], stats: { frames: [], pushes: 0, px: 0 }, d: null, errors: [],
+    store: {}, commits: 0,              // SIM ONLY: stand-in for NVS "gauge" (survives Sim.setup = power cycle)
+    imuRest: false,                     // SIM ONLY: what sensors::atRest() would say (no IMU in the sim)
   };
 
   // ── [main.cpp] ledTick ──
@@ -28,9 +30,9 @@ const Sim = (() => {
   }
 
   // ── SIM ONLY: stand-in for lib/Recorder (LittleFS isn't in the sim) — same stats, kept in RAM ──
-  const rec = { active: false, run: 0, t0: 0, last: 0, st: null };
+  const rec = { active: false, run: 0, t0: 0, last: 0, st: null, markers: 0 };
   function recStart(now) {
-    rec.active = true; rec.run++; rec.t0 = rec.last = now;
+    rec.active = true; rec.run++; rec.t0 = rec.last = now; rec.markers = 0;
     rec.st = { dur: 0, dist: 0, peakKmh: 0, peakLat: 0, peakAcc: 0, peakBrk: 0, peakHp: 0, best0100: 0, z0: insights.state().zeroTo100s };
   }
   function recUpdate(d, is, now) {
@@ -46,40 +48,37 @@ const Sim = (() => {
     r.active = rec.active; r.fsOk = true; r.run = rec.run; r.freeKB = 1280;
     if (st) { r.durationS = st.dur; r.distanceKm = st.dist; r.avgKmh = st.dur > 0 ? st.dist / (st.dur / 3600) : 0; r.peakKmh = st.peakKmh;
               r.peakLatG = st.peakLat; r.peakAccelG = st.peakAcc; r.peakBrakeG = st.peakBrk; r.peakHp = st.peakHp; r.best0100 = st.best0100; }
+    r.markers = rec.markers;
     ui.setRun(r);
     Telemetry.setRecording(rec.active, rec.run, 0);
     const s = SysStatus(); s.fsOk = true; s.runs = rec.run; s.freeKB = 1280; s.canBitrate = 500000; s.canReqId = 0x7DF; s.imuId = 0x68; s.baroId = 0x58; s.fwdLearned = true;
     ui.setStatus(s);
   }
 
-  // ── [main.cpp] handleInput / menuAction ──
-  function menuAction(act, now) {
-    if (act === MENU_LEVEL) ui.toast('DEMO · NO IMU', now);
-    else if (act === MENU_TRIP) { insights.resetTrip(); ui.toast('TRIP RESET', now); }
+  // ── SIM ONLY: lib/SettStore stand-in (in-memory NVS, same commit rule via settings.commitDue) ──
+  function storeLoad() {
+    for (let id = 0; id < S_COUNT; id++) { const k = settings.key(id); if (k in h.store) settings.load(id, h.store[k]); }
+  }
+  function storeService(now) {
+    if (!settings.commitDue(now)) return;
+    const m = settings.dirtyMask();
+    for (let id = 0; id < S_COUNT; id++) if (m & (1 << id)) h.store[settings.key(id)] = settings.value(id);
+    h.commits++;
+    settings.committed(now);
+  }
+
+  // ── [main.cpp] handleInput: lib/Shell decides, main only does the hardware effects ──
+  function toggleRecording(now) {
+    if (rec.active) { rec.active = false; ui.toast('RUN SAVED', now); } else { recStart(now); ui.toast('RECORDING', now); }
   }
   function handleInput(ev, now) {
     if (ev !== EV_NONE) { h.lastEvent = Object.keys(__enum_InputEvent).find((k) => __enum_InputEvent[k] === ev); h.eventLog.unshift(`${(now / 1000).toFixed(1)}s ${h.lastEvent}`); h.eventLog.length = Math.min(h.eventLog.length, 6); }
     if (ev === EV_NONE) return;
-    if (ui.inSplash(now)) { ui.skipSplash(now); return; }   // any button: straight to the gauge
-    if (!ui.screenOn()) { ui.setScreenOn(true); return; }   // dark: any press only wakes
-    if (ui.menuOpen()) {
-      switch (ev) {
-        case EV_A_SHORT: ui.menuNext(now); break;
-        case EV_B_SHORT: menuAction(ui.menuSelect(now), now); break;
-        case EV_A_LONG: case EV_BOTH: ui.menuToggle(now); break;
-        default: break;
-      }
-      return;
-    }
-    switch (ev) {
-      case EV_A_SHORT: ui.nextPreset(now); break;
-      case EV_A_LONG: ui.toggleSmart(now); break;
-      case EV_B_SHORT:
-        if (ui.preset() === PRESET_RECORD) { if (rec.active) { rec.active = false; ui.toast('RUN SAVED', now); } else { recStart(now); ui.toast('RECORDING', now); } }
-        else insights.ackTop();
-        break;
-      case EV_B_LONG: ui.setScreenOn(false); break;
-      case EV_BOTH: ui.menuToggle(now); break;
+    switch (shell.handle(ev, now)) {
+      case FX_REC_TOGGLE: toggleRecording(now); break;
+      case FX_REC_MARK: if (rec.active) { rec.markers++; ui.toast('MARK ' + rec.markers, now); } break;
+      case FX_LEVEL_IMU: ui.toast('DEMO · NO IMU', now); break;
+      case FX_STORE_CLEAR: h.store = {}; break;
       default: break;
     }
   }
@@ -88,19 +87,20 @@ const Sim = (() => {
   function setup() {
     __simNow = 1500;                    // setup() waits up to 1.5 s for USB-CDC before this point
     FW = __firmware();
-    ({ Telemetry, insights, revled, inputs, ui, demo } = FW);
+    ({ Telemetry, insights, revled, inputs, ui, demo, settings, shell } = FW);
     s_led = __arrN([WS2812_COUNT, 3], 0); s_lastLedMs = 0; s_lastUiMs = 0;
-    __simBacklight = 255;
+    __simBacklight = 0;
     tft.fillScreen(TFT_BLACK);
     Telemetry.begin();
+    storeLoad();                        // settstore::begin(): before anything lights
     const now = millis();
     insights.begin(now);
     inputs.begin();
-    revled.begin(now);
     ui.begin();
+    revled.begin(now);
     ui.startSplash(now);
     if (FEATURE_DEMO) demo.begin(now);
-    rec.active = false; rec.run = 0; rec.st = null;
+    rec.active = false; rec.run = 0; rec.st = null; rec.markers = 0;
   }
 
   // ── [main.cpp] loop() — inputs.poll() swapped for pollRaw(page buttons) ──
@@ -111,6 +111,7 @@ const Sim = (() => {
     const d = Telemetry.snapshot();
     insights.update(d, now);
     recUpdate(d, insights.state(), now);
+    shell.setImuRest(h.imuRest);                                         // [main.cpp] sensors::atRest()
     const ev = inputs.pollRaw(io.aDown, io.bDown, now);
     handleInput(ev, now);
     if (ev !== EV_NONE) { insights.update(Telemetry.snapshot(), now); s_lastUiMs = now - UI_FRAME_MS; }   // instant redraw
@@ -123,6 +124,7 @@ const Sim = (() => {
       const st = tft.__frameStats(); const pushes = tft.__pushes || 0; tft.__pushes = 0;
       h.stats.frames.push({ px: st.pixels, pushes }); if (h.stats.frames.length > 30) h.stats.frames.shift();
     }
+    storeService(now);                                                   // [main.cpp] settstore::service
     h.d = d;
   }
 
@@ -190,7 +192,7 @@ const Sim = (() => {
 
   return {
     io, h, FAULTS, SCENARIOS, setup, run, jump, demoT, demoPhase,
-    get FW() { return FW; }, get led() { return s_led; },
+    get FW() { return FW; }, get led() { return s_led; }, storeService,
   };
 })();
 if (typeof module !== 'undefined') module.exports = { Sim };

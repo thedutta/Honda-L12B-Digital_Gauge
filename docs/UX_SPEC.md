@@ -72,7 +72,7 @@ Everything except the splash runs at **half the reel's timings**.
 - Only cards whose content hash changed are redrawn, and only their x-span is pushed.
 - Tweens redraw every strip at about 20 fps, so a 190 ms flight takes about 4 frames.
 
-### Presets (A short cycles them; the info bar shows the name)
+### Pages (A tap cycles them; the info bar shows the name)
 DYNAMIC is the daily view: as calm, informative and useful as possible. The other presets exist for granular detail.
 
 | Preset | Cards |
@@ -80,15 +80,15 @@ DYNAMIC is the daily view: as calm, informative and useful as possible. The othe
 | **DYNAMIC** (default) | NOTES (only when something is of note) · TEMPS · ECONOMY · GRADE · G · BHP · GEAR. There is no rpm or speed, because the LED bar and the car's own cluster already show them. |
 | **ENGINE** | One 4×4 table of all values: RPM, KM/H, MAP, LOAD, TPS, TIMING, STFT, LTFT, O2 up/down, ECT, IAT, VOLTS, λ~, FUEL L/H, POWER BHP |
 | **RECORD** | Recorder card: REC/READY and the run clock, then top and average speed, distance, peak bhp, peak cornering g, 0–100, peak accel and brake g. Live while recording; shows the last run when idle. Plus G and GEAR. Runs are exported over USB (docs/RECORDING.md). |
-| **RETUNE** | Placeholder: a wireframe fuel map with a scanning column. "Live ECU maps over OBD — not yet, coming with the L swap." |
+| **REMAP** | Not in the A cycle (v1.0.6): opened from SETTINGS → REMAP. Placeholder: a wireframe fuel map with a scanning column. "Live ECU maps over OBD — not yet, coming with the L swap." A from here goes to DYNAMIC. |
 
 **DYNAMIC layouts** (W 310 × H 210). **NOTES and the four-gauge TEMPS strip always sit on top, full width.**
 ```
-ranked (smart ON, default)            fixed bento (smart OFF)        NOTES hero (P8+, or 3+ at P5+)
-[NOTES 310×44]  (if any)              [NOTES 310×44]  (if any)       NOTES 310×92
-TEMPS 310×58                          TEMPS 310×58                   TEMPS 310×58
-HERO 200 × rest | rank 2  (by score)  ECONOMY 150 | GRADE | G        ECONOMY 150 | BHP | GEAR
-                | rank 3                (tall)    | BHP   | GEAR
+ranked (always; v1.0.6 removed the fixed bento)   NOTES hero (P8+, or 3+ at P5+)
+[NOTES 310×44]  (if any)                          NOTES 310×92
+TEMPS 310×58                                      TEMPS 310×58
+HERO 200 × rest | rank 2  (by score)              ECONOMY 150 | BHP | GEAR
+                | rank 3
                 | GEAR
 MORE (slide 2): first ranked-out card 200 wide | the rest + GEAR
 ```
@@ -117,11 +117,11 @@ MORE (slide 2): first ranked-out card 200 wide | the rest + GEAR
 - **NOTES:**
   - Lists the active, unacknowledged notes at priority 4 or higher, highest first, each with its colour tick. An acknowledged P9 stays listed, dimmed.
   - Appears only when there is something to note, as a full-width strip on top (two rows visible; it scrolls if there are more).
-  - **Becomes the hero instantly for a P8 or P9 note, or with 3+ notes at P5 or higher**, even with smart ranking off. The rules are in the priority ladder below.
+  - **Becomes the hero instantly for a P8 or P9 note, or with 3+ notes at P5 or higher**. The rules are in the priority ladder below.
   - When the list overflows, it **scrolls gently**: hold 2.5 s, ease down at 14 px/s, hold, then ease back up. A pip shows the position.
   - While NOTES is shown, the info dock just says `B · ACKNOWLEDGE TOP NOTE`, so nothing is duplicated. P3 and below (WARMING UP) stay in the dock.
 
-### DYNAMIC: smart ranking (A long toggles it on and off)
+### DYNAMIC: smart ranking (always on)
 Every DYNAMIC card has a live importance score (0–1), smoothed over ~1 s. The top card is the **hero**, the next two fill the right-hand column, sized by their scores, and everything else moves to slide 2 (**MORE**, one A press from DYNAMIC). NOTES pre-empts the ranking for P8+ alerts, as above.
 
 | Card | Score | Is the hero when |
@@ -135,7 +135,6 @@ Every DYNAMIC card has a live importance score (0–1), smoothed over ~1 s. The 
 - **Push** (Insights) = the strongest of: throttle 55–85 % (discounted on slopes, where throttle is just the hill), rpm 4200–5400, accel/brake g 0.18–0.35 (grade removed), cornering g 0.25–0.45. It rises in ~0.4 s and decays over ~5 s, so it holds through shifts and braking zones.
 - **Twisty** = sustained |lat g| plus frequent left/right flips, above 15 km/h. **Hill** = |grade| above 4–8 %. **Thermal** = ECT near the warning level, hot intake air, or a thermostat suspicion.
 - **No thrash:** a card already on screen gets a bonus (+0.12 as hero, +0.08 in the column), and two column cards only trade places when the lower one leads by 0.15. Every change still goes through the arbiter (600 ms settle, 2.5 s dwell).
-- **Smart OFF** gives the fixed bento, and the MORE slide is skipped.
 - **No ECU (or no IMU):** cards with no data score 0. Without the ECU, G is the hero and GRADE fills the column (grade itself is held flat, since there's no speed to separate hills from acceleration); ECONOMY and BHP drop to MORE, and GEAR shrinks.
 
 ### Gear
@@ -144,7 +143,7 @@ Every DYNAMIC card has a live importance score (0–1), smoothed over ~1 s. The 
 - The card always sits bottom-right. The big RECORD size adds five dots for fit quality.
 
 ### Info dock: one line, highest priority first
-Colours follow the priority (red P9, orange P7–8, amber P5–6, pale amber P3–4, warm grey below). "+N" means more messages are active, and ALL NOMINAL means none are. On the right: the preset pager pills, plus a smart-ranking dot on DYNAMIC (amber when on).
+Colours follow the priority (red P9, orange P7–8, amber P5–6, pale amber P3–4, warm grey below). "+N" means more messages are active, and ALL NOMINAL means none are. On the right: the page pager pills (DYNAMIC, MORE, ENGINE, RECORD). In SETTINGS the dock shows the selected row's hint instead.
 
 ### Priority ladder (9 = stop now … 0 = never interrupts)
 Every message has a **priority**, and the priority sets everything about it: where it shows, whether it can take over the screen, and its colour. A rule has to hold for its set time before it fires, and a message clears 2 s after its condition goes false. Rules that read ECU data only run while that data is live.
@@ -152,9 +151,9 @@ Every message has a **priority**, and the priority sets everything about it: whe
 | P | Meaning | Message — condition (hold) | What it gets |
 |---|---|---|---|
 | **9** | Stop now; damage in minutes | **COOLANT nnnC PULL OVER**: ECT ≥ 110 °C (1 s) | Red. Forces DYNAMIC from any preset, NOTES becomes the hero, the LED bar breathes red, and a dark screen wakes. B acknowledges it, but it stays listed (dimmed) until it clears. |
-| **8** | Act soon (this trip) | **COOLANT RISING FAST**: running, ECT 90–110 °C and climbing ≥ 5 °C in 10 s (2 s), e.g. a dead fan or coolant loss<br>**CHECK ENGINE n DTC**: MIL on (0.5 s)<br>**NOT CHARGING**: running > 10 s, battery < 12.2 V (5 s) | Orange-red. NOTES becomes the hero **instantly**, even with smart ranking off. A dark screen wakes once per new event. |
+| **8** | Act soon (this trip) | **COOLANT RISING FAST**: running, ECT 90–110 °C and climbing ≥ 5 °C in 10 s (2 s), e.g. a dead fan or coolant loss<br>**CHECK ENGINE n DTC**: MIL on (0.5 s)<br>**NOT CHARGING**: running > 10 s, battery < 12.2 V (5 s) | Orange-red. NOTES becomes the hero **instantly**. A dark gauge (AUTO START GAUGE off) does **not** light for P8: only P9 does. |
 | **7** | Warning | **COOLANT HIGH**: 105–110 °C (3 s)<br>**TIMING RETARD**: warm, 1.5–3k rpm, load > 60 %, advance < 5° (1 s)<br>**OVERVOLTAGE**: > 15 V (3 s)<br>**ECU DATA LOST**: data was live and stopped (1.5 s) | Orange. The NOTES card appears **instantly**. |
-| **6** | Fault logged | **CHARGING LOW**: running > 10 s, 12.2–13.0 V (5 s)<br>**n DTC STORED**: codes stored, MIL off (0.5 s)<br>**O2 LOOP FAULT**: fuel system reports a loop fault (5 s)<br>**FUEL TRIM** beyond ±20 % (20 s) | Amber-orange. NOTES appears instantly. |
+| **6** | Fault logged | **VOLTAGE LOW**: running > 10 s, 12.2–13.0 V (5 s)<br>**n DTC STORED**: codes stored, MIL off (0.5 s)<br>**O2 LOOP FAULT**: fuel system reports a loop fault (5 s)<br>**FUEL TRIM** beyond ±20 % (20 s) | Amber-orange. NOTES appears instantly. |
 | **5** | Advisory (check soon) | **FUEL TRIM** beyond ±12 % (20 s)<br>**IDLE MAP HIGH**: warm idle MAP > 35 kPa (10 s)<br>**THERMOSTAT?**: > 10 min run, > 70 km/h, ECT < 75 °C (60 s)<br>**INTAKE HOT**: IAT > 60 °C (5 s) | Amber. NOTES appears through the settle rule (below). Three or more notes at P5+ make NOTES the hero. |
 | **4** | Tip | **HIGH CRUISE LOAD**: flat, steady 80 km/h, load > 50 % (20 s)<br>**HIGH FUEL BURN**: warm idle > 1.2 L/h, or flat cruise < 11 km/L (30 s)<br>**FOG RISK**: cabin RH > 85 % (10 s) | Pale amber. Listed on NOTES; never makes it the hero. |
 | **3** | Status | **WARMING UP nnC**: running, not yet warm | Info dock only. |
@@ -169,31 +168,85 @@ Every message has a **priority**, and the priority sets everything about it: whe
 - **Queued:** Mode 07 (pending codes); misfire counters (P8) on the L-series. Mode 03 code text (P0420 …) on NOTES is done.
 
 ## Buttons
-| | Short | Long (fires while held) |
+**A moves, B does.** A is the big button, diagonally up-right of B (the small one). Every
+press goes through one resolver (`lib/Shell` → `shell::resolve`), and the legend chip reads
+the same resolver, so the chip can't disagree with what a press does. The table is checked
+row by row by the sim self-test (§6).
+
+| | Tap | Hold (600 ms, fires while held) |
 |---|---|---|
-| **A** (nav) | Next preset: DYNAMIC → MORE → ENGINE → RECORD → RETUNE. Refused (with a toast) while a P9 is unacknowledged. | Smart ranking on/off (stored) |
-| **B** (act) | RECORD preset: start/stop. Elsewhere: acknowledge the top message. | Screen off (a new P8/P9 wakes it once) |
-| **A+B** held 0.8 s | Menu, below | |
+| **A** (big) | Next page: DYNAMIC → MORE → ENGINE → RECORD → DYNAMIC. Refused (toast) while a P9 is unacknowledged. | **Home** (DYNAMIC), from any page |
+| **B** (small) | Acknowledge the top note. On RECORD: start a run (REC), or MARK if one is running. Elsewhere while recording with nothing to acknowledge: **MARK** (lap marker). | **Record** start/stop, from any page |
+| **A+B** held 0.8 s | **SETTINGS** (QUICK while moving). Refused while a P9 is unacknowledged. | |
 
 - **During the splash:** any button skips it and does nothing else.
-- **Screen dark:** any press only wakes it.
+- **Gauge dark** (AUTO START GAUGE off): any press only wakes it (see *Gauge power*).
 - **Interrupt-driven:** an edge on either pin wakes a high-priority task within ~2 ms (that 2 ms is a glitch filter against ignition spikes). The event cuts the frame being drawn short, so the screen responds in a few ms however heavy the frame is (`lib/Buttons`).
 - **Debounce:** leading-edge with a 25 ms lockout, so no added latency.
 - **Long press:** 600 ms, fires while held.
 - **Chord:** 0.8 s with both held, and it suppresses the single presses.
-- **LEDs:** their own task at a steady 60 Hz, independent of screen load.
+- **LEDs:** their own task at a steady 60 Hz (5 Hz idle while the gauge is dark), independent of screen load.
 - **Held at power-on:** a held (or shorted) button is ignored until released.
+- Removed in v1.0.6: the smart-ranking toggle (ranking is always on), B-hold screen off, auto-sleep.
 
-**Menu (A+B):** the reel's list style, numbered rows with the selected one coral. **A** next row · **B** select · **A long** or **A+B** close · closes itself after 15 s idle, or instantly for a P9.
+### Legend chip (top right, 48 × 24)
+Two rings drawn the way the buttons sit: a big ring upper right for A, a small ring lower
+left for B, each with a one-word label (NEXT, HOME, ACK, MARK, REC/STOP, SET; in SETTINGS
+NEXT, BACK/EXIT, OPEN, SET, +, −, +10, −10, HOLD, UNDO, MORE, PARK).
+- **Amber** = a tap does this. **Grey** = only a hold does something (e.g. B on DYNAMIC: REC).
+- **Holding** a button shows the hold's word, and the ring fills towards the 600 ms point.
+- **When:** fades in (80 ms) on any press or page change, stays 3 s, fades out (250 ms). Never
+  shown uninvited on DYNAMIC. Always shown in SETTINGS. SETTINGS → DISPLAY → BUTTON HINTS:
+  AUTO (default) · ALWAYS (permanent on the pages other than DYNAMIC) · OFF (SETTINGS only).
+- First boot after a button-map change: the chip stays 8 s with the toast `NEW BUTTONS · SEE TOP RIGHT`.
 
-| Row | Shows | B does |
-|---|---|---|
-| 01 BRIGHTNESS | step n / 5 | next step (stored) |
-| 02 LEVEL IMU | PARK FLAT, plus whether forward is learned | re-levels at the next 2 s of stillness |
-| 03 RESET TRIP | trip km/L | resets the trip economy |
-| 04 RECORDINGS | runs, free KB | — (export over USB) |
-| 05 SYSTEM | firmware version, ECU bitrate and request ID | — |
-| 06 EXIT | | closes |
+### SETTINGS (A+B)
+The reel's list style: numbered rows, the selected one coral, the legend chip in the header.
+**A** next row · **A hold** back (EXIT at the top) · **A+B** close · **B** per row (the chip says
+what). Closes itself after 20 s idle, or at once for a new P9 (toast `ALERT`).
+
+| Section | Row | B tap | B hold |
+|---|---|---|---|
+| **ALTITUDE** (header: `NOW x M · REF y HPA · HOME/TRIM/STD`) | I'M HOME *(parked)* | sets the sea-level reference so here reads `kHomeElevationM` (9 m, central Kolkata) | |
+| | TRIM | +10 m | −10 m |
+| | RESET TO STANDARD | arm | confirm (1013.25 hPa) |
+| **RECORDING** | STORAGE | free KB · ≈ hours · runs (export over USB) | |
+| | LAP MARK | this run's marks (B tap while recording marks) | |
+| **DISPLAY** | BRIGHTNESS | brighter (5 steps) | dimmer |
+| | LED BRIGHTNESS | LOW / MID / HIGH (30 / 45 / 60 % perceived) | back |
+| | BUTTON HINTS | AUTO / ALWAYS / OFF | back |
+| **CAR** | LEVEL IMU *(parked)* | re-levels at the next 2 s of stillness | |
+| | RESET TRIP | resets the trip economy | |
+| **SYSTEM** | ABOUT | version + build date → ECU → sensors | |
+| | AUTO START GAUGE | ON→OFF: arm · OFF→ON: at once | confirm OFF |
+| | RESET SETTINGS *(parked)* | arm | confirm (keeps IMU cal, OBD bitrate, runs) |
+| **REMAP** | | opens the REMAP page | |
+
+- **Altitude reference:** I'M HOME and TRIM compute it from the barometer's ~2 s mean,
+  `P0 = P / (1 − h/44330)^(1/0.1903)`, and refuse (`BARO OUT OF RANGE`) outside 870–1085 hPa or
+  without a barometer. It drives the ALTITUDE card and the altitude inside GRADE. When it isn't
+  standard, the ALTITUDE card's unit line says `· HOME`, `· TRIM` or `· SET` (console).
+  No coordinates are stored anywhere, only the elevation.
+- **Arm-and-hold confirm** (RESET TO STANDARD, RESET SETTINGS, AUTO START GAUGE → OFF): B tap
+  arms the row (red, `HOLD B` and a 3 s bar); B hold confirms; any other press, or 3 s, disarms.
+- **Parked:** ECU speed ≤ 5 km/h for 2 s (no ECU: the IMU's rest detector for 2 s); moving
+  counts at once. Moving, A+B opens **QUICK** (BRIGHTNESS, LED BRIGHTNESS, RESET TRIP, AUTO
+  START GAUGE); parked-only rows show `PARKED` and B says PARK. The dock says
+  `MORE SETTINGS WHEN PARKED`.
+- **Storage:** NVS namespace `gauge`, one key per setting, written ~1.5 s after the last change
+  and at most once per 1.5 s (AUTO START GAUGE at once), after the frame (`lib/SettStore`).
+  Console: `settings`, `get K`, `set K V`, `reset K` (docs/RECORDING.md).
+
+### Gauge power: AUTO START GAUGE
+- **ON** (default): normal.
+- **OFF**: the gauge is **dark**: backlight 0, panel in sleep (DISPOFF + SLPIN), no rendering,
+  every LED off. OBD, sensors, Insights, the recorder and the console keep running. It is read
+  before anything lights, so a dark power-on has no splash and no LED sweep.
+- **Peek:** any press (tap, hold or A+B) lights it for 30 s and does nothing else. Every further press restarts the 30 s; the timer
+  pauses while SETTINGS is open; the backlight halves for the last 3 s. Then dark again; the
+  setting stays OFF. Turning it ON during a peek keeps the gauge lit.
+- **P9** lights a dark gauge, screen and LED alert, for as long as it is active (the setting is
+  not changed), then a 30 s peek.
 
 ## State machine and reliability
 The aim: **user actions are instant, urgent information is instant, and everything else settles** so the screen never flickers, thrashes or lies.
@@ -201,7 +254,8 @@ The aim: **user actions are instant, urgent information is instant, and everythi
 ### States
 ```
 POWER ON ─► SPLASH (4.2 s; any button skips it) ─► GAUGE
-GAUGE = preset (DYNAMIC | MORE | ENGINE | RECORD | RETUNE) × layout (bento | hero:X, ± NOTES) × screen (on | off)
+GAUGE = page (DYNAMIC | MORE | ENGINE | RECORD | REMAP) × layout (hero:X, ± NOTES) × SETTINGS (closed | open)
+POWER = LIT (AUTO START on) | DARK ◄─► PEEK 30 s (any press) | P9 LIT (while the P9 lasts)
 DATA  = WAITING (never had ECU) ─► LIVE ◄─► LOST (had it, stopped)
 RUN   = STOPPED ◄─► RUNNING   (a restart within 5 s continues the same run)
 ```
@@ -209,8 +263,8 @@ RUN   = STOPPED ◄─► RUNNING   (a restart within 5 s continues the same run
 ### Who may change the layout, and how fast
 | Cause | Latency | Why |
 |---|---|---|
-| Button (preset, smart toggle, ack, screen) | **Same loop pass**: input → insights → redraw, without waiting for the next 33 ms frame | The driver asked for it. |
-| P9 note | Instant. Forces DYNAMIC, and wakes the screen | Must be seen. |
+| Button (page, home, ack, mark, record, SETTINGS) | **Same loop pass**: input → insights → redraw, without waiting for the next 33 ms frame | The driver asked for it. |
+| P9 note | Instant. Forces DYNAMIC, closes SETTINGS, lights a dark gauge | Must be seen. |
 | P8 note, or 3+ notes at P5+ | Instant NOTES hero | Act soon. |
 | P6–P7 note | NOTES card appears instantly | |
 | Everything else (ranking changes, P4–P5 card, a card leaving) | The wish must hold **600 ms**, and the last layout must have stood **2.5 s** | No thrash. In a 4-min mixed sim drive this gave 10 changes, at least 12 s apart. |
@@ -239,8 +293,14 @@ These fail the build if broken:
 - the splash skip;
 - a 2 s CAN dropout (gear 0, ECU LOST raised, run not restarted, no cold-LED replay);
 - no layout change inside the dwell time over a 4-min drive;
-- P9 forcing DYNAMIC and waking the screen once (it stays off if the driver turns it off again);
-- a NaN/inf IMU sample (zero bad UI values).
+- P9 forcing DYNAMIC;
+- a NaN/inf IMU sample (zero bad UI values);
+- §6 (v1.0.6): the button map table against `shell::resolve` and the legend words; the legend never
+  uninvited on DYNAMIC; the settings registry and the 1-commit-per-burst store; QUICK and the
+  parked lockout; arm/disarm/confirm; the altimeter round trip (1008 hPa: I'M HOME 9 m, TRIM ±10 m,
+  RESET 43.8 m, a 600 hPa reading refused); AUTO START GAUGE off (stored at once, dark with zero
+  strip pushes and LEDs off while Insights keep running, dark power-on with no splash or sweep,
+  a wake press that does nothing else, the 30 s restart, P9 lighting it, ON restoring it); REMAP.
 
 ## What's inferred (Insights)
 - **Gear**, as above.
@@ -260,7 +320,7 @@ These fail the build if broken:
 
 ## Known gaps / next
 - **OBD poller:** done (`lib/Obd`, its own task). It finds the bitrate by listening first and remembers it. It falls back to physical addressing (0x7E0) if the ECU ignores functional requests, reads the supported-PID maps, and polls the fast set at ~8–10 Hz. Mode 03 stored codes are read over ISO-TP and shown in NOTES (e.g. `CHECK ENGINE P0420`). Still to do: Mode 07 (pending codes).
-- **Sensors:** done (`lib/Sensors`): the IMU's "up" is levelled from gravity (automatically on first boot, or from the menu), and "forward" is learned from straight-line acceleration and braking. Both are stored in NVS. A missing IMU dims G and GRADE.
+- **Sensors:** done (`lib/Sensors`): the IMU's "up" is levelled from gravity (automatically on first boot, or from SETTINGS → CAR), and "forward" is learned from straight-line acceleration and braking. Both are stored in NVS. A missing IMU dims G and GRADE.
 - **Recorder:** done (`lib/Recorder`, `lib/Console`, `tools/brio_export.py`; docs/RECORDING.md).
-- **Menu:** done (above). Next: units, and a fill-up calibration for `kFuelCal`.
+- **SETTINGS:** done (above, v1.0.6 = OS plan phase 1; docs/OS_PLAN.md). Next (phase 2–3): a fill-up calibration for `kFuelCal`, more ALTITUDE / RECORDING detail. Economy stays km/L only.
 - **Hardware check:** the glyph-blend callback (`readPixel`) and the per-column level/power fills are untested on the real panel. Watch the frame time on the GRADE hero (about 200 columns × ~14 runs).

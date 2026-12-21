@@ -1,0 +1,98 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  Shell — what a button does, the SETTINGS page model, and gauge power.
+//
+//  Pure (no hardware): the browser sim transpiles it, so the sim tests the real
+//  button map. main.cpp (and sim_main.js) only call handle() and perform the
+//  few hardware effects it returns (ShellFx).
+//
+//  One resolver: resolve(ev) says what an event would do right now, with no side
+//  effects. handle() performs exactly that, and the top-right legend chip asks
+//  resolve() for its words, so the legend can never disagree with the buttons.
+//
+//  Button map (docs/UX_SPEC.md → Buttons). A = big, upper right: moves. B = small,
+//  lower left: does. Long = 600 ms, fires while held; A+B = both held 0.8 s.
+//    gauge pages   A tap next page · A hold home (DYNAMIC) · B tap ack the top note,
+//                  else MARK while recording (RECORD page: REC / MARK) · B hold REC
+//                  start/stop · A+B SETTINGS (QUICK while moving)
+//    P9 un-acked   A tap refused · B tap ack · A+B refused
+//    SETTINGS      A tap next row · A hold back / close · B tap open, do, step up,
+//                  arm · B hold step down, confirm an armed row · A+B close
+//    gauge dark    any press wakes it for 30 s and does nothing else
+//    splash        any press skips it and does nothing else
+//
+//  Gauge power: AUTO START GAUGE off = dark (no backlight, panel asleep, no
+//  rendering, LEDs off) while OBD, sensors, the recorder and the console run on.
+//  A press peeks for kPeekMs (each press restarts it, SETTINGS pauses it); a
+//  priority-9 alert lights it for as long as it is active.
+// ─────────────────────────────────────────────────────────────────────────────
+#pragma once
+#include <stdint.h>
+#include "Telemetry.h"
+#include "Insights.h"
+
+enum ShellAct : uint8_t {
+    ACT_NONE = 0, ACT_SKIP_SPLASH, ACT_WAKE,
+    ACT_NEXT_PAGE, ACT_HOME, ACT_ACK, ACT_MARK, ACT_REC, ACT_SETTINGS, ACT_REFUSE,
+    ACT_S_NEXT, ACT_S_BACK, ACT_S_CLOSE, ACT_S_ENTER, ACT_S_RUN, ACT_S_UP, ACT_S_DOWN,
+    ACT_S_ARM, ACT_S_CONFIRM, ACT_S_DISARM, ACT_S_INFO, ACT_S_LOCKED, ACT_COUNT
+};
+
+// what main.cpp has to do in hardware after handle()
+enum ShellFx : uint8_t { FX_NONE = 0, FX_REC_TOGGLE, FX_REC_MARK, FX_LEVEL_IMU, FX_STORE_CLEAR };
+
+enum SetSection : uint8_t { SEC_TOP = 0, SEC_ALT, SEC_REC, SEC_DISP, SEC_CAR, SEC_SYS, SEC_QUICK, SEC_COUNT };
+
+enum SetRow : uint8_t {
+    ROW_ALT = 0, ROW_REC, ROW_DISP, ROW_CAR, ROW_SYS, ROW_REMAP,          // top level
+    ROW_HOME, ROW_TRIM, ROW_STD,                                         // ALTITUDE
+    ROW_STORAGE, ROW_LAP,                                                // RECORDING
+    ROW_BRIGHT, ROW_LEDB, ROW_HINTS,                                     // DISPLAY
+    ROW_LEVEL, ROW_TRIP,                                                 // CAR
+    ROW_ABOUT, ROW_AUTOON, ROW_RESET,                                    // SYSTEM
+    ROW_COUNT
+};
+enum RowKind : uint8_t { RK_SECTION = 0, RK_ACTION, RK_STEP, RK_CHOICE, RK_INFO };
+
+constexpr int kPeekMs          = 30000;   // a dark gauge wakes this long after the last press
+constexpr int kPeekDimMs       = 3000;    // the last 3 s of a peek dim the backlight to half
+constexpr int kSettingsIdleMs  = 20000;   // SETTINGS closes itself
+constexpr int kArmMs           = 3000;    // an armed destructive row disarms itself
+constexpr int kParkHoldMs      = 2000;    // standstill this long = parked
+constexpr int kParkKmh         = 5;
+constexpr int kAltTrimM        = 10;
+
+namespace shell {
+
+// ── every loop / frame ──
+void    tick(const TelemetryData& d, const InsightState& ins, uint32_t nowMs);   // from ui::render
+void    setImuRest(bool rest);             // main.cpp: the IMU rest detector (parked without the ECU)
+
+// ── buttons ──
+uint8_t resolve(uint8_t ev);               // pure: the ShellAct this event would do now
+uint8_t handle(uint8_t ev, uint32_t nowMs);// do it; returns a ShellFx for main.cpp
+const char* actLabel(uint8_t act);         // legend word (≤ 4 letters), "" = none
+
+// ── power ──
+bool     lit();                            // screen + LEDs on
+uint32_t peekLeftMs();                     // ms until a peek goes dark (large when not peeking)
+bool     parked();
+
+// ── SETTINGS page model ──
+bool    settingsOpen();
+uint8_t section();
+int     rowCount(uint8_t sec);
+uint8_t rowAt(uint8_t sec, int i);
+int     selected();
+uint8_t selectedRow();
+bool    armed();
+uint32_t armedMs();                        // when it was armed
+int     aboutPage();                       // 0..2: ABOUT's B pages through its lines
+uint8_t rowKind(uint8_t r);
+bool    rowParkedOnly(uint8_t r);
+bool    rowConfirm(uint8_t r);
+bool    rowLocked(uint8_t r);              // parked-only and moving
+const char* rowTitle(uint8_t r);
+const char* rowHint(uint8_t r);
+const char* sectionTitle(uint8_t sec);
+
+}  // namespace shell

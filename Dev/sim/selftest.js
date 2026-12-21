@@ -1,6 +1,8 @@
 // selftest.js — run the transpiled firmware + sim_main.js in node against a stub canvas.
-// Exercises: full 106 s demo loop, every preset (A short), smart toggle (A long), ack (B short),
-// screen off/on (B long), chord, every scenario jump, every fault. Exit 1 on any JS error.
+// Exercises: full 106 s demo loop, every page (A tap), home (A hold), record (B hold), ack / mark (B tap),
+// SETTINGS (A+B), every scenario jump, every fault, the §5 reliability checks and §6 (v1.0.6 OS:
+// button map table, legend, settings registry + store, lockout, confirm, altimeter, dark gauge + peek, P9).
+// Exit 1 on any JS error or failed check.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dist = path.join(__dirname, 'dist');
 const calls = {};
@@ -25,6 +27,10 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   const active = () => I().msgs.map((m, i) => m.active ? name(__enum_MsgId, i) + (m.acked ? '(acked)' : '') : null).filter(Boolean);
   const step = (ms) => { try { Sim.run(ms); } catch (e) { errs.push((e.stack || String(e)).split('\\n').slice(0, 3).join(' | ')); } };
   const press = (btn, ms) => { Sim.io[btn] = true; step(ms); Sim.io[btn] = false; step(80); };
+  const fail = (m) => errs.push('RELIABILITY: ' + m);
+  const both = (ms) => { Sim.io.aDown = true; Sim.io.bDown = true; step(ms); Sim.io.aDown = false; Sim.io.bDown = false; step(80); };
+  const tap = (btn) => press(btn, 120);
+  const hold = (btn) => press(btn, 800);
   const nanCheck = (tag) => { for (const [k, v] of Object.entries(I())) if (typeof v === 'number' && !isFinite(v)) errs.push(tag + ': insights.' + k + ' = ' + v); };
 
   // 1) power-on + one full demo loop
@@ -41,23 +47,24 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   log.push('demo loop: LED modes ' + [...modes].join(',') + ' | gears ' + [...gears].sort().join(',') + ' | focus ' + [...focus].join(',') + ' | msgs ' + [...msgs].join(','));
   log.push('max strips pushed in one UI frame: ' + maxPush);
 
-  // 2) presets: A short x4 cycles DYNAMIC>ENGINE>RECORD>RETUNE>DYNAMIC
+  // 2) pages: A tap cycles DYNAMIC > MORE > ENGINE > RECORD > DYNAMIC (REMAP is in SETTINGS, not the cycle)
   const seen = [];
-  for (let k = 0; k < 5; k++) { press('aDown', 120); step(2500); seen.push(name(__enum_Preset, Sim.FW.ui.preset())); }
-  log.push('A short x5 -> ' + seen.join(' > '));
-  if (seen.join() !== 'PRESET_MORE,PRESET_ENGINE,PRESET_RECORD,PRESET_RETUNE,PRESET_DYNAMIC') fail('preset cycle wrong: ' + seen.join());
-  // RECORD: B short toggles recording
-  press('aDown', 120); press('aDown', 120); press('aDown', 120); step(500);
+  for (let k = 0; k < 5; k++) { tap('aDown'); step(2500); seen.push(name(__enum_Preset, Sim.FW.ui.preset())); }
+  log.push('A tap x5 -> ' + seen.join(' > '));
+  if (seen.join() !== 'PRESET_MORE,PRESET_ENGINE,PRESET_RECORD,PRESET_DYNAMIC,PRESET_MORE') fail('page cycle wrong: ' + seen.join());
+  hold('aDown'); step(300);
+  if (Sim.FW.ui.preset() !== PRESET_DYNAMIC) fail('A hold did not go home');
+  // RECORD: B tap starts, B tap again marks (does not stop), B hold stops; B hold on DYNAMIC starts too
+  tap('aDown'); tap('aDown'); tap('aDown'); step(500);
   const pr = name(__enum_Preset, Sim.FW.ui.preset());
-  press('bDown', 120); step(3000); const rec1 = Sim.FW.Telemetry.snapshot().recording;
-  press('bDown', 120); step(300); const rec2 = Sim.FW.Telemetry.snapshot().recording;
-  log.push('on ' + pr + ': B short -> recording ' + rec1 + ', again -> ' + rec2 + ' (run ' + Sim.FW.Telemetry.snapshot().runNumber + ')');
-  press('aDown', 120); press('aDown', 120); step(1000);
-  // A long, B long x2, chord
-  const sm0 = Sim.FW.ui.smart(); press('aDown', 900); const sm1 = Sim.FW.ui.smart(); press('aDown', 900);
-  press('bDown', 900); const scr = Sim.FW.ui.screenOn(); step(500); press('bDown', 900);
-  Sim.io.aDown = Sim.io.bDown = true; step(1000); Sim.io.aDown = Sim.io.bDown = false; step(100);
-  log.push('A long: smart ' + sm0 + '->' + sm1 + ' | B long: screenOn->' + scr + ' then ' + Sim.FW.ui.screenOn() + ' | events ' + Sim.h.eventLog.slice().reverse().join(', '));
+  tap('bDown'); step(1500); const rec1 = Sim.FW.Telemetry.snapshot().recording;
+  tap('bDown'); step(300); const rec2 = Sim.FW.Telemetry.snapshot().recording, marks = Sim.FW.ui.__vars.R.markers;
+  hold('bDown'); step(300); const rec3 = Sim.FW.Telemetry.snapshot().recording;
+  hold('aDown'); step(300); hold('bDown'); step(300); const rec4 = Sim.FW.Telemetry.snapshot().recording;
+  hold('bDown'); step(300);
+  log.push('on ' + pr + ': B tap -> recording ' + rec1 + ', B tap -> still ' + rec2 + ' (' + marks + ' mark), B hold -> ' + rec3 + ' | DYNAMIC B hold -> ' + rec4);
+  if (pr !== 'PRESET_RECORD' || !rec1 || !rec2 || marks !== 1 || rec3 || !rec4) fail('record gestures wrong');
+  log.push('events ' + Sim.h.eventLog.slice().reverse().join(', '));
 
   // 3) scenarios
   for (const sc of Object.keys(Sim.SCENARIOS)) {
@@ -90,7 +97,6 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
 
   // 5) reliability: each check pushes an error if the state machine misbehaves
   const U = () => Sim.FW.ui.__vars;
-  const fail = (m) => errs.push('RELIABILITY: ' + m);
   // 5a) a button during the splash skips it and does not change the preset
   Sim.setup(); step(800); press('aDown', 120);
   if (U().s_splash) fail('splash not skipped by a button');
@@ -122,19 +128,13 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   }
   if (minGap < 2500) fail('layout changed twice within ' + minGap + ' ms with no urgent cause');
   log.push('reliability: 4 min drive -> ' + rebuilds + ' layout changes, min gap ' + (rebuilds ? (minGap / 1000).toFixed(1) + 's' : '-'));
-  // 5d) priority 9 overrides the preset; 5e) and wakes a screen that was switched off
+  // 5d) priority 9 overrides the preset
   Sim.setup(); step(45000); Sim.jump('cruise'); step(3000);
-  press('aDown', 120); step(500);                          // -> ENGINE
-  press('bDown', 800); step(200);                          // screen off
-  const offBefore = !Sim.FW.ui.screenOn();
+  tap('aDown'); tap('aDown'); step(500);                    // -> ENGINE
   Sim.h.faults = new Set(['ect112']); step(3000);
   if (Sim.FW.ui.preset() !== PRESET_DYNAMIC) fail('priority 9 did not force DYNAMIC');
-  if (!Sim.FW.ui.screenOn()) fail('priority 9 did not wake the screen');
-  press('bDown', 800); step(3000);                         // driver turns it off again: stays off
-  const staysOff = !Sim.FW.ui.screenOn();
-  if (!staysOff) fail('screen re-woken for the same note');
   Sim.h.faults = new Set();
-  log.push('reliability: P9 on ENGINE w/ screen ' + (offBefore ? 'off' : 'on') + ' -> preset ' + name(__enum_Preset, Sim.FW.ui.preset()) + ', woke once, stays off after B-long: ' + staysOff);
+  log.push('reliability: P9 on ENGINE -> preset ' + name(__enum_Preset, Sim.FW.ui.preset()));
   // 5f) NaN from a sensor never reaches the screen state
   Sim.setup(); step(45000); Sim.h.source = 'manual';
   Object.assign(Sim.h.manual, { latG: NaN, longG: Infinity, rpm: 2000, speedKmh: 50, canOk: true });
@@ -147,31 +147,27 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   if (!Number.isFinite(I().gradePct) || !Number.isFinite(I().powerHp)) fail('Insights filters poisoned by a NaN/inf sample');
   log.push('reliability: Insights after NaN/inf -> grade ' + I().gradePct.toFixed(2) + '%');
 
-  // 5g) menu: A+B opens, A moves, B on BRIGHTNESS steps, A+B closes, idle closes, cards fly back
+  // 5g) SETTINGS: A+B opens, A moves, B steps BRIGHTNESS, A+B closes, idle closes after 20 s, cards fly back
   Sim.setup(); step(6000);
-  const both = (ms) => { Sim.io.aDown = true; Sim.io.bDown = true; step(ms); Sim.io.aDown = false; Sim.io.bDown = false; step(80); };
   both(900);
-  if (!Sim.FW.ui.menuOpen()) fail('A+B did not open the menu');
-  const b0 = Sim.FW.ui.brightnessStep();
-  press('bDown', 120);
-  if (Sim.FW.ui.brightnessStep() === b0) fail('menu BRIGHTNESS select did nothing');
-  press('aDown', 120); press('aDown', 120);
-  if (U().s_menuSel !== 2) fail('menu A did not advance (sel ' + U().s_menuSel + ')');
+  if (!Sim.FW.shell.settingsOpen()) fail('A+B did not open SETTINGS');
+  tap('aDown'); tap('aDown');
+  if (Sim.FW.shell.selected() !== 2) fail('SETTINGS A did not advance (sel ' + Sim.FW.shell.selected() + ')');
+  tap('bDown');                                            // DISPLAY
+  const b0 = Sim.FW.settings.value(S_BRIGHT);
+  hold('bDown');                                           // BRIGHTNESS: hold = dimmer
+  if (Sim.FW.settings.value(S_BRIGHT) !== b0 - 1) fail('BRIGHTNESS hold did not step down');
+  tap('bDown');
+  if (Sim.FW.settings.value(S_BRIGHT) !== b0) fail('BRIGHTNESS tap did not step up');
+  hold('aDown');                                           // back to the top level
+  if (Sim.FW.shell.section() !== SEC_TOP || Sim.FW.shell.selected() !== 2) fail('A hold did not go back to the section row');
   both(900);
-  if (Sim.FW.ui.menuOpen()) fail('A+B did not close the menu');
+  if (Sim.FW.shell.settingsOpen()) fail('A+B did not close SETTINGS');
   step(800);
   const cards = U().s_brickCount;
-  both(900); step(16000);
-  if (Sim.FW.ui.menuOpen()) fail('menu did not close after 15 s idle');
-  log.push('reliability: menu open/next/select/close/idle-close ok, ' + cards + ' cards back');
-
-  // 5h) dark screen: a short press only wakes (no preset change)
-  press('bDown', 800); step(200);
-  const p0 = Sim.FW.ui.preset();
-  press('aDown', 120); step(100);
-  if (!Sim.FW.ui.screenOn()) fail('short press did not wake the screen');
-  if (Sim.FW.ui.preset() !== p0) fail('short press while dark changed the preset');
-  log.push('reliability: dark + A short -> woke, preset unchanged');
+  both(900); step(21000);
+  if (Sim.FW.shell.settingsOpen()) fail('SETTINGS did not close after 20 s idle');
+  log.push('reliability: SETTINGS open/next/enter/step/back/close/idle-close ok, ' + cards + ' cards back');
 
   // 5i) P9 active: A does not leave DYNAMIC (no double rebuild)
   Sim.setup(); step(45000); Sim.jump('cruise'); step(3000);
@@ -190,10 +186,218 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   press('aDown', 120); step(800);
   const moreHasFuel = Sim.FW.ui.preset() === PRESET_MORE && [...Array(Uv.s_moreN).keys()].some((j) => Uv.s_moreW[j] === W_FUEL);
   if (!moreHasFuel) fail('ECONOMY not on the MORE slide while pushing');
-  press('aDown', 120); press('aDown', 120); press('aDown', 120); press('aDown', 120); step(500);   // back to DYNAMIC
+  hold('aDown'); step(500);   // A hold: back to DYNAMIC
   Sim.jump('climb'); step(9000);
   if (Uv.s_heroW !== W_INCLINE) fail('climb hero is ' + name(__enum_Widget, Uv.s_heroW) + ', expected GRADE');
   log.push('reliability: ranking -> launch hero G, economy on MORE; climb hero GRADE');
+
+  // 6) v1.0.6 OS ──────────────────────────────────────────────────────────────
+  const SH = () => Sim.FW.shell, ST = () => Sim.FW.settings;
+  const act = (a) => name(__enum_ShellAct, a);
+  const manual = (o) => { Sim.h.source = 'manual'; Object.assign(Sim.h.manual, { rpm: 800, speedKmh: 0, coolantC: 88, batteryV: 14.1, canOk: true, baroKpa: 96.5 }, o || {}); };
+  const quiet = () => { for (let k = 0; k < 30 && I().topMsg < MSG_COUNT; k++) { Sim.FW.insights.ackTop(); step(60); } };
+  const recOn = () => Sim.FW.Telemetry.snapshot().recording;
+
+  // 6a) registry: unique keys ≤ 15 chars, defaults in range, out-of-range refused, clamped steps
+  { const keys = new Set();
+    for (let id = 0; id < S_COUNT; id++) {
+      const k = ST().key(id);
+      if (!k || k.length > 15 || keys.has(k)) fail('settings key ' + id + ' "' + k + '" empty, too long or duplicate'); keys.add(k);
+      if (!ST().valid(id, ST().def(id))) fail('default of ' + k + ' out of its range');
+      if (ST().find(k) !== id) fail('settings.find("' + k + '") != ' + id);
+    }
+    Sim.setup(); step(500);
+    if (ST().setValue(S_BRIGHT, 9, millis()) || ST().value(S_BRIGHT) !== 3) fail('setValue accepted bright 9');
+    if (ST().setValue(S_SLP, 50000, millis())) fail('setValue accepted a 500 hPa reference');
+    for (let k = 0; k < 8; k++) ST().step(S_BRIGHT, 1, millis());
+    if (ST().value(S_BRIGHT) !== 4) fail('BRIGHTNESS step does not clamp at 5/5');
+    log.push('settings: ' + S_COUNT + ' keys (' + [...keys].join(' ') + '), ranges + clamps ok'); }
+
+  // 6b) store: five brightness changes inside 1 s -> exactly one commit, 1.5 s after the last
+  { Sim.h.store = {}; Sim.setup(); step(6000);
+    const c0 = Sim.h.commits;
+    for (let k = 0; k < 5; k++) { ST().step(S_BRIGHT, k % 2 ? 1 : -1, millis()); step(180); }
+    const early = Sim.h.commits - c0;
+    step(1700);
+    const n = Sim.h.commits - c0;
+    if (early !== 0 || n !== 1) fail('store: ' + early + ' commits while changing, ' + n + ' after (want 0, 1)');
+    if (Sim.h.store.bright !== ST().value(S_BRIGHT)) fail('store: bright not written');
+    log.push('store: 5 changes in 0.9 s -> ' + n + ' commit after 1.5 s'); }
+
+  // 6c) button map: shell.resolve() against the table in docs/UX_SPEC.md (data, not code)
+  //   ctx: page, rec (recording), note (un-acked message), p9 (un-acked priority 9)
+  const MAP = [
+    // page            rec    note   p9     A tap             A hold      B tap            B hold     A+B
+    ['PRESET_DYNAMIC', false, false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_NONE',     'ACT_REC', 'ACT_SETTINGS'],
+    ['PRESET_DYNAMIC', false, true,  false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_ACK',      'ACT_REC', 'ACT_SETTINGS'],
+    ['PRESET_DYNAMIC', true,  false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_MARK',     'ACT_REC', 'ACT_SETTINGS'],
+    ['PRESET_DYNAMIC', true,  true,  false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_ACK',      'ACT_REC', 'ACT_SETTINGS'],
+    ['PRESET_MORE',    false, false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_NONE',     'ACT_REC', 'ACT_SETTINGS'],
+    ['PRESET_ENGINE',  true,  false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_MARK',     'ACT_REC', 'ACT_SETTINGS'],
+    ['PRESET_ENGINE',  false, true,  false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_ACK',      'ACT_REC', 'ACT_SETTINGS'],
+    ['PRESET_RECORD',  false, false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_REC',      'ACT_REC', 'ACT_SETTINGS'],
+    ['PRESET_RECORD',  true,  false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_MARK',     'ACT_REC', 'ACT_SETTINGS'],
+    ['PRESET_RECORD',  false, true,  false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_REC',      'ACT_REC', 'ACT_SETTINGS'],
+    ['PRESET_RETUNE',  false, false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_NONE',     'ACT_REC', 'ACT_SETTINGS'],
+    ['PRESET_DYNAMIC', false, true,  true,  'ACT_REFUSE',    'ACT_HOME', 'ACT_ACK',      'ACT_REC', 'ACT_REFUSE'],
+    ['PRESET_DYNAMIC', true,  true,  true,  'ACT_REFUSE',    'ACT_HOME', 'ACT_ACK',      'ACT_REC', 'ACT_REFUSE'],
+  ];
+  const EVS = [EV_A_SHORT, EV_A_LONG, EV_B_SHORT, EV_B_LONG, EV_BOTH];
+  { let rows = 0;
+    for (const [pg, rec, note, p9, ...want] of MAP) {
+      Sim.h.faults = new Set(); Sim.setup(); manual(); step(6000); quiet();
+      if (p9) { Sim.h.faults = new Set(['ect112']); step(2500); }
+      else if (note) { Sim.h.faults = new Set(['dtc2']); step(1500); }
+      if (rec) { hold('bDown'); step(300); }
+      Sim.FW.ui.showPage(__enum_Preset[pg], millis()); step(400);
+      const ctx = pg + (rec ? ' rec' : '') + (note ? ' note' : '') + (p9 ? ' P9' : '');
+      if (recOn() !== rec || (I().topMsg < MSG_COUNT) !== note || (p9 && I().topPrio < 9)) { fail('map ctx not reached: ' + ctx + ' (top ' + I().topMsg + ')'); continue; }
+      EVS.forEach((ev, k) => { const got = act(SH().resolve(ev)); if (got !== want[k]) fail('map ' + ctx + ' ' + name(__enum_InputEvent, ev) + ' -> ' + got + ', want ' + want[k]); });
+      // the legend says what resolve() says (A tap word; B tap word, or the grey hold word when a tap does nothing)
+      const Uv = U(), word = (t, hd) => SH().actLabel(t === ACT_NONE || t === ACT_REFUSE ? SH().resolve(hd) : t);
+      const wantA = word(SH().resolve(EV_A_SHORT), EV_A_LONG), wantB = word(SH().resolve(EV_B_SHORT), EV_B_LONG);
+      if (Uv.s_lgA !== wantA || Uv.s_lgB !== wantB) fail('legend ' + ctx + ' shows "' + Uv.s_lgA + '"/"' + Uv.s_lgB + '", resolver says "' + wantA + '"/"' + wantB + '"');
+      rows++;
+    }
+    Sim.h.faults = new Set();
+    // settings context: rows of every kind
+    Sim.setup(); manual(); step(6000); both(900);
+    const want = [[EV_A_SHORT, 'ACT_S_NEXT'], [EV_A_LONG, 'ACT_S_BACK'], [EV_B_SHORT, 'ACT_S_ENTER'], [EV_B_LONG, 'ACT_NONE'], [EV_BOTH, 'ACT_S_CLOSE']];
+    want.forEach(([ev, w]) => { if (act(SH().resolve(ev)) !== w) fail('map SETTINGS top ' + name(__enum_InputEvent, ev) + ' -> ' + act(SH().resolve(ev))); });
+    log.push('button map: ' + rows + ' contexts x 5 gestures match the table; legend words = resolver words'); }
+
+  // 6d) legend: never on DYNAMIC uninvited; on within a frame of a press; gone 3.25 s after the last one
+  { Sim.setup(); manual(); step(14000);                     // past the splash and the first-boot 8 s
+    let uninvited = 0;
+    for (let t = 0; t < 20000; t += 100) { step(100); if (U().s_legendVis) uninvited++; }
+    tap('aDown'); hold('aDown');                            // -> MORE, then home (the hold fired ~280 ms ago)
+    const on = U().s_legendVis;
+    step(2600); const still = U().s_legendVis;
+    step(500); const off = !U().s_legendVis;
+    both(900); const inSet = U().s_legendVis; both(900);
+    if (uninvited) fail('legend on DYNAMIC uninvited for ' + uninvited + ' frames');
+    if (!on || !still || !off) fail('legend timing: on ' + on + ', at 3 s ' + still + ', off at 3.4 s ' + off);
+    if (!inSet) fail('legend not shown in SETTINGS');
+    // a hold shows the hold word before it fires
+    Sim.io.bDown = true; step(400); const hw = U().s_lgB, hf = U().s_lgBf; Sim.io.bDown = false; step(80);
+    if (hw !== 'REC' || !(hf > 0.3 && hf < 1)) fail('B hold preview: "' + hw + '" fill ' + hf);
+    log.push('legend: never uninvited on DYNAMIC (20 s), on after a press, off 3.25 s after it, always in SETTINGS, hold preview "' + hw + '" ' + hf.toFixed(2)); }
+
+  // 6e) lockout + QUICK: moving -> QUICK; parked-only row refuses while moving; parked -> full SETTINGS
+  { Sim.setup(); manual({ speedKmh: 60, rpm: 2500 }); step(8000);
+    both(900);
+    const q = SH().section();
+    both(900);
+    manual({ speedKmh: 0 }); step(2500);
+    both(900);
+    const full = SH().section();
+    tap('bDown');                                            // ALTITUDE
+    manual({ speedKmh: 40 }); step(300);
+    const lockAct = act(SH().resolve(EV_B_SHORT));
+    const slp0 = ST().value(S_SLP);
+    tap('bDown');                                            // I'M HOME while moving
+    if (q !== SEC_QUICK) fail('moving A+B opened section ' + q + ', not QUICK');
+    if (full !== SEC_TOP) fail('parked A+B opened section ' + full + ', not the top level');
+    if (lockAct !== 'ACT_S_LOCKED' || ST().value(S_SLP) !== slp0) fail('parked-only row not locked while moving (' + lockAct + ')');
+    both(900);
+    log.push("lockout: moving -> QUICK, parked -> SETTINGS, I'M HOME while moving -> " + lockAct); }
+
+  // 6f) altimeter round trip at 1008.0 hPa: I'M HOME -> 9 m, TRIM + -> 19 m, RESET (arm + hold) -> 43.8 m
+  { Sim.h.store = {}; Sim.setup(); manual({ baroKpa: 100.8 }); step(9000);
+    const alt = () => Sim.FW.ui.altitudeM();
+    const a0 = alt();
+    both(900); tap('bDown');                                // SETTINGS -> ALTITUDE
+    tap('bDown'); step(2500); const aHome = alt();          // I'M HOME
+    tap('aDown'); tap('bDown'); step(2500); const aTrim = alt();   // TRIM +10
+    hold('bDown'); step(2500); const aTrimDn = alt();       // TRIM -10
+    tap('aDown');                                            // RESET TO STANDARD
+    tap('bDown'); step(300); const armed = SH().armed(), slpArmed = ST().value(S_SLP);
+    step(3300); const disarmed = !SH().armed();
+    tap('bDown'); hold('bDown'); step(2500); const aStd = alt();
+    if (Math.abs(a0 - 43.8) > 0.5) fail('standard altitude at 1008 hPa ' + a0.toFixed(2));
+    if (Math.abs(aHome - 9.0) > 0.3) fail("I'M HOME -> " + aHome.toFixed(2) + ' m');
+    if (Math.abs(aTrim - 19.0) > 0.3 || Math.abs(aTrimDn - 9.0) > 0.3) fail('TRIM -> ' + aTrim.toFixed(2) + ' / ' + aTrimDn.toFixed(2));
+    if (!armed || slpArmed === 0) fail('RESET: a tap alone changed the reference or did not arm');
+    if (!disarmed) fail('RESET: did not disarm after 3 s');
+    if (Math.abs(aStd - 43.8) > 0.5 || ST().value(S_SLP) !== 0) fail('RESET -> ' + aStd.toFixed(2) + ' m, slp ' + ST().value(S_SLP));
+    // refused: a reading that would need a reference outside 870-1085 hPa
+    tap('aDown');                                            // RESET TO STANDARD -> (wraps) I'M HOME
+    manual({ baroKpa: 60 }); step(6000);
+    tap('bDown'); step(300);
+    if (ST().value(S_SLP) !== 0) fail("I'M HOME stored a reference from a 600 hPa reading");
+    both(900);
+    log.push('altimeter @1008 hPa: std ' + a0.toFixed(2) + ' m -> HOME ' + aHome.toFixed(2) + ' -> TRIM+ ' + aTrim.toFixed(2) + ' -> TRIM- ' + aTrimDn.toFixed(2) +
+             ' -> RESET ' + aStd.toFixed(2) + ' m; 600 hPa refused'); }
+
+  // 6g) AUTO START GAUGE: off via SETTINGS (arm + hold), dark 30 s after closing, no pushes / LEDs while dark,
+  //     data keeps flowing, dark power-on (no splash, no sweep), a press wakes without acting, P9 lights it
+  { Sim.h.store = {}; Sim.setup(); step(6000); Sim.jump('cruise'); step(3000);
+    // via the screen: stop the car first (SYSTEM isn't on QUICK's list... AUTO START is; use the full list parked)
+    manual(); step(2500);
+    both(900); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown');   // SYSTEM
+    tap('aDown');                                                        // AUTO START GAUGE
+    tap('bDown'); const armedOff = SH().armed() && ST().value(S_AUTOON) === 1;
+    hold('bDown'); step(100);
+    const storedAtOnce = Sim.h.store.autoon === 0;
+    step(19000); const litInSettings = SH().lit() && SH().settingsOpen();   // SETTINGS pauses the countdown…
+    step(2000); const closed = !SH().settingsOpen();                     // …until it idles out at 20 s
+    step(26000); const litBefore = SH().lit();                           // ~27 s after the close
+    step(5000);
+    const dark = !SH().lit(), ledDark = Sim.FW.revled.mode() === LED_DARK && Sim.led.every((c) => c.every((v) => v === 0));
+    Sim.h.stats.frames = []; Sim.h.source = 'demo'; Sim.jump('chicanes');
+    const tripBefore = I().tripKm; step(8000);
+    const pushes = Sim.h.stats.frames.reduce((a, f) => a + f.pushes, 0), moved = I().tripKm > tripBefore;
+    if (!armedOff || !storedAtOnce) fail('AUTO START OFF: armed ' + armedOff + ', committed at once ' + storedAtOnce);
+    if (!litInSettings || !closed || !litBefore) fail('peek around SETTINGS: lit in SETTINGS ' + litInSettings + ', idle-closed ' + closed + ', lit 29 s after ' + litBefore);
+    if (!dark || !ledDark) fail('not dark 30 s after closing SETTINGS (lit ' + SH().lit() + ', LED ' + name(__enum_LedMode, Sim.FW.revled.mode()) + ')');
+    if (pushes) fail('dark gauge still pushed ' + pushes + ' strips');
+    if (!moved) fail('Insights stopped while dark');
+    // a press wakes, and only wakes
+    const p0 = Sim.FW.ui.preset(), r0 = recOn();
+    tap('aDown'); step(400);
+    const woke = SH().lit() && U().s_litShown && !U().s_waking;
+    if (!woke || Sim.FW.ui.preset() !== p0) fail('wake: lit ' + woke + ', page changed ' + (Sim.FW.ui.preset() !== p0));
+    hold('bDown'); step(200);
+    if (recOn() === r0) fail('a press during a peek did not act (B hold should record)');
+    hold('bDown');
+    step(25000); tap('aDown'); step(25000);                               // each press restarts the 30 s
+    const stillLit = SH().lit();
+    step(6000);
+    const darkAgain = !SH().lit() && ST().value(S_AUTOON) === 0;
+    if (!stillLit) fail('peek did not restart on a press');
+    if (!darkAgain) fail('peek did not end 30 s after the last press, or the setting changed');
+    // power-cycle dark: no splash, no LED sweep, backlight never on
+    Sim.setup(); let sweep = false, bl = 0, splash = false;
+    for (let t = 0; t < 5000; t += 50) { step(50); if (Sim.FW.revled.mode() === LED_STARTUP) sweep = true; bl = Math.max(bl, __simBacklight); if (U().s_splash) splash = true; }
+    if (sweep || splash || bl) fail('dark power-on: sweep ' + sweep + ', splash ' + splash + ', backlight ' + bl);
+    // P9 lights a dark gauge while it lasts; then the normal 30 s countdown
+    manual({ rpm: 2000, speedKmh: 50 }); step(4000);
+    Sim.h.faults = new Set(['ect112']); step(2500);
+    const p9lit = SH().lit() && Sim.FW.revled.mode() === LED_ALERT;
+    Sim.h.faults = new Set(); manual({ coolantC: 88 }); step(5000);
+    const after = SH().lit();
+    step(30000);
+    if (!p9lit) fail('P9 did not light the dark gauge (lit ' + SH().lit() + ', LED ' + name(__enum_LedMode, Sim.FW.revled.mode()) + ')');
+    if (!after || SH().lit()) fail('after the P9: lit ' + after + ' then dark ' + !SH().lit());
+    // peek -> SETTINGS -> AUTO START ON: stays on, and across a power cycle
+    tap('bDown'); step(300);
+    both(900); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown'); tap('aDown');
+    tap('bDown'); step(100);                                             // OFF -> ON: no confirm needed
+    both(900); step(40000);
+    const stays = SH().lit() && Sim.h.store.autoon === 1;
+    Sim.setup(); step(500); const bootLit = SH().lit() && U().s_splash;
+    if (!stays || !bootLit) fail('AUTO START back ON: stays lit ' + stays + ', lit splash after power cycle ' + bootLit);
+    log.push('dark gauge: OFF by arm+hold (stored at once), dark 30 s after SETTINGS, 0 pushes + LEDs off while data runs, ' +
+             'press wakes without acting, peek restarts per press, dark power-on (no splash/sweep/backlight), P9 lights it, ON restores'); }
+
+  // 6h) REMAP: SETTINGS -> REMAP opens the placeholder page; A goes on to DYNAMIC
+  { Sim.setup(); manual(); step(6000);
+    both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown'); step(300);
+    const p = name(__enum_Preset, Sim.FW.ui.preset()), open = SH().settingsOpen();
+    tap('aDown'); step(300);
+    if (p !== 'PRESET_RETUNE' || open || Sim.FW.ui.preset() !== PRESET_DYNAMIC) fail('REMAP: page ' + p + ', settings open ' + open + ', then ' + Sim.FW.ui.preset());
+    log.push('REMAP: opens from SETTINGS, A -> DYNAMIC'); }
+  Sim.h.source = 'demo';
   return { log, errs, warnings: __simWarnings };
 })()`;
 let r;
