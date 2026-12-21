@@ -20,11 +20,10 @@ The highest-priority mode that applies wins:
 | 4 | Normal | Otherwise | See the normal-mode rules below |
 
 **Normal mode:**
-- **Fill:** dark below 3000 rpm, so commuting never lights it. 3000–7000 rpm fills LEDs 1–7 from the left (~570 rpm each), with a fractional last LED. LED 8 is reserved for the cold-engine blue (20, 110, 255), lit while the coolant is cold.
-- **Green** below 4200 rpm, the power band. The L12B's i-VTEC is the economy type, so there is no sporty cam switch to mark.
-- **Yellow** from 4200 rpm, **always solid**.
-- **Red** from the shift point, **always flashing at 8 Hz**. The shift point is the best shift rpm minus 500 = 5900. When the engine is cold, the red flash point drops toward 4000 rpm. It scales with warmth: 40 °C counts as cold and 80 °C as warm.
-- **Cold overlay:** LED 8 is blue (20, 110, 255) while coolant is below 60 °C, and fades out by 75 °C. This also shows in calm mode.
+- **Fill:** dark below 3000 rpm, so commuting never lights it. All 8 LEDs span 3000 rpm → the shift point, one step each (~360 rpm warm). Every LED is **fully on or off**: no brightness steps. A LED turns off only 60 rpm below its step, so it never flickers.
+- **Colour:** every lit LED shares one colour that **blends smoothly with rpm**: green up to 5000, green → yellow by 5500, yellow → red by the shift point. The L12B's i-VTEC is the economy type, so there is no sporty cam switch to mark.
+- **Shift:** from the shift point all 8 **flash red at 8 Hz**. The shift point is the best shift rpm minus 500 = 5900. When the engine is cold it drops toward 4000 rpm (40 °C counts as cold, 80 °C as warm), and the colour thresholds move with it: they sit 900 and 400 rpm below the shift point (`kLedGreenBelowShift`, `kLedYellowBelowShift` in `vehicle_profile.h`).
+- **Cold overlay:** LED 8 is blue (20, 110, 255) while coolant is below 60 °C, and fades out by 75 °C, whenever the bar has not reached LED 8. This also shows in calm mode.
 
 ## Screen
 

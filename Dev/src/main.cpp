@@ -51,8 +51,9 @@ static void printBanner() {
                   PIN_TFT_MOSI, PIN_TFT_SCK, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_BACKLIGHT);
     Serial.printf("  I2C   SDA=%d SCL=%d   CAN TX=%d RX=%d\n", PIN_I2C_SDA, PIN_I2C_SCL, PIN_CAN_TX, PIN_CAN_RX);
     Serial.printf("  LED   WS2812 DIN=%d x%d   BTN A=%d B=%d\n", PIN_WS2812_DIN, WS2812_COUNT, PIN_BTN_LEFT, PIN_BTN_RIGHT);
-    Serial.printf("  Bar   green<%d yellow<%d red(8Hz)>=%d  redline %d\n",
-                  vehicle::kPowerBandRpm, vehicle::kShiftFlashRpm, vehicle::kShiftFlashRpm, vehicle::kRedline);
+    Serial.printf("  Bar   %d-%d over 8 LEDs, green<%d ->yellow %d ->red, 8Hz flash>=%d  redline %d\n",
+                  vehicle::kLedBarFromRpm, vehicle::kShiftFlashRpm, vehicle::kShiftFlashRpm - vehicle::kLedGreenBelowShift,
+                  vehicle::kShiftFlashRpm - vehicle::kLedYellowBelowShift, vehicle::kShiftFlashRpm, vehicle::kRedline);
     Serial.printf("  Mode  %s\n", FEATURE_DEMO ? "DEMO (scripted drive)" : "CAR");
 }
 

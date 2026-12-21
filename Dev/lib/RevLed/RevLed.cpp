@@ -77,6 +77,41 @@ void setDark(bool d) { s_dark = d; }
 bool dark() { return s_dark; }
 bool calm() { return s_calm; }
 
+// The rev bar: LEDs fully on or off, one step each from kLedBarFromRpm to the shift point;
+// every lit LED shares one colour that blends green → yellow → red with rpm; all 8 flash
+// red at 8 Hz from the shift point. Returns whether LED8 is lit.
+static int s_barN = 0;   // LEDs lit last frame (hysteresis)
+static uint8_t s_barCol[3];   // the bar's shared colour this frame
+static void barColour(const uint8_t* a, const uint8_t* b, float t) {
+    t = clamp01(t);
+    for (int c = 0; c < 3; c++) s_barCol[c] = (uint8_t)(a[c] + (b[c] - a[c]) * t + 0.5f);
+}
+static int barCount(float r, float from, float step) { return r < from ? 0 : (int)((r - from) / step) + 1; }
+static bool bar(float rpm, float shiftRpm, uint32_t now, bool hyst) {
+    const int n = WS2812_COUNT;
+    float from = (float)vehicle::kLedBarFromRpm;
+    float step = (shiftRpm - from) / n;
+    if (step < 50.0f) step = 50.0f;
+    int up = barCount(rpm, from, step), dn = barCount(rpm + vehicle::kLedBarHystRpm, from, step);
+    if (!hyst) s_barN = up;
+    else if (up > s_barN) s_barN = up;
+    else if (dn < s_barN) s_barN = dn;
+    if (s_barN > n) s_barN = n;
+
+    float gEnd = shiftRpm - vehicle::kLedGreenBelowShift, yAt = shiftRpm - vehicle::kLedYellowBelowShift;
+    if (rpm <= gEnd)    barColour(kGreen, kGreen, 0.0f);
+    else if (rpm < yAt) barColour(kGreen, kYellow, (rpm - gEnd) / (yAt - gEnd));
+    else                barColour(kYellow, kRed, (rpm - yAt) / (shiftRpm - yAt));
+
+    uint32_t periodMs = (uint32_t)(1000.0f / vehicle::kShiftFlashHz);
+    bool flash = rpm >= shiftRpm, flashOn = (now % periodMs) < periodMs / 2;
+    for (int i = 0; i < n; i++) {
+        bool on = flash ? flashOn : i < s_barN;
+        put(i, flash ? kRed : s_barCol, on ? 1.0f : 0.0f);
+    }
+    return flash ? flashOn : s_barN >= n;
+}
+
 // In step with the "dutta" splash (same start, same theme:: timings):
 //  assemble  the rev blip climbs 3k -> full bar as the particles fly in, red flash as the word lands
 //  hold      revs drop back, then the calm white glow holds while the word holds
@@ -98,14 +133,8 @@ static bool startup(uint32_t now) {
     if (t < tWhite) {                                        // the rev blip: up with the particles, red on landing, back down
         float e = t < tTop ? (float)(t - kRevStart) / (tTop - kRevStart) : (t < tDown ? 1.0f : 1.0f - (float)(t - tDown) / kRevDown);
         e = e * e * (3.0f - 2.0f * e);
-        float rpm = vehicle::kLedBarFromRpm + e * (vehicle::kLedBarToRpm - vehicle::kLedBarFromRpm);
-        uint32_t periodMs = (uint32_t)(1000.0f / vehicle::kShiftFlashHz);
-        bool flashOn = (now % periodMs) < periodMs / 2;
-        const uint8_t* col = rpm >= vehicle::kShiftFlashRpm ? kRed : (rpm >= vehicle::kPowerBandRpm ? kYellow : kGreen);
-        bool off = col == kRed && !flashOn;
-        float lit = (rpm - vehicle::kLedBarFromRpm) * vehicle::kLedBarLeds /
-                    (float)(vehicle::kLedBarToRpm - vehicle::kLedBarFromRpm);
-        for (int i = 0; i < vehicle::kLedBarLeds; i++) put(i, col, off ? 0.0f : clamp01(lit - i));
+        float rpm = vehicle::kLedBarFromRpm + e * (vehicle::kShiftFlashRpm + 200 - vehicle::kLedBarFromRpm);
+        bar(rpm, (float)vehicle::kShiftFlashRpm, now, false);
         return true;
     }
     if (t < tZoom) {                                         // calm white, held with the word
@@ -130,27 +159,10 @@ static float coldness(const TelemetryData& d) {
 }
 
 static void normalBar(const TelemetryData& d, const InsightState& ins, uint32_t now) {
-    const uint8_t* col = kGreen;
-    bool flash = false;
-    if (d.rpm >= ins.shiftRpm)                    { col = kRed; flash = true; }
-    else if (d.rpm >= vehicle::kPowerBandRpm)     col = kYellow;
-
-    // 8 Hz square flash: on for the first half of each period
-    uint32_t periodMs = (uint32_t)(1000.0f / vehicle::kShiftFlashHz);
-    bool flashOn = (now % periodMs) < periodMs / 2;       // integer phase: exact after any uptime
-
-    // 3k→7k over LEDs 1–7; nothing below 3k (no idle glow), LED8 is left for "cold"
-    float lit = (d.rpm - vehicle::kLedBarFromRpm) * vehicle::kLedBarLeds /
-                (float)(vehicle::kLedBarToRpm - vehicle::kLedBarFromRpm);
-    for (int i = 0; i < vehicle::kLedBarLeds; i++) {
-        float p = clamp01(lit - i);
-        if (flash && !flashOn) p = 0.0f;
-        put(i, col, p);
-    }
-
-    // cold overlay on LED8 (the bar never reaches it)
+    bool lit8 = bar(d.rpm, ins.shiftRpm, now, true);
+    // cold: LED8 glows blue while the bar has not reached it
     float blue = coldness(d);
-    if (ins.running && blue > 0.0f) put(WS2812_COUNT - 1, kBlue, 0.6f * blue);
+    if (ins.running && blue > 0.0f && !lit8) put(WS2812_COUNT - 1, kBlue, 0.6f * blue);
 }
 
 void compute(const TelemetryData& d, const InsightState& ins, uint32_t now, uint8_t out[][3]) {

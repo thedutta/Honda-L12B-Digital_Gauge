@@ -8,7 +8,7 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 *The gauge on the car (this photo was taken on an older firmware's splash screen).*
 
-**Status: firmware v1.0.12** (`FW_VERSION` in `Dev/include/config.h`; history in [CHANGELOG.md](CHANGELOG.md)).
+**Status: firmware v1.0.13** (`FW_VERSION` in `Dev/include/config.h`; history in [CHANGELOG.md](CHANGELOG.md)).
 The car, demo and sniffer builds compile and pass the simulator self-test. The gauge is running on the car; calibration is still in progress (the `TODO(calibrate)` values in `Dev/include/vehicle_profile.h`).
 
 - [How it's built](#how-its-built)
@@ -112,10 +112,11 @@ A tap cycles **DYNAMIC → MORE → ENGINE → RECORD**; A hold goes home to DYN
 
 ### Rev LED bar
 - **Startup:** in step with the boot animation (above).
-- **Normal:** dark below 3000 rpm so commuting never lights it; LEDs 1–7 fill 3000–7000 rpm, green
-  then solid yellow from 4200, then flashing red at 8 Hz from the shift point (5900 rpm, lower when
-  the engine is cold).
-- **Cold engine:** LED 8 glows blue while the coolant is cold and fades out as it warms.
+- **Normal:** dark below 3000 rpm so commuting never lights it; all 8 LEDs step on from 3000 rpm
+  to the shift point, each fully on or off. All lit LEDs share one colour that blends with rpm:
+  green to 5000, yellow by 5500, red by the shift point (5900 rpm, lower when the engine is cold),
+  then all 8 flash red at 8 Hz.
+- **Cold engine:** LED 8 glows blue while the coolant is cold, until the bar reaches it.
 - **Calm:** after 5 min under 3000 rpm the bar fades away until you floor it once.
 - **Alert:** a P9 note makes the whole bar breathe red.
 - Brightness is perceptual (CIE L*) and capped: LED BRIGHTNESS LOW / MID / HIGH.
@@ -164,8 +165,8 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.12_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.12_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.13_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.13_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings

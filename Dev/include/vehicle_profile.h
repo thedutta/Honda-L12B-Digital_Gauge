@@ -20,11 +20,17 @@ constexpr int   kRedline        = 6500;
 constexpr int   kFuelCutRpm     = 6800;
 constexpr float kDisplacementL  = 1.198f;
 
-// ── Rev bar (8 × WS2812, 1 LED per 1000 rpm, fractional last LED) ─────────────
-constexpr int   kLedBarFromRpm  = 3000;   // bar is dark below this: commuting never lights it
-constexpr int   kLedBarToRpm    = 7000;   // 3k–7k spread over the first kLedBarLeds LEDs (LED8 = cold)
-constexpr int   kLedBarLeds     = 7;      // 4000 rpm / 7 ≈ 571 rpm per LED, fractional last LED
-constexpr int   kPowerBandRpm   = 4200;   // green below, solid yellow from here
+// ── Rev bar (8 × WS2812, every LED fully on or off) ──────────────────────────
+// All 8 LEDs span kLedBarFromRpm → the shift point (warm 5,900, earlier when cold), one
+// step each. Every lit LED shares one colour that slides smoothly with rpm, set relative
+// to the shift point so a cold engine's earlier shift moves the colours with it:
+//   green  up to shift − kLedGreenBelowShift          (warm: 5,000)
+//   green → yellow by shift − kLedYellowBelowShift    (warm: 5,500)
+//   yellow → red   by the shift point, then all 8 flash red at 8 Hz
+constexpr int   kLedBarFromRpm       = 3000;   // bar is dark below this: commuting never lights it
+constexpr int   kLedGreenBelowShift  = 900;
+constexpr int   kLedYellowBelowShift = 400;
+constexpr int   kLedBarHystRpm       = 60;     // a LED goes off only this far below its step (no flicker)
 constexpr int   kBestShiftRpm   = 6400;   // max-accel shift point. TODO(calibrate) from power curve
 constexpr int   kShiftFlashRpm  = kBestShiftRpm - 500;  // red 8 Hz flash from here
 constexpr float kShiftFlashHz   = 8.0f;
@@ -43,15 +49,21 @@ constexpr int   kCalmWakeRpm      = 4000;   // wake on this rpm…
 constexpr float kCalmWakeThrottle = 70.0f;  // …or this throttle % (L12B TPS reads ~11% closed)
 
 // ── Drivetrain (gear from RPM ÷ road speed) ──────────────────────────────────
-// gearRatio[i] = engine rpm per km/h in gear (i+1). TODO(calibrate) on the car.
+// gearRatio[i] = engine rpm per km/h in gear (i+1). LEARN GEARS overrides any of these.
+// From the owner's road notes (Dec 2026): shifting at the ~5,900 rpm shift flash comes at
+// ~42 / ~80 / ~120 km/h in 1st / 2nd / 3rd, the old 4th read as 5th, the old 3rd never read.
+// 1st-3rd: 5900 / shift speed. 4th-5th: inferred from the step pattern and "4th read as
+// 5th (35 ±8 %)" - least certain, re-learn them if the card ever shows "-" in 4th or 5th.
 constexpr int   kNumGears       = 5;
 constexpr float kGearRpmPerKmh[kNumGears] = {
-    148.0f,  // 1st
-     82.0f,  // 2nd
-     56.0f,  // 3rd
-     43.0f,  // 4th
-     35.0f,  // 5th
+    140.0f,  // 1st  (5900 / 42)
+     74.0f,  // 2nd  (5900 / 80)
+     49.0f,  // 3rd  (5900 / 120)
+     37.0f,  // 4th  (inferred)
+     30.5f,  // 5th  (inferred)
 };
+// Reverse reads like 1st on this box: same default, the IMU's push tells them apart.
+constexpr float kReverseRpmPerKmh = 140.0f;
 constexpr float kGearMatchTolerance = 0.08f;  // ±8% band to accept a gear
 constexpr int   kGearStableMs       = 500;    // candidate must hold this long to show
 constexpr int   kGearDropMs         = 150;    // hide stale gear this fast when it breaks
@@ -120,7 +132,7 @@ constexpr float kEctRiseCPerS     = 0.5f;    // … and climbing ≥ 5 °C in 10
 constexpr float kVoltHigh         = 15.0f;
 constexpr float kFuelTrimWarnPct  = 12.0f;   // |STFT+LTFT| (E20 shifts LTFT +3..+6)
 constexpr float kKnockTimingDeg   = 5.0f;    // advance below this under low-rpm load = retard
-constexpr float kIdleMapHighKpa   = 35.0f;   // warm idle MAP above this = lash/cat suspect
+constexpr float kIdleMapHighKpa   = 42.0f;   // warm idle MAP above this = lash/cat suspect
 constexpr float kCruiseLoadHigh   = 50.0f;   // % load at flat 80 km/h = drag suspect
 constexpr float kThermostatLowC   = 75.0f;   // ECT below this at highway cruise
 constexpr float kIdleBurnHighLph  = 1.2f;

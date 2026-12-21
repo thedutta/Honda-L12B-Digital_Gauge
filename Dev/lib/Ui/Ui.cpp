@@ -2501,7 +2501,7 @@ static void drawLearnGears() {
         float k = settings::gearRatio(g);
         if (k > 0.0f) snprintf(b, sizeof(b), "%.1f", k); else snprintf(b, sizeof(b), "--");
         txt(b, RX + 96, y + RH / 2, MR_DATUM, FONT_VALUE, k > 0.0f ? theme::kAmber : theme::kDotOff);
-        const char* tag = shell::learnGot(g) > 0.0f ? "NEW" : (settings::gearLearned(g) ? "SAVED" : (g == 0 ? "UNSET" : "DEFAULT"));
+        const char* tag = shell::learnGot(g) > 0.0f ? "NEW" : (settings::gearLearned(g) ? "SAVED" : "DEFAULT");
         txt(tag, RX + RW - 8, y + RH / 2, MR_DATUM, FONT_LABEL, shell::learnGot(g) > 0.0f ? kTickGreen : theme::kLabel);
     }
     if (s_bandY + theme::kBandH > LY + 6 * (RH + 3) && s_bandY <= LY + 6 * (RH + 3) + 12)

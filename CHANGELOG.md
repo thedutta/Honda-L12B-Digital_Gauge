@@ -4,6 +4,21 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.13
+
+- Gear defaults re-cut from road notes (shift flash ~5,900 rpm at ~42 / ~80 / ~120 km/h):
+  1st 140, 2nd 74, 3rd 49, 4th 37, 5th 30.5 rpm per km/h (4th/5th inferred). Fixes 3rd
+  never showing, 4th showing as 5th, and 2nd dropping out.
+- Reverse now has a default (140, same as 1st); the IMU's push tells R from 1st, so R shows
+  without learning it. LEARN GEARS still overrides any gear.
+- IDLE MAP HIGH note threshold 35 -> 42 kPa (38 kPa warm idle is normal for this engine).
+- Rev bar redesigned: all 8 LEDs span 3,000 rpm -> the shift point (5,900 warm, earlier
+  cold), each LED fully on or off (no brightness steps). Every lit LED shares one colour that
+  blends smoothly with rpm: green to 5,000, green -> yellow by 5,500, yellow -> red by 5,900,
+  then all 8 flash red at 8 Hz. Thresholds are set relative to the shift point
+  (vehicle_profile.h: kLedGreenBelowShift / kLedYellowBelowShift). LED8 still glows blue
+  when cold, until the bar reaches it. Startup rev blip uses the same bar.
+
 ## v1.0.12
 
 - SETTINGS > CAR > LEARN GEARS: drive R, then 1st-5th; each gear is captured once the rpm / speed

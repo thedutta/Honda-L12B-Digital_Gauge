@@ -435,6 +435,19 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     for (let i = 0; i < V.s_brickCount; i++) if (V.s_bricks[i].moving) moving++;
     if (n <= 0 || n > 900 || moving) fail('layout particles: ' + n + ' mid-flight, ' + moving + ' cards still moving after 1.5 s');
     log.push('layout particles: ' + n + ' blocks mid-flight, all cards settled'); }
+  // 6k) rev bar: all 8 LEDs, each fully on or off, one shared colour green -> yellow -> red, flash at shift
+  { Sim.setup(); manual({ coolantC: 88 }); step(9000);
+    const at = (rpm) => { Sim.h.manual.rpm = rpm; Sim.h.manual.speedKmh = 60; step(400);
+      const on = Sim.led.filter(c => c[0] + c[1] + c[2] > 20);
+      const full = on.length ? Math.max(...Sim.led.map(c => c[0] + c[1] + c[2])) : 0;
+      const dim = on.filter(c => c[0] + c[1] + c[2] < full * 0.8).length;
+      return { n: on.length, dim, c: on.length ? on[0].slice() : [0, 0, 0] }; };
+    const r2 = at(2500), r4 = at(4000), r52 = at(5250), r58 = at(5800);
+    let flashOff = false; for (let k = 0; k < 8; k++) { Sim.h.manual.rpm = 6100; step(37); if (Sim.led.every(c => c[0] + c[1] + c[2] < 20)) flashOff = true; }
+    const greenAt4 = r4.c[1] > r4.c[0] * 2, blendAt52 = r52.c[0] > 20 && r52.c[1] > 20, redAt58 = r58.c[0] > r58.c[1] * 2;
+    if (r2.n !== 0 || r4.n < 2 || r4.n > 3 || r58.n < 7 || r4.dim || r52.dim || !greenAt4 || !blendAt52 || !redAt58 || !flashOff)
+      fail('rev bar [mode ' + name(__enum_LedMode, Sim.FW.revled.mode()) + ' shift ' + I().shiftRpm + ' test ' + Sim.FW.revled.__vars.s_testUntil + ' now ' + millis() + ' col ' + Sim.FW.revled.__vars.s_barCol + ']: 2500 ' + r2.n + ' lit, 4000 ' + r4.n + ' (' + r4.c + '), 5250 (' + r52.c + '), 5800 ' + r58.n + ' (' + r58.c + '), dim ' + r4.dim + '/' + r52.dim + ', flash off seen ' + flashOff);
+    log.push('rev bar: 0 / ' + r4.n + ' / ' + r52.n + ' / ' + r58.n + ' LEDs at 2.5k / 4k / 5.25k / 5.8k, green -> ' + r52.c + ' -> red, flashes at shift'); }
   Sim.h.source = 'demo';
   return { log, errs, warnings: __simWarnings };
 })()`;

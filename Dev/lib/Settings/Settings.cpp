@@ -120,7 +120,7 @@ const char* valueText(uint8_t id) {
         case S_GCUT:   snprintf(s_txt, sizeof(s_txt), "%d.%02d G", (int)(v / 100), (int)(v % 100)); break;
         case S_GEARR: case S_GEAR1: case S_GEAR2: case S_GEAR3: case S_GEAR4: case S_GEAR5:
             if (v) snprintf(s_txt, sizeof(s_txt), "%d.%d RPM/KMH", (int)(v / 10), (int)(v % 10));
-            else   snprintf(s_txt, sizeof(s_txt), "%s", id == S_GEARR ? "NOT LEARNED" : "DEFAULT");
+            else   snprintf(s_txt, sizeof(s_txt), "%s", "DEFAULT");
             break;
         default:       snprintf(s_txt, sizeof(s_txt), "%d", (int)v); break;
     }
@@ -188,7 +188,7 @@ float gearRatio(int g) {
     if (g < 0 || g > vehicle::kNumGears) return 0.0f;
     int32_t v = value(S_GEARR + g);
     if (v > 0) return v / 10.0f;
-    return g == 0 ? 0.0f : vehicle::kGearRpmPerKmh[g - 1];
+    return g == 0 ? vehicle::kReverseRpmPerKmh : vehicle::kGearRpmPerKmh[g - 1];
 }
 
 }  // namespace settings

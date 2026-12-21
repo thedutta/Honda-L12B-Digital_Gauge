@@ -29,7 +29,7 @@ enum SettingId : uint8_t {
     S_COOKED,       // last answer to "how cooked are you" (1-10), 0 = never asked
     S_GCUT,         // G card noise floor, hundredths of a g: below it reads 0.00
     S_GEARR,        // learned gear ratios, engine rpm per km/h x10 (LEARN GEARS); 0 = not learned:
-    S_GEAR1,        //   1st-5th fall back to vehicle::kGearRpmPerKmh, R is never shown until learned
+    S_GEAR1,        //   fall back to vehicle::kReverseRpmPerKmh / kGearRpmPerKmh when not learned
     S_GEAR2,
     S_GEAR3,
     S_GEAR4,
