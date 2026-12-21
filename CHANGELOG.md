@@ -4,6 +4,12 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.7 — 2026-12-21
+
+- G card: the card edge you push toward glows red as a gradient, from ~55 % of your limit
+  to full at the limit (accel = top, brake = bottom, left / right), at every card size.
+- The REMAP page's exit animation no longer shows the old name "RETUNE".
+
 ## v1.0.6 — 2026-12-21
 
 The gauge becomes a small OS (docs/OS_PLAN.md phase 1; the owner's decisions are final there).

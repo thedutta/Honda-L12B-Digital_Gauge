@@ -615,7 +615,7 @@ static const char* widgetLabel(uint8_t w) {
         case W_ALT:     return "ALTITUDE";
         case W_INCLINE: return "GRADE";   case W_TEMPS: return "TEMPS";   case W_POWER: return "POWER";
         case W_NOTES: return "NOTES";     case W_ENGINE: return "ENGINE"; case W_REC: return "RECORDER";
-        default: return "RETUNE";
+        default: return "REMAP";
     }
 }
 
@@ -789,6 +789,38 @@ static const char* gWord() {
     return lat > 0 ? "RIGHT" : "LEFT";
 }
 static float gateStep(float e0, float e1, float x) { float t = clamp01((x - e0) / (e1 - e0)); return t * t * (3.0f - 2.0f * t); }
+// Edge glow: as the push nears your limit, the card edge it points at turns red, as a
+// gradient fading inward. Starts at ~55 % of the limit, full at the limit. Each edge
+// answers its own direction (accel = top, brake = bottom, left / right).
+static float gRamp(float t) { float k = clamp01((t - 0.55f) / 0.45f); return k * k * (3.0f - 2.0f * k); }
+static void gGlow(int x, int y, int w, int h, bool hero) {
+    float lat = s_v[V_LAT], lon = s_gLatOnly ? 0.0f : s_v[V_LONG];
+    float u = lat / vehicle::kGLimLat, v = lon / gLimLon(lon);
+    float eR = gRamp(u), eL = gRamp(-u), eT = gRamp(v), eB = gRamp(-v);
+    if (eR + eL + eT + eB < 0.01f) return;
+    int D = hero ? 24 : (h < 56 ? 10 : 16);                  // glow depth, px
+    for (int k = 0; k < D; k++) {
+        float f = 1.0f - (float)k / D;
+        f = f * f * 0.8f;                                    // fades inward
+        int ins = cornerInset(k + 1) + 1;
+        // top / bottom rows
+        for (int e = 0; e < 2; e++) {
+            float a = (e == 0 ? eT : eB) * f;
+            if (a < 0.02f) continue;
+            int yy = e == 0 ? y + 1 + k : y + h - 2 - k;
+            if (yy < s_bandY || yy >= s_bandY + theme::kBandH) continue;
+            int x0 = x + 1 + cornerInset(k + 1), x1 = x + w - 1 - cornerInset(k + 1);
+            if (x1 > x0) spr.drawFastHLine(x0, yy - s_bandY, x1 - x0, col(blend(fillAt(yy), theme::kRed, a)));
+        }
+        // left / right columns
+        for (int e = 0; e < 2; e++) {
+            float a = (e == 0 ? eL : eR) * f;
+            if (a < 0.02f) continue;
+            int xx = e == 0 ? x + 1 + k : x + w - 2 - k;
+            vrun(xx, y + ins, y + h - ins, col(blend(fillAt(y + h / 2), theme::kRed, a)));
+        }
+    }
+}
 static void wGForce(int x, int y, int w, int h) {
     char b[24];
     float lat = s_v[V_LAT], lon = s_v[V_LONG];
@@ -804,6 +836,7 @@ static void wGForce(int x, int y, int w, int h) {
     s_gRy = 0.5f * h + 4.0f;
     float ts = 1.41421f * fminf((0.5f * w - tk - 5) / s_gRx, (0.5f * h - tk - 5) / s_gRy);
     s_gX0 = x; s_gY0 = y; s_gX1 = x + w; s_gY1 = y + h;
+    gGlow(x, y, w, h, hero);                                 // under the dial
     gDial(x + w / 2, y + h / 2, ts, hero);
     if (compact) {                                           // smallest slot: one small label, bottom-right corner
         snprintf(b, sizeof(b), w >= 100 ? (s_gLatOnly ? "LAT %.2f" : "G %.2f") : "%.2f", mag);
