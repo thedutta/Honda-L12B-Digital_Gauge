@@ -162,7 +162,7 @@ Any failure is a single line `ERR <reason>`.
 
 | Command | Reply |
 |---|---|
-| `hello` | `{"brio":1,"fw":"0.1.0-dev","runs":3,"freeKB":1180,"recording":false,"run":12,"fsOk":true}` |
+| `hello` | `{"brio":1,"fw":"1.0.6","runs":3,"freeKB":1180,"recording":false,"run":12,"fsOk":true}` |
 | `ls` | `[{"run":11,"bytes":51244,"complete":true,"busy":false},…]` (one line) |
 | `sum N` | the summary JSON (multi-line), then `END` |
 | `bin N` | `BIN <length>`, then exactly `<length>` raw bytes, then `END <crc32>` (8 lower-case hex, CRC-32/IEEE as `zlib.crc32`) |
@@ -173,7 +173,11 @@ Any failure is a single line `ERR <reason>`.
 | `get K` | `OK K <value> <text>` |
 | `set K V` | `OK set K V`, or `ERR range lo..hi`. Saved to NVS ~1.5 s after the last change (`autoon` at once) |
 | `reset K` | `OK reset K <default>` |
-| `help` | `OK hello ls sum<N> bin<N> rm<N> rmall df …` |
+| `live on` / `live off` | `OK live on`, then one line every ~200 ms: `L t=.. rpm=.. kmh=.. map=.. tps=.. load=.. ect=.. iat=.. stft=.. ltft=.. o2a=.. o2b=.. adv=.. v=.. fss=.. mil=.. dtc=.. fuel=.. can=.. live=.. lat=.. lon=.. grade=.. gear=.. baro=kPa\|- codes=P0420,..\|-`. Only between replies, never inside a `bin` transfer; stops when the host closes the port. Field notes: [companion README](../Dev/tools/companion/README.md) |
+| `imu` | `IMU ax ay az up ux uy uz fwd fx fy fz lv 0/1 fl 0/1 ok 0/1`, then `PITCH deg rest 0/1 aDev .. gDev .. bias ..` |
+| `imucal ux uy uz fx fy fz` | `OK imucal` (stores up and forward, sensor frame), or `ERR imucal ux uy uz fx fy fz` |
+| `ledtest` | `OK ledtest 8s: red green blue white` |
+| `help` | `OK hello ls sum<N> bin<N> rm<N> rmall df ledtest imu imucal live on\|off settings get<key> set<key><v> reset<key>` |
 
 `bin` / `rm` of the run being recorded (or still being closed) are refused. Output is
 streamed a few hundred bytes to 2 KB per loop pass, so the gauge keeps rendering during a

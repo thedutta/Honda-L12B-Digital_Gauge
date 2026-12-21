@@ -24,11 +24,14 @@ or a button) sits on them.
 | CAN TXD | 7 | **add 10 kΩ pull-up → 3.3 V** (keeps bus recessive at boot/reset) |
 | CAN RXD | 20 | UART0-RX pin — pure input at boot |
 | WS2812 DIN | 10 | 8 LEDs. See level-shift note below |
-| Button A (left, nav) | 5 | INPUT_PULLUP, active low, non-strapping — safe to press at boot |
-| Button B (right, act) | 6 | INPUT_PULLUP, active low, non-strapping |
+| Button A (big, upper right: moves) | 5 | INPUT_PULLUP, active low, non-strapping — safe to press at boot. `PIN_BTN_LEFT` in config.h (historical name) |
+| Button B (small, lower left: does) | 6 | INPUT_PULLUP, active low, non-strapping. `PIN_BTN_RIGHT` (historical name) |
 | BOOT | 9 | **left as BOOT only** — never a button/bus, so it can't force download mode |
 
 `I²C_CLOCK = 400 kHz`. IMU `0x68` (or `0x69`), baro `0x76` (or `0x77`); both addresses are probed. Drivers: `Dev/lib/Sensors`.
+
+What each button does is set in firmware (`lib/Shell`), not by the wiring: see [UX_SPEC.md](UX_SPEC.md) → Buttons.
+The faceplate button positions are what count; the pin names `LEFT`/`RIGHT` are left over from an earlier layout.
 
 **Backlight / MOSI swap.** The panel's LED and SDI wires were swapped from the original plan
 (backlight GPIO21, MOSI GPIO3). GPIO21 is UART0 TX, which the boot ROM holds high for
@@ -58,8 +61,10 @@ keeps `config.h` and the TFT_eSPI flags in step. Wiring details:
   wrong colour). Fix with no pin cost: a **series 1N4007** in the LED +5 V feed drops VDD to
   ~4.3 V (threshold ~3.0 V); a Schottky (1N5817, ~0.3 V) is too marginal. A 74AHCT125 level
   shifter is the alternative. Details: [WIRING_TFT_LEDS.md](WIRING_TFT_LEDS.md).
-- **LED brightness cap:** the firmware caps the bar at 60 % perceived (CIE L*), about 28 % of
-  the electrical maximum: ~50–100 mA for the bar, ~140 mA for the all-white startup frame.
+- **LED brightness cap:** the firmware caps the bar in perceived (CIE L*) units, set in SETTINGS →
+  DISPLAY → LED BRIGHTNESS: LOW 30 %, MID 45 %, HIGH 60 % (`LED_MAX_PERCEIVED`, the default).
+  60 % perceived is about 28 % of the electrical maximum: ~50–100 mA for the bar, ~140 mA at
+  most during the startup. LOW and MID draw less.
 - **CAN transceiver (VP230 / SN65HVD230):** the onboard 120 Ω termination resistor is
   **removed** — the vehicle bus is already terminated at 60 Ω, and a sniffer/extra node must
   not add termination. Rs pin tied low for 500 kbps.
@@ -80,8 +85,8 @@ keeps `config.h` and the TFT_eSPI flags in step. Wiring details:
 | MCU | ESP32-C3 SuperMini (native USB-CDC/JTAG) |
 | TFT | 2.8" ILI9341 240×320, SPI (red board) |
 | CAN transceiver | VP230 / SN65HVD230 (3.3 V) |
-| IMU | GY-521 module (I²C, 0x68). The fitted die reads WHO_AM_I 0x70 = **MPU6500**; the driver accepts 0x68 MPU6050, 0x70 MPU6500, 0x71 MPU9250 and 0x72/0x98 clones |
-| Ambient sensor | GY-BMEP280 module (I²C, 0x76/0x77). The fitted die is a **BMP280** (chip ID 0x58: temperature + pressure, no humidity); a BME280 (0x60) would also be detected |
+| IMU | GY-521 module (I²C, 0x68). The fitted die reads WHO_AM_I 0x70 = **MPU6500**; the driver accepts 0x68 MPU6050, 0x70 MPU6500, 0x71 MPU9250 and 0x72/0x98 clones. Any mounting angle: calibrated in the car ([CAN_GUIDE.md](CAN_GUIDE.md) → IMU calibration) |
+| Ambient sensor | GY-BMEP280 module (I²C, 0x76/0x77). The fitted die is a **BMP280** (chip ID 0x58: temperature + pressure, no humidity). A BME280 (0x60) is also detected, and only then does TEMPS show cabin humidity next to CABIN. Pressure drives the ALTITUDE card and the altitude in GRADE |
 | Shift-light | 8× WS2812B |
 | Buttons | 2× tactile |
 | Power | automotive USB charger board + 470 µF |

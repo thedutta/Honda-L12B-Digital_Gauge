@@ -26,8 +26,8 @@ strapping pin (GPIO2/8/9), and CAN TX idles recessive.
 | **7** | CTX (D/TXD-in) | VP230 CAN | general GPIO — **+10 kΩ→3V3** keeps bus recessive at boot ✓ |
 | **20** | CRX (R/RXD-out) | VP230 CAN | UART0-RX — input at boot ✓ |
 | **10** | DIN | WS2812 NeoPixel | general GPIO — data out ✓ |
-| **5** | leg → GND | Button A (left, nav) | general GPIO (ADC2), **not strapping** — INPUT_PULLUP ✓ |
-| **6** | leg → GND | Button B (right, act) | general GPIO, not strapping — INPUT_PULLUP ✓ |
+| **5** | leg → GND | Button A (big, upper right) | general GPIO (ADC2), **not strapping** — INPUT_PULLUP ✓ |
+| **6** | leg → GND | Button B (small, lower left) | general GPIO, not strapping — INPUT_PULLUP ✓ |
 | **21** | SDI/MOSI | TFT (ILI9341) | UART0-TX — SPI data; the ROM's boot chatter lands here while SCK is idle, so nothing is clocked in ✓ |
 | **9** | — | **BOOT — leave unconnected** | strapping/boot-select — never wire ✓ |
 | **3V3** | RST | TFT reset | held high; firmware sends a software reset (EN pad was hard to reach) ✓ |
@@ -56,8 +56,8 @@ and OBD ground.
   IO9   ●  BOOT — leave unconnected   I²C SDA           ●  IO1
   IO8   ●  TFT DC/RS                  I²C SCL           ●  IO0
   IO7   ●  CAN TXD (+10kΩ→3V3)        3V3 rail          ●  3V3
-  IO6   ●  Button B (R) →GND          GND (common)      ●  GND
-  IO5   ●  Button A (L) →GND          5V rail           ●  5V
+  IO6   ●  Button B (small) →GND      GND (common)      ●  GND
+  IO5   ●  Button A (big) →GND        5V rail           ●  5V
         └───────────────────────┐   ┌──────────────────┘
                                  │USB│
                                  └───┘
@@ -76,8 +76,8 @@ and OBD ground.
 | 4 | IO9 | **BOOT — leave unconnected** |
 | 5 | IO8 | TFT **DC/RS** |
 | 6 | IO7 | CAN **TXD** → VP230 CTX (D) · **+10 kΩ to 3V3** |
-| 7 | IO6 | **Button B (right)** (other leg → GND rail) |
-| 8 | IO5 | **Button A (left)** (other leg → GND rail) |
+| 7 | IO6 | **Button B** (small, lower left on the faceplate; other leg → GND rail) |
+| 8 | IO5 | **Button A** (big, upper right on the faceplate; other leg → GND rail) |
 
 ### RIGHT side (top → bottom)
 
@@ -101,12 +101,13 @@ and OBD ground.
 
 **Buttons (active-low, internal pull-up):**
 ```
-Button A (LEFT):   leg A → IO5    leg B → GND
-Button B (RIGHT):  leg A → IO6    leg B → GND
+Button A (big, upper right):   leg 1 → IO5    leg 2 → GND
+Button B (small, lower left):  leg 1 → IO6    leg 2 → GND
 ```
 `pinMode(pin, INPUT_PULLUP)` → HIGH idle, LOW pressed. No external resistor.
 (Optional 100 nF across each button's legs; the firmware also filters 2 ms glitches and
-debounces with a 25 ms leading-edge lockout.)
+debounces with a 25 ms leading-edge lockout.) What each button does is firmware, not wiring:
+[UX_SPEC.md](UX_SPEC.md) → Buttons. The config.h names `PIN_BTN_LEFT` / `PIN_BTN_RIGHT` are historical.
 
 **TFT (ILI9341, 2.8" red board):**
 ```

@@ -80,9 +80,9 @@ constexpr float kGLimBrake      = 0.55f;  // set by the owner (measured peak 0.4
 // shown altitude by ~8 m per hPa (±50-80 m over a week is normal). SETTINGS → ALTITUDE
 // → I'M HOME stores the reference that makes "here" read kHomeElevationM (NVS "slp").
 constexpr float kSeaLevelKpa    = 101.325f;
-// Home ground elevation for I'M HOME: central Kolkata, 9 m (West Bengal district
-// profile; published figures for the plain run 6-11 m, i.e. < 0.3 hPa). Only the
-// elevation is kept, no location. Console: set homedm <decimetres>.
+// Home ground elevation for I'M HOME, metres above mean sea level (a few metres of
+// error is < 0.3 hPa, under the sensor's accuracy). Only the elevation is kept, no
+// location. Console: set homedm <decimetres>.
 constexpr float kHomeElevationM = 9.0f;
 constexpr float kGNoiseG        = 0.05f;  // below this is idle/engine vibration
 

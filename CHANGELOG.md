@@ -42,7 +42,7 @@ Includes v1.0.5, which was never released on its own.
 
 **From v1.0.5**
 - ALTITUDE card capped at medium; the altitude is also shown inside GRADE (medium and large).
-- ALTITUDE scores 0 within ±80 m of sea level (Kolkata never ranks it).
+- ALTITUDE scores 0 within ±80 m of the reference (flat home roads never rank it).
 - `GEAR · SURE` dropped (just `GEAR`). The low-battery note reads `VOLTAGE LOW 12.2V`.
 
 **Fixes**

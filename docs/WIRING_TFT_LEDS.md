@@ -1,6 +1,6 @@
 # Wiring: TFT screen + WS2812B bar (the last two)
 
-Everything else is already on the board: buttons A/B on GPIO5/6 (pull-up in software, active low), CAN CTX/CRX on GPIO7/20, I²C SCL/SDA on GPIO0/1. This sheet is just the
+Everything else is already on the board: buttons A (big) / B (small) on GPIO5/6 (pull-up in software, active low), CAN CTX/CRX on GPIO7/20, I²C SCL/SDA on GPIO0/1. This sheet is just the
 display and the LED bar. Pin numbers match [`config.h`](../Dev/include/config.h) and
 [`platformio.ini`](../Dev/platformio.ini). **Match by the GPIO number printed on the SuperMini,
 not by physical position.**
@@ -124,9 +124,11 @@ Run the strip from **5V, never from the ESP's 3V3**:
 - The bar would also load the ESP's regulator.
 
 How much 5V current to expect:
-- **Normally ~50–100 mA, ~140 mA peak.** The firmware caps brightness at 60 % perceived
-  (`LED_MAX_PERCEIVED` 0.60, CIE L*), which is about 28 % of the electrical maximum, so 8 LEDs
-  at full white (the startup frame) draw about 135 mA plus the chips' own ~1 mA each.
+- **Normally ~50–100 mA, ~140 mA peak.** The firmware caps brightness in perceived (CIE L*)
+  units: SETTINGS → DISPLAY → LED BRIGHTNESS is LOW 30 %, MID 45 % or HIGH 60 %
+  (`LED_MAX_PERCEIVED` 0.60, the default). 60 % perceived is about 28 % of the electrical
+  maximum, so 8 LEDs at full white under the cap would draw about 135 mA plus the chips' own
+  ~1 mA each. The startup's white runs at 80 % of the cap, so less than that.
 - **Firmware fault ceiling: 480 mA.** That's 8 × 60 mA, with all LEDs full white uncapped.
   Size the wire and the charger for it.
 
@@ -173,9 +175,11 @@ Rules that keep it reliable:
 
 ## 3. First power-on check
 1. Flash the demo: `pio run -e demo -t upload` (from `Dev/`).
-2. **Within 1 s:** the LEDs sweep warm white left to right and fade. The screen stays dark (no
-   white flash), then fades in on the WELCOME TO / HONDA splash, which lasts 4.2 s. On the very
-   first boot the recording storage is formatted first: a few seconds of black screen, once.
+2. **Within 1 s:** the LEDs do a rev blip (green → yellow → red flash across the bar and back
+   down), then a warm white fades in and out on all 8. The screen stays dark (no white flash),
+   then fades in on the WELCOME TO / HONDA splash, which lasts 4.2 s. On the very first boot the
+   recording storage is formatted first: a few seconds of black screen, once. If AUTO START GAUGE
+   is OFF, the gauge stays dark instead: press either button to light it for 30 s.
 3. Then the gauge cycles through the demo drive. Check:
 
 | Check | If it's wrong |

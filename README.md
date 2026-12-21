@@ -1,193 +1,68 @@
 # Brio Gauge
 
-A custom, 3D-printed **telemetry gauge** for a 2012 Honda Brio (1.2 L L12B, 5MT, on E20):
-live OBD-II engine data, an IMU-driven g-force and grade display, an 8-LED rev bar, and
-on-device drive recording, built around an **ESP32-C3 SuperMini** and a 2.8" colour TFT.
+A custom, 3D-printed telemetry gauge for a 2012 Honda Brio (1.2 L L12B, 5MT, on E20). It reads
+the engine over the OBD-II port (CAN), adds an IMU and a barometer, and shows it all on a 2.8"
+colour TFT with an 8-LED rev bar underneath. It also records drives to its own flash. It's built
+around an ESP32-C3 SuperMini and runs off switched ignition.
 
-![Concept render — A-pillar mount, night](Media/Car_Gauge%20v4.png)
+![Concept render, A-pillar mount at night](Media/Car_Gauge%20v4.png)
 
-> Status: **v1.0.4** (tag `v1.0.4`; versions in [CHANGELOG.md](CHANGELOG.md)). Car, demo and sniffer builds compile and pass the
-> browser-sim self-test; first drives on the car are in progress. See
-> [docs/RELEASE_v1.0.md](docs/RELEASE_v1.0.md) for what to check and the known limits.
+**Status: firmware v1.0.6** (`FW_VERSION` in `Dev/include/config.h`; history in [CHANGELOG.md](CHANGELOG.md)).
+The car, demo and sniffer builds compile and pass the simulator self-test. The gauge is running on the car; calibration is still in progress (the `TODO(calibrate)` values in `Dev/include/vehicle_profile.h`).
 
----
+## Features
+- **Pages:** DYNAMIC (smart-ranked cards: NOTES, TEMPS, ECONOMY, GRADE, G, BHP, ALTITUDE, GEAR), MORE, ENGINE (every live value) and RECORD.
+- **Notes:** priority-ranked diagnostics (P9 … P0): coolant, voltage, MIL/DTCs with code text, fuel trim, knock, thermostat and more. Urgent ones take over the screen and the LED bar.
+- **Rev bar:** 8 × WS2812B, dark below 3000 rpm, then green → yellow → red 8 Hz shift flash. Cold-engine teal and a rev-blip startup.
+- **IMU and barometer:** a G dial scaled to the car's measured grip, gyro-fused road grade (needs ECU speed) and barometric altitude.
+- **Derived values:** gear, km/L, fuel L/h, bhp from load, λ state and a cold-adjusted shift point.
+- **Drive recorder:** 10 Hz samples to flash, safe against power cuts, with lap markers. Export over USB.
+- **SETTINGS (A+B):** altimeter reference, brightness, LED brightness, button hints, IMU levelling, AUTO START GAUGE (dark mode) and more.
 
-## What it does (v1.0)
+## Hardware
+ESP32-C3 SuperMini, 2.8" ILI9341 SPI TFT, VP230 CAN transceiver, GY-521 IMU, GY-BMEP280 barometer, 8 × WS2812B, 2 buttons, automotive USB charger.
+Pinout, power and BOM: [docs/HARDWARE.md](docs/HARDWARE.md). Soldering: [docs/WIRING.md](docs/WIRING.md).
 
-- **One screen: 2.8" ILI9341 TFT, 320×240 landscape.** Card ("bento") layout in Honda
-  interior colours (black, warm greys, red, amber). Presets, cycled with button A:
-  - **DYNAMIC** (default): NOTES (only when something is of note) and a four-gauge TEMPS
-    strip on top; below, ECONOMY · GRADE · G · BHP · GEAR. No rpm/speed — the LED bar and
-    the car's own cluster already show them.
-  - **MORE**: DYNAMIC's second slide, holding the cards that ranked out of slide 1.
-  - **ENGINE**: one 4×4 table of every live value (rpm, speed, MAP, load, TPS, timing,
-    trims, O2, ECT, IAT, volts, λ state, fuel L/h, bhp).
-  - **RECORD**: recorder card (start/stop, run clock, run stats) plus G and GEAR.
-  - **RETUNE**: placeholder page.
-- **Smart ranking.** Every DYNAMIC card is scored live from what the car is doing
-  (pushing, cornering, climbing, heat building, cruising). The top card becomes the hero,
-  the next two fill the column sized by score, GEAR stays bottom-right, and the rest move
-  to MORE. Toggle with A long (stored). Details: [docs/UX_SPEC.md](docs/UX_SPEC.md).
-- **Priority-ranked notes (P9 … P0).** Diagnostic rules (coolant, charging, MIL/DTCs with
-  code text, fuel trim, knock, thermostat, idle MAP, …) run live; urgent ones take over the
-  screen and the LED bar.
-- **8× WS2812B rev bar** under the screen: dark below 3000 rpm, then green → yellow (4200)
-  → red 8 Hz shift flash; cold-engine teal on LED 8; startup sweep, calm mode, P9 alert.
-  Capped at 60 % perceived brightness (the enclosure's light panel diffuses them).
-- **IMU (GY-521) and barometer (GY-BMEP280):** friction-circle G with a grip envelope,
-  road grade, altitude. Mount at any angle: "up" is levelled from gravity, "forward" is
-  learned once from a firm straight brake or pull; both are stored.
-- **Derived values:** gear from rpm ÷ speed, speed-density fuel flow and km/L, bhp from
-  calculated load, λ state, warm-up and cold-adjusted shift point.
-- **Drive recorder:** 10 Hz samples to on-board flash (power-cut safe), run summaries,
-  exported over USB to JSON + CSV with `Dev/tools/brio_export.py`.
-- **2 buttons + A+B menu:** brightness, IMU levelling, trip reset, recordings, system info.
+## Flash the release image
+```bash
+cd Dev
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.6_factory.bin
+```
+The factory image is for a first install and resets settings and IMU calibration. For updates, flash `brio_gauge_v1.0.6_app.bin` at 0x10000 instead. Building from source and the `demo` and `sniffer` builds are covered in [Dev/README.md](Dev/README.md).
 
-Engine data comes from the **OBD-II port** (ISO 15765-4 CAN, active Mode 01 polling plus
-Mode 03 stored codes). The gauge runs off a switched 12 V ignition feed through an
-automotive USB charger.
+## Buttons
+A is the big button (upper right) and moves. B is the small one (lower left) and does things.
 
----
-
-## Hardware and pin map (as wired)
-
-ESP32-C3 SuperMini, 3.3 V logic. Source of truth: [`Dev/include/config.h`](Dev/include/config.h)
-and [`Dev/platformio.ini`](Dev/platformio.ini).
-
-| Signal | GPIO | Notes |
+| | Tap | Hold (0.6 s) |
 |---|---|---|
-| TFT SCK | 4 | ILI9341, SPI at 27 MHz |
-| TFT MOSI (SDI) | **21** | swapped with the backlight (`BL_MOSI_SWAPPED=1`), see below |
-| TFT backlight (LED) | **3** | LEDC PWM, 5 kHz, 5 brightness steps |
-| TFT CS | 2 | strapping pin, idles high: boot-safe |
-| TFT DC | 8 | strapping pin, CS-gated: boot-safe |
-| TFT RST | — | tied to 3V3; `TFT_RST=-1`, software reset in `tft.init()` |
-| I²C SDA / SCL | 1 / 0 | 400 kHz. IMU 0x68/0x69, baro 0x76/0x77 (both probed) |
-| CAN TX / RX | 7 / 20 | VP230 (SN65HVD230). 10 kΩ pull-up on TX |
-| WS2812 DIN | 10 | 8 LEDs, 330 Ω series |
-| Button A (nav) / B (act) | 5 / 6 | `INPUT_PULLUP`, active low, to GND |
-| BOOT | 9 | left unconnected |
+| **A** | Next page: DYNAMIC → MORE → ENGINE → RECORD | Home (DYNAMIC) |
+| **B** | Acknowledge the top note. On RECORD, start a run. While recording, MARK a lap | Start/stop recording, from any page |
+| **A+B** | SETTINGS (QUICK while moving) | |
 
-**Why MOSI and the backlight are swapped:** GPIO21 is UART0 TX, which the boot ROM drives
-high for ~0.2 s before any firmware runs. With the backlight on GPIO21 that lit the
-backlight over the blank white panel at every power-on. On GPIO3 the backlight stays dark
-until the firmware fades it in. `-D BL_MOSI_SWAPPED=1` in `platformio.ini` selects this
-wiring, and a `static_assert` in `src/main.cpp` stops the build if `config.h` and the
-TFT_eSPI flags disagree. Details: [docs/WIRING_TFT_LEDS.md](docs/WIRING_TFT_LEDS.md).
+A legend chip in the top right corner shows what each button will do. Full spec: [docs/UX_SPEC.md](docs/UX_SPEC.md).
 
-Parts: ESP32-C3 SuperMini, 2.8" ILI9341 SPI (red board), VP230 CAN transceiver,
-GY-521 (the fitted die reads WHO_AM_I 0x70 = MPU6500; the driver also accepts MPU6050 and
-clones), GY-BMEP280 (the fitted die is a BMP280: temperature and pressure, no humidity),
-8× WS2812B, 2 tactile buttons, automotive USB charger. Full BOM and power notes:
-[docs/HARDWARE.md](docs/HARDWARE.md).
+## Companion app
+A browser app (Chrome or Edge, over USB) for runs, charts, a live ECU view and the fuel-economy diagnosis: [Dev/tools/companion/](Dev/tools/companion/README.md).
 
----
+## Simulator
+A browser simulator runs the real firmware, transpiled to JS, over a photo of the gauge. Build it with `python sim/build_sim.py` from `Dev/`: see [Dev/sim/README.md](Dev/sim/README.md).
 
-## Build and flash
-
-Requires [PlatformIO](https://platformio.org/) (the VS Code extension is easiest). From `Dev/`:
-
-| Env | What it is |
-|---|---|
-| `brio_gauge` | The gauge firmware (car) |
-| `demo` | Same firmware with a scripted 106 s demo drive instead of CAN/I²C (bench, no car) |
-| `sniffer` | CAN diagnostic tool: listen-only sniffer + supported-PID scan over USB-CDC |
-
-```bash
-cd Dev
-pio run -e brio_gauge -t upload      # build + flash the gauge
-pio run -e demo -t upload            # bench demo
-pio run -e sniffer -t upload         # CAN tool (docs/CAN_GUIDE.md)
-pio device monitor                   # 115200 baud, native USB-CDC
-```
-
-**Release image (no PlatformIO build needed):** `Dev/release/brio_gauge_v1.0.4_factory.bin`
-is bootloader + partition table + app in one file, flashed at 0x0:
-
-```bash
-cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.4_factory.bin
-```
-
-- Use PlatformIO's Python (`~/.platformio/penv/Scripts/python.exe` on Windows) if esptool
-  isn't installed elsewhere.
-- `brio_gauge_v1.0.4_app.bin` is the app alone, at 0x10000. Reflashing the app never erases
-  recorded runs. Checksums: `Dev/release/SHA256SUMS.txt`.
-- Rebuild the release files with `python tools/make_release.py` (from `Dev/`).
-- First boot formats the recording partition: a few seconds of black screen, once.
-
----
-
-## Exporting recordings
-
-Plug the gauge into a PC over USB-C (it keeps running), close any serial monitor, then
-from `Dev/`:
-
-```bash
-pip install pyserial
-python tools/brio_export.py list
-python tools/brio_export.py export        # new runs → ./brio_runs/  (rNNNN.json, .csv, .bin)
-python tools/brio_export.py delete 7
-```
-
-The port is found automatically (`--port COM7` to force it); every transfer is CRC-checked.
-Format and protocol: [docs/RECORDING.md](docs/RECORDING.md).
-
----
-
-## Repository layout
-
-```
-Brio_Gauge/
-├── Dev/                     PlatformIO firmware project (see Dev/README.md)
-│   ├── platformio.ini       envs: brio_gauge, demo, sniffer
-│   ├── partitions.csv       app0 2.5 MB + littlefs 1.375 MB (recordings)
-│   ├── include/             config.h (pins), vehicle_profile.h (car), theme.h (look), fonts/
-│   ├── lib/                 one module per folder (Ui, Insights, RevLed, Obd, …)
-│   ├── src/main.cpp         tasks, button handling, menu actions
-│   ├── tools/               brio_export.py, make_release.py, make_vlw.py, patch_tft_espi.py
-│   ├── release/             v1.0.4 flash images + SHA256SUMS.txt
-│   └── sim/                 browser simulator (transpiled firmware) + self-test
-├── docs/                    design, wiring and reference docs (index below)
-├── CAD/                     enclosure, faceplate, housing (STEP/STL/3MF), previews
-└── Media/                   renders, mockups
-```
-
-## Docs index
-
+## Docs
 | Doc | What's in it |
 |---|---|
-| [docs/RELEASE_v1.0.md](docs/RELEASE_v1.0.md) | v1.0.0 release report: flashing, features, fixes, first-drive checklist, known limits |
-| [docs/UX_SPEC.md](docs/UX_SPEC.md) | Screen, presets, smart ranking, priority ladder, LED bar, buttons, menu, state machine |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Firmware modules, tasks, data flow, configuration split, build notes |
-| [docs/HARDWARE.md](docs/HARDWARE.md) | Pinout rationale, power, component notes, BOM |
-| [docs/WIRING.md](docs/WIRING.md) | Protoboard soldering reference (by GPIO and by physical side) |
-| [docs/WIRING_TFT_LEDS.md](docs/WIRING_TFT_LEDS.md) | TFT and WS2812B wiring, backlight/MOSI swap, first power-on check |
-| [docs/CAN_GUIDE.md](docs/CAN_GUIDE.md) | Confirming the bus, the sniffer, PIDs used, first drive with the live gauge |
-| [docs/RECORDING.md](docs/RECORDING.md) | Drive recorder: file format, power-cut safety, USB export protocol |
-| [docs/LED_COLOR.md](docs/LED_COLOR.md) | WS2812B white balance, perceptual brightness ramp, startup fade research |
-| [docs/DIAGNOSTIC_BRIEF.md](docs/DIAGNOSTIC_BRIEF.md) | Brief for the next task: low fuel-economy diagnosis over OBD |
+| [CHANGELOG.md](CHANGELOG.md) | Every firmware version, newest first |
+| [docs/UX_SPEC.md](docs/UX_SPEC.md) | Pages, cards, smart ranking, priority ladder, LED bar, buttons, SETTINGS, dark mode |
+| [docs/OS_PLAN.md](docs/OS_PLAN.md) | The owner's final decisions, plus the plan for the button map, legend and settings (phase 1 built, 2–3 planned) |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Firmware modules, tasks, data flow, settings store, boot, storage, repo layout |
+| [docs/HARDWARE.md](docs/HARDWARE.md) | Pinout and why, power, component notes, BOM |
+| [docs/WIRING.md](docs/WIRING.md) | Protoboard soldering reference, by GPIO and by physical side |
+| [docs/WIRING_TFT_LEDS.md](docs/WIRING_TFT_LEDS.md) | TFT and WS2812B wiring, the backlight/MOSI swap, first power-on check |
+| [docs/CAN_GUIDE.md](docs/CAN_GUIDE.md) | Confirming the bus, the sniffer, PIDs used, the first drive and IMU calibration |
+| [docs/RECORDING.md](docs/RECORDING.md) | Drive recorder: file format, power-cut safety, USB console protocol |
+| [docs/LED_COLOR.md](docs/LED_COLOR.md) | WS2812B white balance, perceptual brightness, startup fade research |
+| [docs/FE_DIAGNOSIS.md](docs/FE_DIAGNOSIS.md) | Low fuel economy: ranked causes, test sequence, the companion's diagnosis thresholds |
+| [docs/TUNING_OPTIONS.md](docs/TUNING_OPTIONS.md) | What tuning is possible on the L12B on E20, with and without an intake |
+| [docs/DIAGNOSTIC_BRIEF.md](docs/DIAGNOSTIC_BRIEF.md) | The original fuel-economy brief (superseded by FE_DIAGNOSIS) |
+| [docs/RELEASE_v1.0.md](docs/RELEASE_v1.0.md) | v1.0.0 release report: first-drive checklist and known limits at the time |
 
----
-
-## Key design choices
-
-- **Swap-proof by construction.** The car is due an L-series engine swap, new wheels and
-  tyres. Every car-specific constant — redline, rev-bar bands, gear ratios, tyre size,
-  traction limit, torque curve, fuel model, health thresholds — lives in
-  [`vehicle_profile.h`](Dev/include/vehicle_profile.h). The swap is a config edit.
-- **Boot-safe pinout.** The ESP32-C3's strapping pins (GPIO2/8/9) only carry roles whose
-  idle state already satisfies the boot requirement (TFT CS/DC, BOOT). No bus or button
-  that could be pulled low at power-on sits on a strapping pin, and the backlight is off
-  a pin the boot ROM drives. See [docs/HARDWARE.md](docs/HARDWARE.md).
-- **Never lies.** Stale ECU or IMU data dims its cards instead of freezing; gear, rpm and
-  fuel are never shown stale; a hung loop is reset by the watchdog.
-- **Responsive on a single core.** Buttons are interrupt-driven and abort the frame in
-  flight; the LED bar has its own 60 Hz task; OBD polling and flash writes run in their own
-  tasks so a slow ECU or flash burst never stalls the screen.
-
----
-
-## License
-
-MIT — see [LICENSE](LICENSE). Change it if you'd prefer something else; it's your project.
+MIT licence: see [LICENSE](LICENSE).

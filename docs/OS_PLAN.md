@@ -19,8 +19,8 @@ Where this plan and [UX_SPEC.md](UX_SPEC.md) differ, UX_SPEC is what the firmwar
 6. RETUNE leaves the A cycle (open question 3: yes). It is the SETTINGS row **REMAP** (open remap
    options; today the placeholder page). A cycle: DYNAMIC → MORE → ENGINE → RECORD.
 7. Economy stays km/L only; no units setting (open question 4: km/L only).
-8. ALTITUDE: I'M HOME uses `kHomeElevationM` = 9 m (central Kolkata). No coordinates anywhere: the
-   repo is public. TRIM ±10 m; RESET TO STANDARD.
+8. ALTITUDE: I'M HOME uses `kHomeElevationM` = 9 m (the home elevation). No location or coordinates
+   anywhere: the repo is public. TRIM ±10 m; RESET TO STANDARD.
 9. NOTES stay sorted by priority, highest first, at the top.
 
 Earlier notes from the same day, kept for context:
@@ -326,14 +326,11 @@ Conventions:
 | RESET TO STANDARD (action) | 101325 Pa | — | `slp` ← 0 (0 = standard) | same | C | 1 |
 | (console only) home elevation | 90 dm (9.0 m) | −50…+5000 m, 0.1 m | `homedm` | `Settings` → the I'M HOME action | — | 1 |
 
-**Home elevation.** `kHomeElevationM = 9.0f` in `vehicle_profile.h`, next to `kSeaLevelKpa`. Central
-Kolkata is flat, and published figures range ~6–11 m. The West Bengal government district profile
-gives **9 m** ([silpasathi.wb.gov.in, Kolkata district profile](https://silpasathi.wb.gov.in/export-hub/viewdocuments/deap/pdf/kolkata));
-the Kolkata district article ([Wikipedia](https://en.wikipedia.org/wiki/Kolkata_district)) and an NIDM paper
-([nidm.gov.in](https://nidm.gov.in/journal/PDF/Journal/Journal20091/Journal20091e.pdf)) give an average of
-6.4 m for the plain. The 2.6 m spread is ~0.3 hPa, well below the BMP280's ±1 hPa absolute accuracy
-and the day's weather. Only the elevation constant is stored; no location goes into the repo. It can be
-changed with `set homedm <dm>` from the console.
+**Home elevation.** `kHomeElevationM = 9.0f` in `vehicle_profile.h`, next to `kSeaLevelKpa`. Home is
+on a flat plain; published figures for it range ~6–11 m, and an official district profile gives
+**9 m**. The spread is ~0.3 hPa, well below the BMP280's ±1 hPa absolute accuracy and the day's
+weather. Only the elevation constant is stored; no location goes into the repo. It can be changed
+with `set homedm <dm>` from the console.
 
 **Maths.** The UI computes altitude with the ISA barometric formula (already in `Ui.cpp`):
 

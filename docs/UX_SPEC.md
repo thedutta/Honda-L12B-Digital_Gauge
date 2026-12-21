@@ -5,10 +5,10 @@ The firmware implements this spec. All the numbers live in `Dev/include/vehicle_
 ## Hardware surface
 - **TFT:** 2.8" ILI9341, **320×240 landscape**. This is the only screen; the OLED was dropped.
 - **LED bar:** 8 × WS2812 **below** the screen.
-- **Buttons:** two compliant printed buttons, **A** (left, nav) and **B** (right, act).
+- **Buttons:** two compliant printed buttons, **A** (big, upper right: moves) and **B** (small, lower left: does).
 
 ## LED bar
-Brightness is always in *perceived* units (CIE L*), capped at **60 %** perceived (raised from 20 % on 2026-12-19 once the enclosure's light panel diffused the LEDs). Warm white is 5000 K = (255, 220, 143), from `docs/LED_COLOR.md`.
+Brightness is always in *perceived* units (CIE L*), capped by SETTINGS → DISPLAY → LED BRIGHTNESS: LOW 30 %, MID 45 %, HIGH **60 %** (the default; raised from 20 % on 2026-12-19 once the enclosure's light panel diffused the LEDs). The startup's white is a warm (255, 178, 92); colour research in `docs/LED_COLOR.md`.
 
 The highest-priority mode that applies wins:
 
@@ -103,17 +103,18 @@ MORE (slide 2): first ranked-out card 200 wide | the rest + GEAR
   - The red line is drawn at 2.5× the true angle (clamped to ±29°) so 3° reads at a glance.
   - The number is in **degrees**, e.g. `+4.9°`.
   - The header reads CLIMB, DESCENT or FLAT (±2°). Above 6° the number turns amber.
-  - The hero size adds the barometric altitude.
+  - Medium and large sizes add the current barometric altitude (`ALT x M`).
+  - Without ECU speed the header reads `GRADE · NO SPEED` and the grade is held flat.
 - **BHP (power):**
   - A small card with one number: live **bhp from calculated load** (load × L12B torque curve × rpm / 7121).
   - The fill bar and session peak were dropped, because power tracks rpm almost 1:1 and the LED bar already shows that.
   - The IMU dyno is still used for the RECORD "dyno peak".
 - **G:**
-  - A friction circle with 32 bold ring ticks that glow red toward the push.
-  - A red vector runs to the g dot.
+  - A friction **ellipse** scaled per direction to the car's own limits (`kGLimLat` / `kGLimAccel` / `kGLimBrake` in `vehicle_profile.h`: measured peaks + 10 %, brake set by the owner). The red limit ellipse sits just past all four card edges at every size, so the dial shows how much of the available grip is in use; the numbers stay real g.
+  - Bold ticks on an inner ellipse glow red toward the push; a red crosshair marks the current g, with a vector from the centre above `kGNoiseG` (0.05 g).
   - The dim red outline is your **grip envelope**: the peak per direction, fading over about 40 s.
-  - The danger ring is drawn at `kDangerRingG`.
-  - The hero size adds the magnitude, a direction word (ACCEL / BRAKE / LEFT / RIGHT / STEADY), the peak, and lat/lon.
+  - The reading is orange (red past the limit). The header carries a direction word (ACCEL / BRAKE / LEFT / RIGHT / STEADY); the hero adds the peak. The smallest slot shows one small label in a corner.
+  - Without ECU speed, it shows lateral G only (`LAT ONLY`).
 - **NOTES:**
   - Lists the active, unacknowledged notes at priority 4 or higher, highest first, each with its colour tick. An acknowledged P9 stays listed, dimmed.
   - Appears only when there is something to note, as a full-width strip on top (two rows visible; it scrolls if there are more).
@@ -207,7 +208,7 @@ what). Closes itself after 20 s idle, or at once for a new P9 (toast `ALERT`).
 
 | Section | Row | B tap | B hold |
 |---|---|---|---|
-| **ALTITUDE** (header: `NOW x M · REF y HPA · HOME/TRIM/STD`) | I'M HOME *(parked)* | sets the sea-level reference so here reads `kHomeElevationM` (9 m, central Kolkata) | |
+| **ALTITUDE** (header: `NOW x M · REF y HPA · HOME/TRIM/STD`) | I'M HOME *(parked)* | sets the sea-level reference so here reads `kHomeElevationM` (9 m, the home elevation) | |
 | | TRIM | +10 m | −10 m |
 | | RESET TO STANDARD | arm | confirm (1013.25 hPa) |
 | **RECORDING** | STORAGE | free KB · ≈ hours · runs (export over USB) | |
