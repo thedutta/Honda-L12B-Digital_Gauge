@@ -21,18 +21,20 @@ constexpr int   kFuelCutRpm     = 6800;
 constexpr float kDisplacementL  = 1.198f;
 
 // ── Rev bar (8 × WS2812, every LED fully on or off) ──────────────────────────
-// All 8 LEDs span kLedBarFromRpm → the shift point (warm 5,900, earlier when cold), one
-// step each. Every lit LED shares one colour that slides smoothly with rpm, set relative
-// to the shift point so a cold engine's earlier shift moves the colours with it:
-//   green  up to shift − kLedGreenBelowShift          (warm: 5,000)
-//   green → yellow by shift − kLedYellowBelowShift    (warm: 5,500)
-//   yellow → red   by the shift point, then all 8 flash red at 8 Hz
-constexpr int   kLedBarFromRpm       = 3000;   // bar is dark below this: commuting never lights it
-constexpr int   kLedGreenBelowShift  = 900;
-constexpr int   kLedYellowBelowShift = 400;
+// All 8 LEDs span kLedBarFromRpm → the shift point, one step each (warm: 3000 → 6200, 400 rpm
+// per LED). The LEDs are split into zones, and every lit LED shares the zone's colour:
+//   LEDs 1-3  green   (warm 3000-4200)
+//   LEDs 4-6  yellow  (warm 4200-5400)
+//   LEDs 7-8  red     (warm 5400-6200), then all 8 flash red at 8 Hz from the shift point
+// The colour blends into the next zone over the last kLedBlendSteps of a step before it.
+// A cold engine's earlier shift point shrinks the whole bar with it.
+constexpr int   kLedBarFromRpm       = 3000;   // LED1 lights here; dark below (commuting never lights it)
+constexpr int   kLedGreenLeds        = 3;
+constexpr int   kLedYellowLeds       = 3;      // the rest (2) are red
+constexpr float kLedBlendSteps       = 0.5f;   // half a LED step of smooth blend before each zone
 constexpr int   kLedBarHystRpm       = 60;     // a LED goes off only this far below its step (no flicker)
 constexpr int   kBestShiftRpm   = 6400;   // max-accel shift point. TODO(calibrate) from power curve
-constexpr int   kShiftFlashRpm  = kBestShiftRpm - 500;  // red 8 Hz flash from here
+constexpr int   kShiftFlashRpm  = 6200;   // warm shift point: all 8 flash red at 8 Hz from here (redline 6500)
 constexpr float kShiftFlashHz   = 8.0f;
 
 // Cold engine: shift flash comes in early, LED8 glows blue while far from temp.

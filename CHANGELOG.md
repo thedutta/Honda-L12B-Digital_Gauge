@@ -4,6 +4,17 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.14
+
+- Rev bar zones by LED: 3000 -> 6200 rpm over 8 LEDs (400 rpm each, LED 8 at 5800). LEDs 1-3
+  green, 4-6 yellow, 7-8 red; every lit LED takes the zone's colour, blending into the next over
+  the half step before it. Shift flash moved 5900 -> 6200 rpm (redline 6500).
+- Simulator: FEATURE TOUR source, a ~100 s scripted drive that shows every feature and presses
+  A / B itself (cold start, launch through 1st-3rd, braking past the limit, chicanes, the cooked
+  dialog, climb and descent, every page, record / mark / stop, notes + ack, SETTINGS, DTCs, engine
+  off, ignition off), then power-cycles and loops. Self-test runs one full loop.
+- README: gotchas section removed; HANDOFF.md added (full project context dump).
+
 ## v1.0.13
 
 - Gear defaults re-cut from road notes (shift flash ~5,900 rpm at ~42 / ~80 / ~120 km/h):

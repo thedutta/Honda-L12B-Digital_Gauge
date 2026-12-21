@@ -11,14 +11,14 @@ preset, scenario and fault, plus 9 reliability checks). **None of it has run on 
 real panel yet**; the list at the end is what to check on the first drive.
 
 ## Flash it
-Only the current version's images are kept in `Dev/release/` (v1.0.0's are gone). Today that's `brio_gauge_v1.0.13_factory.bin`: bootloader, partitions and app in one file, flashed at 0x0.
+Only the current version's images are kept in `Dev/release/` (v1.0.0's are gone). Today that's `brio_gauge_v1.0.14_factory.bin`: bootloader, partitions and app in one file, flashed at 0x0.
 
 ```
 cd Dev
-~/.platformio/penv/Scripts/python.exe -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.13_factory.bin
+~/.platformio/penv/Scripts/python.exe -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.14_factory.bin
 ```
 - **Rebuild from source** with `python tools/make_release.py`, or flash straight from the source tree with `pio run -e brio_gauge -t upload`. To rebuild v1.0.0 itself, check out tag `v1.0.0` first.
-- **App-only image:** `brio_gauge_v1.0.13_app.bin` goes at 0x10000. Reflashing the app never erases recorded runs, settings or the IMU calibration. The factory image erases settings and IMU calibration (see Dev/README.md).
+- **App-only image:** `brio_gauge_v1.0.14_app.bin` goes at 0x10000. Reflashing the app never erases recorded runs, settings or the IMU calibration. The factory image erases settings and IMU calibration (see Dev/README.md).
 - **Checksums** are in `release/SHA256SUMS.txt`.
 - **First boot:** the gauge formats its recording storage, which adds a few seconds of black screen before the splash. This happens once.
 

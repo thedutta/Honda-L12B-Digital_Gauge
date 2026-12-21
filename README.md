@@ -8,8 +8,8 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 *The gauge on the car (this photo was taken on an older firmware's splash screen).*
 
-**Status: firmware v1.0.13** (`FW_VERSION` in `Dev/include/config.h`; history in [CHANGELOG.md](CHANGELOG.md)).
-The car, demo and sniffer builds compile and pass the simulator self-test. The gauge is running on the car; calibration is still in progress (the `TODO(calibrate)` values in `Dev/include/vehicle_profile.h`).
+**Status: firmware v1.0.14**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
+[CHANGELOG.md](CHANGELOG.md)).
 
 - [How it's built](#how-its-built)
 - [What the firmware does](#what-the-firmware-does)
@@ -53,15 +53,6 @@ transceiver's on-board 120 Ω terminator is removed (the car's bus is already te
 The housing is 3D-printed in four parts: the main body, a cover, the buttons and the light panel that
 diffuses the LED bar. The files are in [CAD/Build V2/](CAD/Build%20V2/): `Car_Gauge.step` (the
 assembly) and one `.3mf` print file per part. It is mounted to the A-pillar with **M3 screws and bolts**.
-
-### Gotchas
-- **Power the VP230.** An unpowered transceiver looks exactly like a car that doesn't answer.
-- **A loose OBD connector causes dropouts.** The gauge then shows IGNITION OFF and dims its ECU cards until data comes back.
-- **The Brio's ECU answers only on 29-bit OBD addresses** (request 0x18DB33F1, reply 0x18DAF110), not the
-  usual 11-bit 0x7DF. The firmware tries 11-bit first, then 29-bit, and remembers what worked. Details in
-  [docs/CAN_GUIDE.md](docs/CAN_GUIDE.md).
-- **WS2812B data level:** at 5 V the LEDs want a higher data high than the C3's 3.3 V; a diode in the LED
-  supply fixes it (see HARDWARE.md).
 
 ## What the firmware does
 
@@ -113,9 +104,9 @@ A tap cycles **DYNAMIC → MORE → ENGINE → RECORD**; A hold goes home to DYN
 ### Rev LED bar
 - **Startup:** in step with the boot animation (above).
 - **Normal:** dark below 3000 rpm so commuting never lights it; all 8 LEDs step on from 3000 rpm
-  to the shift point, each fully on or off. All lit LEDs share one colour that blends with rpm:
-  green to 5000, yellow by 5500, red by the shift point (5900 rpm, lower when the engine is cold),
-  then all 8 flash red at 8 Hz.
+  to the shift point (6200 rpm warm, lower when cold), 400 rpm each, fully on or off. LEDs 1–3 are
+  the green zone, 4–6 yellow, 7–8 red; all lit LEDs share the zone's colour, blending into the next.
+  From 6200 all 8 flash red at 8 Hz.
 - **Cold engine:** LED 8 glows blue while the coolant is cold, until the bar reaches it.
 - **Calm:** after 5 min under 3000 rpm the bar fades away until you floor it once.
 - **Alert:** a P9 note makes the whole bar breathe red.
@@ -165,8 +156,8 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.13_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.13_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.14_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.14_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings
@@ -181,8 +172,10 @@ After the first install, calibrate the IMU in the car: [docs/CAN_GUIDE.md](docs/
   Edge, Web Serial over USB, no install and no internet) to pull runs off the gauge and chart them,
   watch the ECU live, record live sessions and run the guided fuel-economy diagnosis.
 - **Simulator** ([Dev/sim/](Dev/sim/README.md)): the real firmware's UI, LED, button and settings code,
-  transpiled to JavaScript and running over a photo of the gauge, with a scripted demo drive and
-  fault scenarios. Build it from the repo root with `python Dev/sim/build_sim.py`; the output is
+  transpiled to JavaScript and running over a photo of the gauge. **Feature tour** plays a ~100 s
+  drive that shows every feature and presses the buttons itself (pages, recording, SETTINGS, notes,
+  the cooked dialog), then power-cycles and loops; there is also the scripted demo drive, manual
+  sliders and fault injection. Build it from the repo root with `python Dev/sim/build_sim.py`; the output is
   `Dev/sim/dist/index.html` (open it in a browser). Every build also runs the self-test.
 
 ## Repository layout
@@ -204,6 +197,7 @@ Brio_Gauge/
 ## Docs
 | Doc | What's in it |
 |---|---|
+| [HANDOFF.md](HANDOFF.md) | Working context dump: hardware and car facts, build / flash / sim commands, release rules, open ideas |
 | [CHANGELOG.md](CHANGELOG.md) | Every firmware version, newest first |
 | [docs/UX_SPEC.md](docs/UX_SPEC.md) | Pages, cards, smart ranking, priority ladder, LED bar, buttons, SETTINGS, dark mode |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Firmware modules, tasks, data flow, settings store, boot, storage |

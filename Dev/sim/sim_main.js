@@ -122,7 +122,8 @@ const Sim = (() => {
   // ── [main.cpp] loop() — inputs.poll() swapped for pollRaw(page buttons) ──
   function loop() {
     const now = millis();
-    if (h.source === 'demo') demo.update(now); else writeManual(now);   // [main.cpp] demo::update / SIM: sliders
+    if (h.source === 'demo') demo.update(now); else if (h.source === 'tour') tourUpdate(now); else writeManual(now);   // [main.cpp] demo::update / SIM
+    if (h.source === 'tour') tourButtons(now);                           // SIM ONLY: the tour presses A / B itself
     applyFaults();                                                       // SIM ONLY
     const d = Telemetry.snapshot();
     insights.update(d, now);
@@ -146,22 +147,93 @@ const Sim = (() => {
 
   // advance the sim clock by ms, running loop() every `step` ms (firmware: delay(1) + loop work)
   function run(ms, step = 2) {
-    const end = __simNow + ms;
+    let end = __simNow + ms;
     while (__simNow < end) {
       __simNow += step;
       try { loop(); } catch (e) { h.errors.push(e); throw e; }
+      if (tour.restart) { const left = end - __simNow; startTour(); end = __simNow + left; }   // tour loops: power-cycle
     }
   }
 
   // ── SIM ONLY: manual source — writes Telemetry like the real producers ──
-  function writeManual(now) {
-    const m = h.manual, d = TelemetryData();
+  function writeManual(now, src) {
+    const m = src || h.manual, d = TelemetryData();
     for (const k of Object.keys(d)) if (k in m) d[k] = m[k];
     Telemetry.writeEngine(d);
     Telemetry.writeImu(m.latG, m.longG, m.yawDps);
     Telemetry.writeEnv(m.cabinC, m.baroKpa, m.humidityPct);
     Telemetry.setSensorStatus(true, true, true);
     Telemetry.setCanStatus(m.canOk, m.canOk ? now : 0);
+    if (m.gradePct !== undefined) Telemetry.writePitch(Math.sin(Math.atan(m.gradePct / 100)), true);
+  }
+
+  // ── SIM ONLY: feature tour — a ~100 s scripted drive that shows every feature, presses the
+  // buttons itself (pages, record, marks, SETTINGS, the cooked dialog), injects notes, then
+  // power-cycles and loops. Times in s from power-on.
+  const TOUR_S = 100;
+  const tour = { t0: 0, restart: false, faults: new Set(), m: null };
+  const TOUR_PRESS = [            // [t s, buttons, ms held]: tap 120, hold 900 (> BTN_LONG_MS), both 1000 (> BTN_BOTH_MS)
+    [41.8, 'B', 120], [42.5, 'B', 120], [43.2, 'B', 120], [44.0, 'B', 900],        // how cooked? pick 8, save
+    [60.0, 'A', 120], [62.5, 'A', 120], [65.0, 'A', 120],                          // MORE, ENGINE, RECORD
+    [66.5, 'B', 120], [68.5, 'B', 120], [70.5, 'B', 900], [72.5, 'A', 900],         // record, mark, stop, home
+    [80.0, 'B', 120],                                                               // ack the note
+    [82.0, 'AB', 1000], [84.0, 'A', 120], [85.0, 'A', 120], [86.5, 'AB', 1000],     // SETTINGS: browse, close
+  ];
+  const TOUR_PHASES = [
+    [5, 'power on: dutta splash + LED sweep'], [8, 'cold idle: LED 8 blue'], [11, 'cold free-rev: early shift flash'],
+    [15, 'warming up'], [26.5, 'full-throttle launch: 1st, 2nd, 3rd, shift flashes'], [29.5, 'hard brake past the limit'],
+    [40.4, 'chicanes: G dial + limit rings'], [41, 'pothole spike: how cooked?'], [45.5, 'rate it, save it'],
+    [53, 'grade climb'], [59, 'descent, fuel cut'], [66, 'A: MORE, ENGINE, RECORD pages'], [72.5, 'B: record, mark, stop'],
+    [76, 'A hold: home'], [82, 'notes: VOLTAGE LOW + coolant, B acks'], [88, 'A+B: SETTINGS'], [92, 'DTC note, slowing down'],
+    [95, 'idle'], [98, 'engine off, ignition on'], [100, 'ignition off: ECU lost'],
+  ];
+  function tourT() { return (millis() - tour.t0) / 1000; }
+  function tourPhase(t) { for (const [e, l] of TOUR_PHASES) if (t < e) return l; return 'restarting'; }
+  function startTour() {
+    h.source = 'tour'; tour.restart = false; tour.faults.clear();
+    setup(); tour.t0 = millis() - 1500;   // t counts from power-on
+  }
+  function tourButtons(now) {
+    const t = (now - tour.t0) / 1000;
+    let a = false, b = false;
+    for (const [at, k, ms] of TOUR_PRESS) if (t >= at && t < at + ms / 1000) { if (k.includes('A')) a = true; if (k.includes('B')) b = true; }
+    io.aDown = a; io.bDown = b;
+  }
+  function tourUpdate(now) {
+    const t = (now - tour.t0) / 1000;
+    if (t >= TOUR_S) { tour.restart = true; return; }
+    const R = vehicle.kGearRpmPerKmh, u = (a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+    let v = 0, g = 0, rpm = 800, thr = 11, lon = 0, lat = 0, grade = 0, can = true;
+    const ect = t < 11 ? 45 : 45 + 43 * u(11, 15);
+    if (t < 8) { /* splash, then idle */ }
+    else if (t < 11) { const k = Math.sin(Math.PI * u(8, 11)); rpm = 800 + 3600 * k; thr = 11 + 45 * k; }
+    else if (t < 15) { /* idle, warming */ }
+    else if (t < 18.5) { g = 1; v = 44 * Math.pow(u(15, 18.5), 0.85); lon = 0.38; thr = 100; }
+    else if (t < 18.8) { v = 44; lon = 0; thr = 11; rpm = 4200; }
+    else if (t < 23.8) { g = 2; v = 44 + 40 * u(18.8, 23.8); lon = 0.26; thr = 100; }
+    else if (t < 24.1) { v = 84; thr = 11; rpm = 4400; }
+    else if (t < 26.5) { g = 3; v = 84 + 18 * u(24.1, 26.5); lon = 0.18; thr = 100; }
+    else if (t < 29.5) { g = 3; v = 102 - 50 * u(26.5, 29.5); lon = -0.62; }
+    else if (t < 40.4) { g = 3; v = 55 + 5 * Math.sin(t); lat = 0.58 * Math.sin(2 * Math.PI * (t - 29.5) / 2.6); thr = 45; }
+    else if (t < 40.7) { g = 3; v = 52; lat = 2.2; thr = 30; }
+    else if (t < 45.5) { g = 3; v = 50; thr = 25; }
+    else if (t < 53) { g = 4; v = 55; grade = 12 * u(45.5, 47.5); thr = 75; }
+    else if (t < 59) { g = 4; v = 58; grade = -10 * u(53, 54.5); }
+    else if (t < 63) { g = 4; v = 58 + 30 * u(59, 63); thr = 60; lon = 0.12; }
+    else if (t < 88) { g = 5; v = 88 + 2 * Math.sin(t / 3); thr = 18; }
+    else if (t < 92) { v = 88 * (1 - u(88, 92)); g = v > 50 ? 5 : v > 22 ? 3 : 0; lon = -0.3; }
+    else if (t < 95) { /* idle */ }
+    else if (t < 98) { rpm = 0; }
+    else { rpm = 0; can = false; }
+    if (g) rpm = Math.max(g === 1 ? 2600 : 1100, v * R[g - 1]);
+    const yaw = v > 5 ? lat * 9.81 / (v / 3.6) * 57.3 : 0;
+    const map = rpm === 0 ? 100 : (thr <= 11 && rpm > 1400 && v > 10 ? 22 : 25 + 0.73 * thr);
+    tour.m = Object.assign({}, h.manual, { rpm, speedKmh: v, throttlePct: thr, loadPct: Math.min(100, 15 + thr * 0.85), mapKpa: map,
+      coolantC: ect, latG: lat, longG: lon, yawDps: yaw, gradePct: grade, canOk: can, dtcCount: 0, mil: false, batteryV: rpm ? 14.1 : 12.5 });
+    tour.faults.clear();
+    if (t >= 73 && t < 82) { tour.faults.add('volt122'); tour.faults.add('ect108'); }
+    if (t >= 88 && t < 94) tour.faults.add('dtc2');
+    writeManual(now, tour.m);
   }
 
   // ── SIM ONLY: fault injection (patched into the Telemetry store after the producer) ──
@@ -175,9 +247,10 @@ const Sim = (() => {
     hum90: { label: 'Humidity 90 %', patch: (d) => { d.humidityPct = 90; }, note: '10 s hold' },
   };
   function applyFaults() {
-    if (!h.faults.size) return;
+    const all = h.source === 'tour' ? new Set([...h.faults, ...tour.faults]) : h.faults;
+    if (!all.size) return;
     const d = Telemetry.snapshot();
-    for (const f of h.faults) FAULTS[f].patch(d);
+    for (const f of all) FAULTS[f].patch(d);
     Telemetry.writeEngine(d);
     Telemetry.writeEnv(d.cabinC, d.baroKpa, d.humidityPct);
   }
@@ -207,7 +280,7 @@ const Sim = (() => {
   }
 
   return {
-    io, h, FAULTS, SCENARIOS, setup, run, jump, demoT, demoPhase,
+    io, h, FAULTS, SCENARIOS, setup, run, jump, demoT, demoPhase, startTour, tourT, tourPhase, TOUR_S,
     get FW() { return FW; }, get led() { return s_led; }, storeService,
   };
 })();

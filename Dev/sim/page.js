@@ -120,8 +120,10 @@
   window.SIM_STRICT_GLYPHS = true;
 
   // ── telemetry source ──
-  const setSource = (m) => { Sim.h.source = m; $('mDemo').setAttribute('aria-pressed', m === 'demo'); $('mManual').setAttribute('aria-pressed', m === 'manual'); $('sliders').hidden = m !== 'manual'; };
+  const setSource = (m) => { Sim.h.source = m; for (const [id, k] of [['mTour', 'tour'], ['mDemo', 'demo'], ['mManual', 'manual']]) $(id).setAttribute('aria-pressed', m === k); $('sliders').hidden = m !== 'manual';
+    if (m !== 'tour') { Sim.io.aDown = false; Sim.io.bDown = false; } };
   $('mDemo').onclick = () => setSource('demo'); $('mManual').onclick = () => setSource('manual');
+  $('mTour').onclick = () => { try { Sim.startTour(); } catch (e) { simError('tour: ' + (e.stack || e.message)); } setSource('tour'); };
   $('scen').innerHTML = Object.entries(Sim.SCENARIOS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
   $('go').onclick = () => { Sim.jump($('scen').value); setSource('demo'); };
   $('faults').innerHTML = Object.entries(Sim.FAULTS).map(([k, f]) => `<button class="fault" data-f="${k}" aria-pressed="false" title="${esc(f.note || '')}">${esc(f.label)}</button>`).join('');
@@ -161,7 +163,8 @@
       $('spi').title = `Average over the last ${fr.length} UI frames. Only strips actually pushed (320x40 each) and fillScreen count. UI frame budget is ${UI_FRAME_MS} ms.`;
     }
     $('clock').textContent = `millis() ${(now / 1000).toFixed(1)} s · gauge ${FW.shell.lit() ? 'lit' : 'dark'}${FW.shell.settingsOpen() ? ' · SETTINGS' : ''} · backlight ${__simBacklight}/255${FW.ui.inSplash(now) ? ' · splash' : ''}`;
-    $('phase').textContent = Sim.h.source === 'demo' ? `Demo t = ${Sim.demoT().toFixed(1)} s of 106 · ${Sim.demoPhase(Sim.demoT())}` : 'Manual sliders → Telemetry.writeEngine/Imu/Env each loop';
+    $('phase').textContent = Sim.h.source === 'tour' ? `Feature tour t = ${Sim.tourT().toFixed(1)} s of ${Sim.TOUR_S} · ${Sim.tourPhase(Sim.tourT())} (it presses A / B itself)`
+      : Sim.h.source === 'demo' ? `Demo t = ${Sim.demoT().toFixed(1)} s of 106 · ${Sim.demoPhase(Sim.demoT())}` : 'Manual sliders → Telemetry.writeEngine/Imu/Env each loop';
     // scores
     const hero = ename(__enum_Focus, I.focus);
     $('scores').innerHTML = [['twisty', 'FOCUS_GFORCE'], ['hill', 'FOCUS_INCLINE'], ['thermal', 'FOCUS_TEMPS'], ['econ', 'FOCUS_FUEL']].map(([k, f]) =>

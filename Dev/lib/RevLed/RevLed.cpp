@@ -78,7 +78,7 @@ bool dark() { return s_dark; }
 bool calm() { return s_calm; }
 
 // The rev bar: LEDs fully on or off, one step each from kLedBarFromRpm to the shift point;
-// every lit LED shares one colour that blends green → yellow → red with rpm; all 8 flash
+// every lit LED shares its zone's colour (LEDs 1-3 green, 4-6 yellow, 7-8 red); all 8 flash
 // red at 8 Hz from the shift point. Returns whether LED8 is lit.
 static int s_barN = 0;   // LEDs lit last frame (hysteresis)
 static uint8_t s_barCol[3];   // the bar's shared colour this frame
@@ -98,10 +98,14 @@ static bool bar(float rpm, float shiftRpm, uint32_t now, bool hyst) {
     else if (dn < s_barN) s_barN = dn;
     if (s_barN > n) s_barN = n;
 
-    float gEnd = shiftRpm - vehicle::kLedGreenBelowShift, yAt = shiftRpm - vehicle::kLedYellowBelowShift;
-    if (rpm <= gEnd)    barColour(kGreen, kGreen, 0.0f);
-    else if (rpm < yAt) barColour(kGreen, kYellow, (rpm - gEnd) / (yAt - gEnd));
-    else                barColour(kYellow, kRed, (rpm - yAt) / (shiftRpm - yAt));
+    // zones by LED: 1-3 green, 4-6 yellow, 7-8 red; blend in over the half step before each zone
+    float yAt = from + vehicle::kLedGreenLeds * step;
+    float rAt = from + (vehicle::kLedGreenLeds + vehicle::kLedYellowLeds) * step;
+    float bw  = vehicle::kLedBlendSteps * step;
+    if (rpm <= yAt - bw)      barColour(kGreen, kGreen, 0.0f);
+    else if (rpm < yAt)       barColour(kGreen, kYellow, (rpm - (yAt - bw)) / bw);
+    else if (rpm <= rAt - bw) barColour(kYellow, kYellow, 0.0f);
+    else                      barColour(kYellow, kRed, (rpm - (rAt - bw)) / bw);
 
     uint32_t periodMs = (uint32_t)(1000.0f / vehicle::kShiftFlashHz);
     bool flash = rpm >= shiftRpm, flashOn = (now % periodMs) < periodMs / 2;

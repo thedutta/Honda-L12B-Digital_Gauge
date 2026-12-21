@@ -442,12 +442,21 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
       const full = on.length ? Math.max(...Sim.led.map(c => c[0] + c[1] + c[2])) : 0;
       const dim = on.filter(c => c[0] + c[1] + c[2] < full * 0.8).length;
       return { n: on.length, dim, c: on.length ? on[0].slice() : [0, 0, 0] }; };
-    const r2 = at(2500), r4 = at(4000), r52 = at(5250), r58 = at(5800);
-    let flashOff = false; for (let k = 0; k < 8; k++) { Sim.h.manual.rpm = 6100; step(37); if (Sim.led.every(c => c[0] + c[1] + c[2] < 20)) flashOff = true; }
+    const r2 = at(2500), r4 = at(4000), r52 = at(4800), r58 = at(5800);
+    let flashOff = false; for (let k = 0; k < 8; k++) { Sim.h.manual.rpm = 6300; step(37); if (Sim.led.every(c => c[0] + c[1] + c[2] < 20)) flashOff = true; }
     const greenAt4 = r4.c[1] > r4.c[0] * 2, blendAt52 = r52.c[0] > 20 && r52.c[1] > 20, redAt58 = r58.c[0] > r58.c[1] * 2;
     if (r2.n !== 0 || r4.n < 2 || r4.n > 3 || r58.n < 7 || r4.dim || r52.dim || !greenAt4 || !blendAt52 || !redAt58 || !flashOff)
-      fail('rev bar [mode ' + name(__enum_LedMode, Sim.FW.revled.mode()) + ' shift ' + I().shiftRpm + ' test ' + Sim.FW.revled.__vars.s_testUntil + ' now ' + millis() + ' col ' + Sim.FW.revled.__vars.s_barCol + ']: 2500 ' + r2.n + ' lit, 4000 ' + r4.n + ' (' + r4.c + '), 5250 (' + r52.c + '), 5800 ' + r58.n + ' (' + r58.c + '), dim ' + r4.dim + '/' + r52.dim + ', flash off seen ' + flashOff);
-    log.push('rev bar: 0 / ' + r4.n + ' / ' + r52.n + ' / ' + r58.n + ' LEDs at 2.5k / 4k / 5.25k / 5.8k, green -> ' + r52.c + ' -> red, flashes at shift'); }
+      fail('rev bar [mode ' + name(__enum_LedMode, Sim.FW.revled.mode()) + ' shift ' + I().shiftRpm + ' test ' + Sim.FW.revled.__vars.s_testUntil + ' now ' + millis() + ' col ' + Sim.FW.revled.__vars.s_barCol + ']: 2500 ' + r2.n + ' lit, 4000 ' + r4.n + ' (' + r4.c + '), 4800 (' + r52.c + '), 5800 ' + r58.n + ' (' + r58.c + '), dim ' + r4.dim + '/' + r52.dim + ', flash off seen ' + flashOff);
+    log.push('rev bar: 0 / ' + r4.n + ' / ' + r52.n + ' / ' + r58.n + ' LEDs at 2.5k / 4k / 4.8k / 5.8k, green -> ' + r52.c + ' -> red, flashes at shift'); }
+  // 6l) feature tour: one full loop presses its own buttons through every page, SETTINGS, record and the cooked dialog
+  { Sim.h.store = {}; Sim.startTour(); const pages = new Set(), gears = new Set(); let st = false, ck = false, recd = false, restarts = 0, lastT = 0;
+    for (let i = 0; i < 1050; i++) { step(100); const t = Sim.tourT(); if (t < lastT) restarts++; lastT = t;
+      pages.add(Sim.FW.ui.preset()); gears.add(I().gear); if (SH().settingsOpen()) st = true; if (SH().cookedDialogOpen()) ck = true;
+      if (Sim.FW.Telemetry.snapshot().recording) recd = true; }
+    const want = [PRESET_DYNAMIC, PRESET_MORE, PRESET_ENGINE, PRESET_RECORD].every(p => pages.has(p));
+    const allGears = [1, 2, 3, 4, 5].every(g => gears.has(g));
+    if (!want || !allGears || !st || !ck || restarts < 1) fail('tour: pages ' + [...pages] + ', gears ' + [...gears] + ', settings ' + st + ', cooked ' + ck + ', restarts ' + restarts);
+    log.push('tour: 4 pages, gears 1-5, SETTINGS, cooked dialog, recording ' + recd + ', looped ' + restarts + 'x'); }
   Sim.h.source = 'demo';
   return { log, errs, warnings: __simWarnings };
 })()`;
