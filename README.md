@@ -5,7 +5,7 @@ the engine over the OBD-II port (CAN), adds an IMU and a barometer, and shows it
 colour TFT with an 8-LED rev bar underneath. It also records drives to its own flash. It's built
 around an ESP32-C3 SuperMini and runs off switched ignition.
 
-![Concept render, A-pillar mount at night](Media/Car_Gauge%20v4.png)
+![Concept render — A-pillar mount, night](Media/CGG.jpeg)
 
 **Status: firmware v1.0.10** (`FW_VERSION` in `Dev/include/config.h`; history in [CHANGELOG.md](CHANGELOG.md)).
 The car, demo and sniffer builds compile and pass the simulator self-test. The gauge is running on the car; calibration is still in progress (the `TODO(calibrate)` values in `Dev/include/vehicle_profile.h`).
