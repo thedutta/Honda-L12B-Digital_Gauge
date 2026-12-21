@@ -36,7 +36,8 @@ enum ShellAct : uint8_t {
     ACT_S_NEXT, ACT_S_BACK, ACT_S_CLOSE, ACT_S_ENTER, ACT_S_RUN, ACT_S_UP, ACT_S_DOWN,
     ACT_S_ARM, ACT_S_CONFIRM, ACT_S_DISARM, ACT_S_INFO, ACT_S_LOCKED,
     ACT_COOKED_NEXT, ACT_COOKED_SAVE, ACT_COOKED_NOPE,
-    ACT_V_NEXT, ACT_V_OPEN, ACT_V_BACK, ACT_V_CHART, ACT_V_PREV, ACT_COUNT
+    ACT_V_NEXT, ACT_V_OPEN, ACT_V_BACK, ACT_V_CHART, ACT_V_PREV,
+    ACT_L_SKIP, ACT_L_REDO, ACT_L_FORGET, ACT_L_BACK, ACT_COUNT
 };
 
 // what main.cpp has to do in hardware after handle()
@@ -52,7 +53,7 @@ enum SetRow : uint8_t {
     ROW_HOME, ROW_TRIM, ROW_STD,                                         // ALTITUDE
     ROW_STORAGE, ROW_LAP,                                                // RECORDING
     ROW_BRIGHT, ROW_LEDB, ROW_HINTS,                                     // DISPLAY
-    ROW_LEVEL, ROW_GCUT, ROW_TRIP, ROW_CLRDTC,                           // CAR
+    ROW_LEVEL, ROW_GCUT, ROW_GEARS, ROW_TRIP, ROW_CLRDTC,                // CAR
     ROW_ABOUT, ROW_AUTOON, ROW_RESET,                                    // SYSTEM
     ROW_COUNT
 };
@@ -66,6 +67,12 @@ constexpr int kArmMs           = 3000;    // an armed destructive row disarms it
 constexpr int kParkHoldMs      = 2000;    // standstill this long = parked
 constexpr int kParkKmh         = 5;
 constexpr int kAltTrimM        = 10;
+// LEARN GEARS: a gear is captured when rpm / speed holds within kLearnSpread for long enough,
+// clutch out (the ratio only holds still when the clutch is up)
+constexpr float kLearnSpread   = 0.03f;   // max - min of the ratio, as a share of its mean
+constexpr int   kLearnMs       = 1500;    // forward gears
+constexpr int   kLearnRevMs    = 1000;    // reverse (short, slow)
+constexpr int   kLearnSteps    = 6;       // R, 1, 2, 3, 4, 5
 
 namespace shell {
 
@@ -90,6 +97,13 @@ uint8_t viewMode();
 int     viewSel();                         // index into ui::runList
 uint16_t viewRun();                        // the run number picked
 int     viewChart();
+// LEARN GEARS (inside SETTINGS → CAR): step 0 = R, 1..5 = gears, 6 = done
+bool    learnOpen();
+int     learnStep();
+float   learnProgress();                   // 0..1 of the steady window needed to capture
+float   learnLive();                       // rpm per km/h right now, 0 = not driving fast enough
+bool    learnWrong();                      // the ratio doesn't fit this step (not shifted yet, or reversing)
+float   learnGot(int g);                   // captured this visit, 0 = not yet
 // ── the troll: pull more than 2 g and the gauge asks how cooked you are ──
 constexpr float kCookedG       = 2.0f;    // no Brio corners at 2 g. Something happened.
 constexpr int   kCookedSavedMs = 1600;    // green tick on screen this long

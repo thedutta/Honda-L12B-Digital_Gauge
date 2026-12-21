@@ -633,13 +633,18 @@ static const char* widgetLabel(uint8_t w) {
 // ── widgets ──────────────────────────────────────────────────────────────────
 // (x,y,w,h) screen rect. compact = column row (h < 56).
 
+static void gearText(char* b, int n, int8_t g) {
+    if (g < 0) snprintf(b, n, "R");
+    else if (g > 0) snprintf(b, n, "%d", (int)g);
+    else snprintf(b, n, "-");
+}
 static void wGear(int x, int y, int w, int h) {
     bool compact = h < 56;
     bool big = h > 90;
     char b[24];
     if (compact) txt("GEAR", x + theme::kPadX, y + h / 2, ML_DATUM, FONT_LABEL, s_cLab);
     else header(x, y, w, "GEAR",
-                s_gearShown > 0 ? s_cDim : theme::kDotOff);
+                s_gearShown != 0 ? s_cDim : theme::kDotOff);
     const uint8_t* f = compact ? FONT_TITLE : (big ? FONT_GEAR : FONT_HERO);
     int cx = compact ? x + w - 18 : x + w / 2 + (big ? 0 : 8);
     int cy = compact ? y + h / 2 : y + h / 2 + (big ? 2 : 7);
@@ -647,8 +652,7 @@ static void wGear(int x, int y, int w, int h) {
     float e = easeOutCubic(t);
     float travel = h * 0.32f;
     if (t < 1.0f) {                                          // old digit leaves upward, red/amber split
-        if (s_gearPrev > 0) snprintf(b, sizeof(b), "%d", s_gearPrev);
-        else                snprintf(b, sizeof(b), "-");
+        gearText(b, sizeof(b), s_gearPrev);
         int oy = cy - (int)(e * travel);
         float a = (1.0f - e);
         float keep = s_alpha;
@@ -656,18 +660,17 @@ static void wGear(int x, int y, int w, int h) {
         txt(b, cx - 2, oy, MC_DATUM, f, theme::kSplitR);
         txt(b, cx + 2, oy, MC_DATUM, f, theme::kSplitA);
         s_alpha = keep * a;
-        txt(b, cx, oy, MC_DATUM, f, s_gearPrev > 0 ? s_cInk : theme::kDotOff);
+        txt(b, cx, oy, MC_DATUM, f, s_gearPrev != 0 ? s_cInk : theme::kDotOff);
         s_alpha = keep;
     }
-    if (s_gearShown > 0) snprintf(b, sizeof(b), "%d", s_gearShown);
-    else                 snprintf(b, sizeof(b), "-");
+    gearText(b, sizeof(b), s_gearShown);
     float keep = s_alpha;
     s_alpha = keep * e;
-    txt(b, cx, cy + (int)((1.0f - e) * travel), MC_DATUM, f, s_gearShown > 0 ? s_cInk : theme::kDotOff);
+    txt(b, cx, cy + (int)((1.0f - e) * travel), MC_DATUM, f, s_gearShown != 0 ? s_cInk : theme::kDotOff);
     s_alpha = keep;
     if (big) {                                               // fit confidence: 5 dots
         int lit = (int)lroundf(I.gearFit * 5.0f);
-        dotRow(x + w / 2 - 16, y + h - 11, 5, 2, 8, s_gearShown > 0 ? lit : 0, s_cSeg);
+        dotRow(x + w / 2 - 16, y + h - 11, 5, 2, 8, s_gearShown != 0 ? lit : 0, s_cSeg);
     }
 }
 
@@ -1628,6 +1631,8 @@ static void drawInfoBar() {
         const char* h = shell::rowHint(r);
         if (shell::viewMode() == VIEW_LIST) h = "A NEXT RUN " DOT " B OPEN " DOT " HOLD A BACK";
         if (shell::viewMode() == VIEW_RUN)  h = "A / B NEXT CHART " DOT " HOLD A BACK TO LIST";
+        if (shell::learnOpen()) h = shell::learnStep() >= kLearnSteps ? "DONE " DOT " A BACK TO CAR"
+                                  : "A SKIP " DOT " B REDO LAST " DOT " HOLD B CLEAR " DOT " HOLD A BACK";
         if (shell::armed()) h = "HOLD B TO CONFIRM " DOT " ANY OTHER PRESS CANCELS";
         txt(h, tx, cy, ML_DATUM, FONT_LABEL, shell::armed() ? theme::kSevCrit : theme::kLabel);
     } else if (toastOn) {
@@ -2302,6 +2307,12 @@ static const char* altHeader() {                             // SETTINGS · ALTI
 static const char* rowValue(uint8_t r) {
     if (shell::rowLocked(r)) return "PARKED";
     switch (r) {
+        case ROW_GEARS: {
+            int n = 0;
+            for (int g = 0; g <= vehicle::kNumGears; g++) if (settings::gearLearned(g)) n++;
+            snprintf(s_rowBuf, sizeof(s_rowBuf), "%d / 6 LEARNED", n);
+            break;
+        }
         case ROW_ALT:
             if (!D.baroOk) snprintf(s_rowBuf, sizeof(s_rowBuf), "NO BAROMETER");
             else snprintf(s_rowBuf, sizeof(s_rowBuf), "%s " DOT " %s", altText(s_alt), slpTag());
@@ -2367,6 +2378,11 @@ static uint32_t settingsKey() {
     if (shell::armed()) k = mix(k, (s_now - shell::armedMs()) / 100);
     k = mix(k, shell::viewMode()); k = mix(k, shell::viewSel()); k = mix(k, shell::viewChart());
     k = mix(k, s_runListSeq); k = mix(k, s_traceSeq);
+    if (shell::learnOpen()) {
+        k = mix(k, 7 + shell::learnStep()); k = mix(k, q(shell::learnProgress(), 0.05f));
+        k = mix(k, q(shell::learnLive(), 0.5f)); k = mix(k, shell::learnWrong()); k = mix(k, I.live);
+        for (int g = 0; g < kLearnSteps; g++) k = mix(k, q(shell::learnGot(g), 0.1f));
+    }
     return k;
 }
 static bool menuAnimating() {
@@ -2418,7 +2434,85 @@ static void drawCookedDialog() {
     cookedText("B NEXT  " DOT "  HOLD B SAVE  " DOT "  A NOPE", theme::kScreenW / 2, Yt + H - 14, MC_DATUM, FONT_LABEL, theme::kInk, theme::kCoralDeep);
 }
 
+// ── SETTINGS → CAR → LEARN GEARS ─────────────────────────────────────────────
+static const char* learnTitle(int g) {
+    switch (g) { case 0: return "REVERSE"; case 1: return "1ST"; case 2: return "2ND"; case 3: return "3RD";
+                 case 4: return "4TH"; case 5: return "5TH"; default: return "DONE"; }
+}
+static void drawLearnGears() {
+    spr.fillSprite(theme::kBg);
+    char b[32];
+    int step = shell::learnStep();
+    bool done = step >= kLearnSteps;
+    if (s_bandY == 0) {
+        s_cFill = theme::kBg; s_cFill2 = theme::kBg; s_tileY = 0; s_tileH = 30;
+        txt("SETTINGS " DOT " LEARN GEARS", theme::kMargin + 4, 11, TL_DATUM, FONT_LABEL, theme::kAmber);
+    }
+    // left: the gear being learned, what to do, the steady-window bar
+    const int LX = theme::kMargin, LY = 34, LW = 146, LH = 147;
+    tileBody(LX, LY, LW, LH, theme::kCoral, theme::kCoralDeep);
+    s_cFill = theme::kCoral; s_cFill2 = theme::kCoralDeep; s_tileY = LY; s_tileH = LH; s_alpha = 1.0f;
+    txt(done ? "ALL SET" : (step == 0 ? "LEARNING R" : "LEARNING"), LX + 10, LY + 12, ML_DATUM, FONT_LABEL, theme::kInk);
+    if (done) txt("DONE", LX + LW / 2, LY + 60, MC_DATUM, FONT_TITLE, theme::kInk);
+    else {
+        if (step == 0) snprintf(b, sizeof(b), "R");
+        else snprintf(b, sizeof(b), "%d", step);
+        txt(b, LX + LW / 2, LY + 58, MC_DATUM, FONT_GEAR, theme::kInk);
+    }
+    const char* l1 = ""; const char* l2 = "";
+    if (done)                 { l1 = "GEAR CARD NOW USES"; l2 = "YOUR CAR'S RATIOS"; }
+    else if (!I.live)         { l1 = "NO ECU DATA"; l2 = "IGNITION ON, ENGINE RUNNING"; }
+    else if (shell::learnWrong()) {
+        if (step == 0)        { l1 = "ROLLING FORWARD"; l2 = "SELECT R, BACK UP SLOWLY"; }
+        else if (insights::direction() < 0) { l1 = "REVERSING"; l2 = "STOP, THEN SELECT 1ST"; }
+        else { snprintf(b, sizeof(b), "SHIFT UP TO %s", learnTitle(step)); l1 = b; l2 = "THEN HOLD IT STEADY"; }
+    }
+    else if (shell::learnLive() <= 0.0f) {
+        l1 = step == 0 ? "BACK UP SLOWLY" : (step == 1 ? "PULL AWAY IN 1ST" : "DRIVE IN THIS GEAR");
+        l2 = step == 0 ? "CLUTCH FULLY UP" : (step == 1 ? "CLUTCH UP, ABOVE 6 KM/H" : "CLUTCH UP, STEADY THROTTLE");
+    } else {
+        l1 = step == 0 ? "HOLD IT STEADY" : "HOLD IT STEADY";
+        l2 = step == 0 ? "1 S, CLUTCH UP" : "1.5 S, CLUTCH UP";
+    }
+    uint16_t lc = shell::learnWrong() || (!done && !I.live) ? theme::kRedDim : theme::kInk;
+    txt(l1, LX + LW / 2, LY + 104, MC_DATUM, FONT_LABEL, lc);
+    txt(l2, LX + LW / 2, LY + 117, MC_DATUM, FONT_LABEL, theme::kInk);
+    if (!done) {                                              // steady-window bar + live ratio
+        int bx = LX + 10, bw = LW - 20, by = LY + LH - 16;
+        spr.fillRect(bx, Y(by), bw, 5, theme::kCoralDeep);
+        int fw = (int)(bw * shell::learnProgress());
+        if (fw > 0) spr.fillRect(bx, Y(by), fw, 5, theme::kInk);
+        if (shell::learnLive() > 0.0f) {
+            snprintf(b, sizeof(b), "%.1f", shell::learnLive());
+            txt(b, LX + LW - 10, LY + 12, MR_DATUM, FONT_LABEL, theme::kInk);
+        }
+    }
+    // right: R and 1-5, rpm per km/h, where each came from
+    const int RX = LX + LW + 6, RW = theme::kScreenW - theme::kMargin - RX, RH = 22;
+    for (int g = 0; g < kLearnSteps; g++) {
+        int y = LY + g * (RH + 3);
+        if (y > s_bandY + theme::kBandH || y + RH < s_bandY) continue;
+        bool cur = !done && g == step;
+        uint16_t top = cur ? theme::kSurfaceHi : blend(theme::kSurface, theme::kBg, 0.25f);
+        tileBody(RX, y, RW, RH, top, top);
+        s_cFill = top; s_cFill2 = top; s_tileY = y; s_tileH = RH;
+        if (cur) spr.fillRect(RX, Y(y), 3, RH, theme::kCoral);
+        txt(g == 0 ? "R" : learnTitle(g), RX + 10, y + RH / 2, ML_DATUM, FONT_TEXT, cur ? theme::kAmber : theme::kLabel);
+        float k = settings::gearRatio(g);
+        if (k > 0.0f) snprintf(b, sizeof(b), "%.1f", k); else snprintf(b, sizeof(b), "--");
+        txt(b, RX + 96, y + RH / 2, MR_DATUM, FONT_VALUE, k > 0.0f ? theme::kAmber : theme::kDotOff);
+        const char* tag = shell::learnGot(g) > 0.0f ? "NEW" : (settings::gearLearned(g) ? "SAVED" : (g == 0 ? "UNSET" : "DEFAULT"));
+        txt(tag, RX + RW - 8, y + RH / 2, MR_DATUM, FONT_LABEL, shell::learnGot(g) > 0.0f ? kTickGreen : theme::kLabel);
+    }
+    if (s_bandY + theme::kBandH > LY + 6 * (RH + 3) && s_bandY <= LY + 6 * (RH + 3) + 12)
+        txt("RPM PER KM/H", RX + 96, LY + 6 * (RH + 3) + 6, MR_DATUM, FONT_LABEL, theme::kLabel);
+    s_alpha = 1.0f;
+    drawLegend(1.0f);
+    drawInfoBar();
+}
+
 static void drawSettings() {
+    if (shell::learnOpen()) { drawLearnGears(); return; }
     if (shell::viewMode() != VIEW_NONE) { drawRunViewer(); return; }
     spr.fillSprite(theme::kBg);
     uint8_t sec = shell::section();

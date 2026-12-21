@@ -408,7 +408,7 @@ def walk(s, modname, own, header=False):
             e = find_stmt_end(s, i); i = e + 1
     return out, hoisted, exports, topvars, mod_kinds
 
-KNOWN_OBJS = {'tft', 'd', 'Math', 'vehicle', 'theme', 'String', 'Serial', 'oled', 'console', 'spr', 'strip', 'this', 'ins', 's', 'I', 'D', 'src'}
+KNOWN_OBJS = {'tft', 'lcd', 'd', 'Math', 'vehicle', 'theme', 'String', 'Serial', 'oled', 'console', 'spr', 'strip', 'this', 'ins', 's', 'I', 'D', 'src'}
 
 def transpile_module(cpp, modname, all_modules):
     s, defines = load(cpp)

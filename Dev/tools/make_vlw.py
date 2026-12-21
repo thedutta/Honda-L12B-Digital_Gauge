@@ -26,8 +26,8 @@ ASCII = ''.join(chr(c) for c in range(32, 127)) + '°·'   # + ° ·
 
 # name, file, variation, px size, charset, extra tracking px
 FONTS = [
-    ('FONT_GEAR',  'Orbitron.ttf',     b'Black',  64, DIGITS, 0),
-    ('FONT_HERO',  'Orbitron.ttf',     b'Black',  38, DIGITS, 1),
+    ('FONT_GEAR',  'Orbitron.ttf',     b'Black',  64, DIGITS + 'R', 0),   # R: reverse
+    ('FONT_HERO',  'Orbitron.ttf',     b'Black',  38, DIGITS + 'R', 1),
     ('FONT_TITLE', 'Orbitron.ttf',     b'Black',  21, ASCII,  1),
     ('FONT_VALUE', 'Orbitron.ttf',     b'Bold',   15, ASCII,  1),
     ('FONT_LABEL', 'SpaceGrotesk.ttf', b'Medium', 10, ASCII,  1),

@@ -8,7 +8,7 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 *The gauge on the car (this photo was taken on an older firmware's splash screen).*
 
-**Status: firmware v1.0.11** (`FW_VERSION` in `Dev/include/config.h`; history in [CHANGELOG.md](CHANGELOG.md)).
+**Status: firmware v1.0.12** (`FW_VERSION` in `Dev/include/config.h`; history in [CHANGELOG.md](CHANGELOG.md)).
 The car, demo and sniffer builds compile and pass the simulator self-test. The gauge is running on the car; calibration is still in progress (the `TODO(calibrate)` values in `Dev/include/vehicle_profile.h`).
 
 - [How it's built](#how-its-built)
@@ -164,8 +164,8 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.11_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.11_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.12_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.12_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings

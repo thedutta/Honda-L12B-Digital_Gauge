@@ -393,6 +393,32 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     log.push('dark gauge: OFF by arm+hold (stored at once), dark 30 s after SETTINGS, 0 pushes + LEDs off while data runs, ' +
              'press wakes without acting, peek restarts per press, dark power-on (no splash/sweep/backlight), P9 lights it, ON restores'); }
 
+  // 6j) LEARN GEARS: SETTINGS -> CAR -> LEARN GEARS learns R and 1-5 from steady rpm/speed,
+  //     refuses a gear you haven't shifted into, then the gear card shows them (R included)
+  { Sim.h.store = {}; Sim.setup(); manual({ latG: 0, longG: 0, yawDps: 0 }); step(9000); quiet();
+    both(900); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown');      // -> CAR
+    tap('aDown'); tap('aDown'); tap('bDown'); step(100);                   // -> LEARN GEARS
+    const opened = SH().learnOpen() && SH().learnStep() === 0;
+    const drive = (kmh, k, ms) => { manual({ speedKmh: kmh, rpm: kmh * k, latG: 0, longG: 0, yawDps: 0 }); step(ms); };
+    drive(4, 175, 1800);                                                     // R
+    drive(15, 125.6, 2200);                                                  // 1st
+    drive(15, 125.6, 2500); const refused = SH().learnStep() === 2 && SH().learnWrong();   // not shifted yet
+    drive(30, 74.7, 2200); drive(50, 49.4, 2200); drive(60, 37.9, 2200); drive(80, 29.1, 2200);
+    const got = [S_GEARR, S_GEAR1, S_GEAR2, S_GEAR3, S_GEAR4, S_GEAR5].map(id => ST().value(id));
+    const want = [1750, 1256, 747, 494, 379, 291];
+    const done = SH().learnStep() === 6;
+    hold('aDown'); both(900);                                                // back, close
+    drive(50, 49.4, 1500); const g3 = I().gear;
+    drive(0, 0, 1500); drive(4, 175, 1500); const gR = I().gear;
+    ST().resetAll(); const kept = ST().value(S_GEAR3) === 494;
+    if (!opened) fail('LEARN GEARS did not open at R');
+    if (!refused) fail('LEARN GEARS took the 1st ratio again as 2nd (step ' + SH().learnStep() + ')');
+    got.forEach((v, i) => { if (Math.abs(v - want[i]) > 3) fail('learned gear ' + i + ' = ' + v + ', want ~' + want[i]); });
+    if (!done) fail('LEARN GEARS did not finish (step ' + SH().learnStep() + ')');
+    if (g3 !== 3 || gR !== -1) fail('gear card after learning: 3rd -> ' + g3 + ', R -> ' + gR);
+    if (!kept) fail('RESET SETTINGS wiped the learned gears');
+    log.push('learn gears: R + 1-5 learned (' + got.map(v => (v / 10).toFixed(1)).join(' / ') + '), unshifted 2nd refused, card shows 3 and R, kept through reset'); }
+
   // 6h) REMAP: SETTINGS -> REMAP opens the placeholder page; A goes on to DYNAMIC
   { Sim.setup(); manual(); step(6000);
     both(900); for (let k = 0; k < 6; k++) tap('aDown'); tap('bDown'); step(300);

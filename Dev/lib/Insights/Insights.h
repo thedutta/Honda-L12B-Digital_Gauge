@@ -45,7 +45,7 @@ struct InfoMsg {
 struct InsightState {
     // gear
     int8_t   gear        = 0;      // 0 = unknown / neutral / clutch in; 1..5 = confident
-    float    gearFit     = 0.0f;   // 0..1 match quality of the current candidate
+    float    gearFit     = 0.0f;   // 0..1 match quality of the current candidate (gear: -1 = R, 0 = none)
     // engine state
     bool     running     = false;
     float    runSeconds  = 0.0f;
@@ -94,6 +94,7 @@ void begin(uint32_t nowMs);
 void update(const TelemetryData& d, uint32_t nowMs);
 const InsightState& state();
 void ackTop();          // hide the current top message until it clears and re-raises
+int8_t direction();                    // +1 forward, -1 reversing, 0 unknown (IMU push vs speed change)
 void resetTrip();
 
 }  // namespace insights

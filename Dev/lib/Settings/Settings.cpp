@@ -24,6 +24,12 @@ const char* key(uint8_t id) {
         case S_SEENMAP: return "seenmap";
         case S_COOKED:  return "cooked";
         case S_GCUT:    return "gcut";
+        case S_GEARR:   return "gearr";
+        case S_GEAR1:   return "gear1";
+        case S_GEAR2:   return "gear2";
+        case S_GEAR3:   return "gear3";
+        case S_GEAR4:   return "gear4";
+        case S_GEAR5:   return "gear5";
         default:        return "";
     }
 }
@@ -64,6 +70,8 @@ int32_t hi(uint8_t id) {
         case S_SEENMAP: return 255;
         case S_COOKED:  return 10;
         case S_GCUT:    return 20;           // 0.20 g
+        case S_GEARR: case S_GEAR1: case S_GEAR2: case S_GEAR3: case S_GEAR4: case S_GEAR5:
+                        return 4000;         // 400 rpm per km/h
         default:        return 0;
     }
 }
@@ -110,6 +118,10 @@ const char* valueText(uint8_t id) {
         case S_SLP:    snprintf(s_txt, sizeof(s_txt), "%.1f HPA", seaLevelKpa() * 10.0f); break;
         case S_HOMEDM: snprintf(s_txt, sizeof(s_txt), "%.1f M", v / 10.0f); break;
         case S_GCUT:   snprintf(s_txt, sizeof(s_txt), "%d.%02d G", (int)(v / 100), (int)(v % 100)); break;
+        case S_GEARR: case S_GEAR1: case S_GEAR2: case S_GEAR3: case S_GEAR4: case S_GEAR5:
+            if (v) snprintf(s_txt, sizeof(s_txt), "%d.%d RPM/KMH", (int)(v / 10), (int)(v % 10));
+            else   snprintf(s_txt, sizeof(s_txt), "%s", id == S_GEARR ? "NOT LEARNED" : "DEFAULT");
+            break;
         default:       snprintf(s_txt, sizeof(s_txt), "%d", (int)v); break;
     }
     return s_txt;
@@ -153,8 +165,9 @@ void committed(uint32_t now) {
     s_flush = false;
 }
 void flushSoon() { s_flush = true; }
-void resetAll() {
-    for (int i = 0; i < S_COUNT; i++) { s_val[i] = def(i); s_stored[i] = s_val[i]; }
+static bool isGear(int i) { return i >= S_GEARR && i <= S_GEAR5; }
+void resetAll() {                                        // the learned gears are calibration: they stay
+    for (int i = 0; i < S_COUNT; i++) { if (isGear(i)) continue; s_val[i] = def(i); s_stored[i] = s_val[i]; }
     s_init = true;
     s_urgent = false;
     s_flush = false;
@@ -168,5 +181,14 @@ float seaLevelKpa() {
 float altitudeFor(float p, float p0) { return 44330.0f * (1.0f - powf(p / p0, 0.1903f)); }
 float seaLevelFor(float p, float h) { return p / powf(1.0f - h / 44330.0f, 1.0f / 0.1903f); }
 float homeElevationM() { return value(S_HOMEDM) / 10.0f; }
+
+// ── drivetrain ───────────────────────────────────────────────────────────────
+bool gearLearned(int g) { return g >= 0 && g <= vehicle::kNumGears && value(S_GEARR + g) > 0; }
+float gearRatio(int g) {
+    if (g < 0 || g > vehicle::kNumGears) return 0.0f;
+    int32_t v = value(S_GEARR + g);
+    if (v > 0) return v / 10.0f;
+    return g == 0 ? 0.0f : vehicle::kGearRpmPerKmh[g - 1];
+}
 
 }  // namespace settings

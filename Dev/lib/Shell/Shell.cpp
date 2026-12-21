@@ -21,6 +21,15 @@ static int      s_about = 0;
 // VIEW RECORDINGS
 static uint8_t  s_view = VIEW_NONE;
 static int      s_viewSel = 0, s_viewChart = 0;
+// LEARN GEARS
+static bool     s_learn = false;
+static int      s_lStep = 0;
+static int      s_lN = 0;                 // samples in the steady window (0 = none)
+static uint32_t s_lT0 = 0;
+static float    s_lMin = 0.0f, s_lMax = 0.0f, s_lSum = 0.0f, s_lRpm = 0.0f, s_lKmhMin = 0.0f, s_lKmhMax = 0.0f;
+static float    s_lLive = 0.0f;
+static bool     s_lWrong = false;
+static float    s_lGot[kLearnSteps] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 // power
 static bool     s_peek = false;
 static uint32_t s_peekMs = 0;
@@ -41,7 +50,7 @@ int rowCount(uint8_t sec) {
         case SEC_ALT:   return 3;
         case SEC_REC:   return 2;
         case SEC_DISP:  return 3;
-        case SEC_CAR:   return 4;
+        case SEC_CAR:   return 5;
         case SEC_SYS:   return 3;
         default:        return 0;
     }
@@ -84,6 +93,7 @@ const char* rowTitle(uint8_t r) {
         case ROW_STORAGE: return "STORAGE";     case ROW_LAP: return "LAP MARK";
         case ROW_BRIGHT: return "BRIGHTNESS";   case ROW_LEDB: return "LED BRIGHTNESS"; case ROW_HINTS: return "BUTTON HINTS";
         case ROW_LEVEL: return "RE-LEARN LEVEL"; case ROW_GCUT: return "G CUTOFF"; case ROW_TRIP: return "RESET TRIP";
+        case ROW_GEARS: return "LEARN GEARS";
         case ROW_CLRDTC: return "CLEAR FAULT CODES";
         case ROW_ABOUT: return "ABOUT";         case ROW_AUTOON: return "AUTO START GAUGE"; case ROW_RESET: return "RESET SETTINGS";
         default: return "";
@@ -96,7 +106,7 @@ const char* rowHint(uint8_t r) {
         case ROW_ALT:     return "HOME REFERENCE " DOT " TRIM " DOT " STANDARD";
         case ROW_REC:     return "B HOLD ON ANY PAGE STARTS / STOPS A RUN";
         case ROW_DISP:    return "SCREEN, LEDS, BUTTON HINTS";
-        case ROW_CAR:     return "LEVEL " DOT " G CUTOFF " DOT " TRIP " DOT " FAULT CODES";
+        case ROW_CAR:     return "LEVEL " DOT " G CUTOFF " DOT " GEARS " DOT " TRIP " DOT " CODES";
         case ROW_SYS:     return "ABOUT " DOT " AUTO START " DOT " RESET";
         case ROW_REMAP:   return "LIVE ECU MAPS " DOT " COMING WITH THE L SWAP";
         case ROW_HOME:    return "SETS ALTITUDE TO HOME HERE " DOT " PARK AT HOME";
@@ -109,11 +119,12 @@ const char* rowHint(uint8_t r) {
         case ROW_HINTS:   return "THE BUTTON CHIP, TOP RIGHT";
         case ROW_LEVEL:   return "FLAT GROUND, STILL " DOT " LEVELS IN 2 S";
         case ROW_GCUT:    return "G BELOW THIS READS 0.00 " DOT " B UP " DOT " HOLD B DOWN";
+        case ROW_GEARS:   return "DRIVE R, THEN 1-5 " DOT " EACH ONE LEARNS ITSELF";
         case ROW_TRIP:    return "RESETS THE TRIP ECONOMY";
         case ROW_CLRDTC:  return "ERASES ECU CODES + CEL " DOT " TAP, THEN HOLD B";
         case ROW_ABOUT:   return "B FOR MORE";
         case ROW_AUTOON:  return "OFF = DARK UNTIL A BUTTON " DOT " LOGGING RUNS ON";
-        case ROW_RESET:   return "KEEPS IMU CAL + RUNS " DOT " TAP, THEN HOLD B";
+        case ROW_RESET:   return "KEEPS IMU CAL, GEARS + RUNS " DOT " TAP, THEN HOLD B";
         default:          return "";
     }
 }
@@ -140,6 +151,16 @@ uint8_t viewMode() { return s_view; }
 int     viewSel() { return s_viewSel; }
 uint16_t viewRun() { return s_viewSel < ui::runListCount() ? ui::runListRun(s_viewSel) : 0; }
 int     viewChart() { return s_viewChart; }
+bool    learnOpen() { return s_learn; }
+int     learnStep() { return s_lStep; }
+float   learnLive() { return s_lLive; }
+bool    learnWrong() { return s_lWrong; }
+float   learnGot(int g) { return g >= 0 && g < kLearnSteps ? s_lGot[g] : 0.0f; }
+float   learnProgress() {
+    if (!s_learn || s_lStep >= kLearnSteps || s_lN == 0 || s_lWrong) return 0.0f;
+    float p = (s_now - s_lT0) / (float)(s_lStep == 0 ? kLearnRevMs : kLearnMs);
+    return p < 0.0f ? 0.0f : (p > 1.0f ? 1.0f : p);
+}
 void    setImuRest(bool rest) { s_imuRest = rest; }
 
 // ── power ────────────────────────────────────────────────────────────────────
@@ -167,8 +188,72 @@ static void closeSettings(uint32_t now) {
     s_open = false;
     s_armed = false;
     s_view = VIEW_NONE;
+    s_learn = false;
     s_peekMs = now;                 // a peek's 30 s restart when SETTINGS closes
     settings::flushSoon();
+}
+
+// ── LEARN GEARS ──────────────────────────────────────────────────────────────
+// R first, then 1-5. Each step waits for the rpm / speed ratio to hold still (clutch out),
+// checks it makes sense, stores it and moves on. wrong data << no data: a ratio that can't
+// be this gear is never stored, the page says why instead.
+static void learnGo(int step) {
+    s_lStep = step < 0 ? 0 : (step > kLearnSteps ? kLearnSteps : step);
+    s_lN = 0; s_lWrong = false;
+}
+static const char* gearWord(int g) {
+    switch (g) { case 0: return "R"; case 1: return "1ST"; case 2: return "2ND"; case 3: return "3RD";
+                 case 4: return "4TH"; case 5: return "5TH"; default: return ""; }
+}
+static bool learnPlausible(int step, float k) {
+    if (k < 10.0f || k > 350.0f) return false;
+    int8_t dir = insights::direction();
+    if (step == 0 && dir > 0) return false;                  // R: not while rolling forwards
+    if (step > 0 && dir < 0) return false;                   // 1-5: not while reversing
+    if (step >= 2) {                                          // each gear is taller than the one before
+        float prev = s_lGot[step - 1] > 0.0f ? s_lGot[step - 1] : 0.0f;
+        if (prev > 0.0f && k > prev * 0.92f) return false;   // still in the lower gear
+    }
+    for (int g = 1; g < kLearnSteps; g++) {                  // not a forward gear already learned now
+        if (g == step || s_lGot[g] <= 0.0f) continue;
+        if (fabsf(k - s_lGot[g]) / s_lGot[g] < 0.06f) return false;
+    }
+    return true;
+}
+static void learnTick(const TelemetryData& d, const InsightState& ins, uint32_t now) {
+    if (s_lStep >= kLearnSteps) { s_lLive = 0.0f; return; }
+    bool rev = s_lStep == 0;
+    float minKmh = rev ? 2.0f : 6.0f, minRpm = rev ? 650.0f : 900.0f;
+    if (!ins.live || d.speedKmh < minKmh || d.rpm < minRpm) { s_lLive = 0.0f; s_lN = 0; s_lWrong = false; return; }
+    float r = d.rpm / d.speedKmh;
+    s_lLive = r;
+    if (s_lN > 0) {
+        float mn = r < s_lMin ? r : s_lMin, mx = r > s_lMax ? r : s_lMax;
+        if (mx - mn > kLearnSpread * (s_lSum / s_lN)) s_lN = 0;   // not steady: start again
+    }
+    if (s_lN == 0) {
+        s_lT0 = now; s_lMin = r; s_lMax = r; s_lSum = 0.0f; s_lRpm = 0.0f;
+        s_lKmhMin = d.speedKmh; s_lKmhMax = d.speedKmh;
+    }
+    s_lN++; s_lSum += r; s_lRpm += d.rpm;
+    if (r < s_lMin) s_lMin = r;
+    if (r > s_lMax) s_lMax = r;
+    if (d.speedKmh < s_lKmhMin) s_lKmhMin = d.speedKmh;
+    if (d.speedKmh > s_lKmhMax) s_lKmhMax = d.speedKmh;
+    float mean = s_lSum / s_lN;
+    s_lWrong = !learnPlausible(s_lStep, mean);
+    if (s_lWrong) { s_lT0 = now; return; }                    // doesn't count until it fits
+    // clutch out: the engine is clearly pulling (≥ 1500 rpm) or the speed moved with the ratio held
+    bool engaged = rev || s_lRpm / s_lN >= 1500.0f || s_lKmhMax - s_lKmhMin >= 3.0f;
+    uint32_t need = rev ? (uint32_t)kLearnRevMs : (uint32_t)kLearnMs;
+    if (now - s_lT0 < need || !engaged || s_lN < 8) return;
+    settings::setValue(S_GEARR + s_lStep, (int32_t)lroundf(mean * 10.0f), now);
+    settings::flushSoon();                                    // saved even if the key goes off next
+    s_lGot[s_lStep] = mean;
+    snprintf(s_toastBuf, sizeof(s_toastBuf), "%s LEARNED " DOT " %.1f", gearWord(s_lStep), mean);
+    ui::toast(s_toastBuf, now);
+    learnGo(s_lStep + 1);
+    if (s_lStep >= kLearnSteps) ui::toast("ALL GEARS LEARNED", now);
 }
 
 // ── how cooked are you? ──────────────────────────────────────────────────────
@@ -206,6 +291,7 @@ void tick(const TelemetryData& d, const InsightState& ins, uint32_t now) {
         s_peekMs = now;                                       // SETTINGS pauses the peek
         if (ins.topMsg < MSG_COUNT && ins.topPrio >= 9) { closeSettings(now); ui::toast("ALERT", now); }   // alerts win
         if (s_armed && now - s_armMs > (uint32_t)kArmMs) s_armed = false;
+        if (s_learn) learnTick(d, ins, now);
     }
     if (s_peek && (now - s_peekMs) >= (uint32_t)kPeekMs) s_peek = false;
 
@@ -234,7 +320,20 @@ static uint8_t resolveViewer(uint8_t ev) {
         default:         return ACT_NONE;
     }
 }
+// LEARN GEARS: A skip this gear · A hold back · B redo the previous gear · B hold forget this one
+static uint8_t resolveLearn(uint8_t ev) {
+    bool done = s_lStep >= kLearnSteps;
+    switch (ev) {
+        case EV_A_SHORT: return done ? ACT_L_BACK : ACT_L_SKIP;
+        case EV_A_LONG:  return ACT_L_BACK;
+        case EV_B_SHORT: return s_lStep > 0 ? ACT_L_REDO : ACT_NONE;
+        case EV_B_LONG:  return done ? ACT_NONE : ACT_L_FORGET;
+        case EV_BOTH:    return ACT_S_CLOSE;
+        default:         return ACT_NONE;
+    }
+}
 static uint8_t resolveSettings(uint8_t ev) {
+    if (s_learn) return resolveLearn(ev);
     if (s_view != VIEW_NONE) return resolveViewer(ev);
     uint8_t r = rowAt(s_sec, s_sel);
     uint8_t k = rowKind(r);
@@ -296,12 +395,16 @@ const char* actLabel(uint8_t act) {
         case ACT_S_BACK:    return s_sec == SEC_TOP ? "EXIT" : "BACK";
         case ACT_S_CLOSE:   return "EXIT";
         case ACT_S_ENTER:   return "OPEN";
-        case ACT_S_RUN:     return (r == ROW_REMAP || r == ROW_RUNS) ? "OPEN" : (r == ROW_EXIT ? "EXIT" : "SET");
+        case ACT_S_RUN:     return (r == ROW_REMAP || r == ROW_RUNS || r == ROW_GEARS) ? "OPEN" : (r == ROW_EXIT ? "EXIT" : "SET");
         case ACT_V_NEXT:    return "NEXT";
         case ACT_V_OPEN:    return "OPEN";
         case ACT_V_BACK:    return "BACK";
         case ACT_V_CHART:   return "NEXT";
         case ACT_V_PREV:    return "PREV";
+        case ACT_L_SKIP:    return "SKIP";
+        case ACT_L_REDO:    return "REDO";
+        case ACT_L_FORGET:  return "CLR";
+        case ACT_L_BACK:    return "BACK";
         case ACT_S_UP:      return r == ROW_TRIM ? "+10" : (r == ROW_GCUT ? "+.01" : (rowKind(r) == RK_CHOICE ? "SET" : "+"));
         case ACT_S_DOWN:    return r == ROW_TRIM ? "-10" : (r == ROW_GCUT ? "-.01" : (rowKind(r) == RK_CHOICE ? "SET" : "-"));
         case ACT_S_ARM:     return "SET";
@@ -358,6 +461,11 @@ static uint8_t runRow(uint8_t r, uint32_t now) {
             ui::toast("ALTITUDE " DOT " 1013 HPA STANDARD", now);
             return FX_NONE;
         case ROW_LEVEL:  return FX_LEVEL_IMU;
+        case ROW_GEARS:
+            s_learn = true;
+            for (int g = 0; g < kLearnSteps; g++) s_lGot[g] = 0.0f;
+            learnGo(0);
+            return FX_NONE;
         case ROW_TRIP:   insights::resetTrip(); ui::toast("TRIP RESET", now); return FX_NONE;
         case ROW_CLRDTC: ui::toast("CLEARING FAULT CODES", now); return FX_CLEAR_DTC;
         case ROW_AUTOON:                                     // confirmed: switch it OFF
@@ -423,6 +531,15 @@ uint8_t handle(uint8_t ev, uint32_t now) {
         case ACT_V_CHART:     s_viewChart = (s_viewChart + 1) % kViewCharts; break;
         case ACT_V_PREV:      s_viewChart = (s_viewChart + kViewCharts - 1) % kViewCharts; break;
         case ACT_V_BACK:      s_view = s_view == VIEW_RUN ? VIEW_LIST : VIEW_NONE; break;
+        case ACT_L_SKIP:      learnGo(s_lStep + 1); break;
+        case ACT_L_REDO:      s_lGot[s_lStep > 0 ? s_lStep - 1 : 0] = 0.0f; learnGo(s_lStep - 1); break;
+        case ACT_L_FORGET:
+            settings::setValue(S_GEARR + s_lStep, 0, now);
+            s_lGot[s_lStep] = 0.0f;
+            snprintf(s_toastBuf, sizeof(s_toastBuf), "%s %s", gearWord(s_lStep), s_lStep ? "BACK TO DEFAULT" : "FORGOTTEN");
+            ui::toast(s_toastBuf, now);
+            break;
+        case ACT_L_BACK:      s_learn = false; break;
         case ACT_COOKED_NEXT: s_cookedRating = s_cookedRating % 10 + 1; break;
         case ACT_COOKED_SAVE: saveHowCookedRating(now); break;
         case ACT_COOKED_NOPE: s_cookedOpen = false; break;

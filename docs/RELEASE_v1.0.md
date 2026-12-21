@@ -3,7 +3,7 @@
 > **Historical.** This is the v1.0.0 report (2026-12-18), kept as it was written apart from the
 > flashing commands. For everything since (IMU calibration, the G ellipse, ALTITUDE, SETTINGS,
 > the new button map, dark mode, lap markers, the companion app) see [CHANGELOG.md](../CHANGELOG.md).
-> The current firmware is **v1.0.11**. Where this report describes the menu, the button roles,
+> The current firmware is **v1.0.12**. Where this report describes the menu, the button roles,
 > RETUNE or the smart-ranking toggle, it's out of date: see [UX_SPEC.md](UX_SPEC.md).
 
 Everything below compiles (car, demo and sniffer builds) and passes the sim self-test (every
@@ -11,14 +11,14 @@ preset, scenario and fault, plus 9 reliability checks). **None of it has run on 
 real panel yet**; the list at the end is what to check on the first drive.
 
 ## Flash it
-Only the current version's images are kept in `Dev/release/` (v1.0.0's are gone). Today that's `brio_gauge_v1.0.11_factory.bin`: bootloader, partitions and app in one file, flashed at 0x0.
+Only the current version's images are kept in `Dev/release/` (v1.0.0's are gone). Today that's `brio_gauge_v1.0.12_factory.bin`: bootloader, partitions and app in one file, flashed at 0x0.
 
 ```
 cd Dev
-~/.platformio/penv/Scripts/python.exe -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.11_factory.bin
+~/.platformio/penv/Scripts/python.exe -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.12_factory.bin
 ```
 - **Rebuild from source** with `python tools/make_release.py`, or flash straight from the source tree with `pio run -e brio_gauge -t upload`. To rebuild v1.0.0 itself, check out tag `v1.0.0` first.
-- **App-only image:** `brio_gauge_v1.0.11_app.bin` goes at 0x10000. Reflashing the app never erases recorded runs, settings or the IMU calibration. The factory image erases settings and IMU calibration (see Dev/README.md).
+- **App-only image:** `brio_gauge_v1.0.12_app.bin` goes at 0x10000. Reflashing the app never erases recorded runs, settings or the IMU calibration. The factory image erases settings and IMU calibration (see Dev/README.md).
 - **Checksums** are in `release/SHA256SUMS.txt`.
 - **First boot:** the gauge formats its recording storage, which adds a few seconds of black screen before the splash. This happens once.
 

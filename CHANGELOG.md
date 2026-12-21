@@ -4,6 +4,19 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.12
+
+- SETTINGS > CAR > LEARN GEARS: drive R, then 1st-5th; each gear is captured once the rpm / speed
+  ratio holds within 3 % (1.5 s forward, 1 s reverse, clutch up) and saved at once. A ratio that
+  can't be this gear (not shifted up yet, or rolling the wrong way) is refused and the page says why.
+  A skips a gear, B redoes the last one, hold B clears one back to default, hold A goes back.
+  RESET SETTINGS keeps the learned gears (calibration, like the IMU's).
+- Gear card shows R once reverse is learned. When R and 1st are within a few % of each other the
+  IMU decides (speed rising while it feels a push backwards = reversing); unknown shows "-".
+- Big gear fonts gain an "R" glyph.
+- Sim: the strip-push wrapper (lib/Lcd) was stubbed by the transpiler since v1.0.11, so full-width
+  strips never reached the sim's screen; fixed.
+
 ## v1.0.11 — 2026-12-21
 
 - Splash on the real panel: its clock (and the LED sweep) now starts at the first drawn frame, not in
