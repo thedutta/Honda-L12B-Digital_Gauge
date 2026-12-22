@@ -4,6 +4,17 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.18
+
+- Faster rpm for the rev bar: rpm is asked between every other OBD request and each reading is
+  published the moment it lands (it used to wait for the end of a ~100 ms round). Measured on the
+  car: rpm 34-37 Hz (was 8-10 Hz), usually <= 34 ms between readings, almost no missed replies.
+- OBD requests capped at one per 16 ms (~66 req/s). Uncapped the loop reached 450 req/s, and the extra
+  CAN interrupts made the WS2812 data glitch (top LEDs flickering); at the cap the LEDs are clean.
+- A request waits 35 ms for its reply (was 60 ms, with a retry on every PID); only rpm retries, and a
+  PID that misses 6 times in a row is dropped until the next connection.
+- Console `rpm`: rpm update rate, longest gap, slowest round, misses and requests per second.
+
 ## v1.0.17
 
 - Rev bar is now binary: every LED switches on or off instantly, with no smoothing (it had a

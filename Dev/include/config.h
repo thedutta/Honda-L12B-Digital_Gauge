@@ -82,4 +82,4 @@
 
 // ── Firmware identity ─────────────────────────────────────────────────────────
 #define FW_NAME            "Brio Gauge"
-#define FW_VERSION         "1.0.17"
+#define FW_VERSION         "1.0.18"

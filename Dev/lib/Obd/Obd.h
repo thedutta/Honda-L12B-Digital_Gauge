@@ -28,6 +28,7 @@ void     begin();            // starts the poller task
 State    state();
 uint32_t bitrate();          // 0 until found
 uint16_t requestsPerSec();   // health readout
+void     rpmStats(char* out, size_t n);   // console `rpm`: update rate and worst gap of the last second
 uint32_t requestId();
 void     diag(char* out, size_t n);
 // Clear stored fault codes + MIL (OBD Mode 04). Asynchronous: the poller sends it on its next cycle.

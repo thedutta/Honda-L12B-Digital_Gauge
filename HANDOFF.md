@@ -2,7 +2,7 @@
 
 A single place to pick this project up cold: what it is, where everything lives, how to build, flash
 and test it, what was decided and why, and the facts about the car and the hardware.
-State as of **firmware v1.0.17** (December 2026). README.md is the public overview; this file is the
+State as of **firmware v1.0.18** (December 2026). README.md is the public overview; this file is the
 working context.
 
 ---
@@ -35,6 +35,10 @@ flash) · CAN TX 7 / RX 20 · WS2812 DIN 10 · buttons A 5, B 6 (interrupt drive
   11-bit 0x7DF/0x7E0 get no answer. The firmware tries 11-bit, then 29-bit, and remembers what worked.
 - A **loose OBD plug** caused the "ECU data lost" loops during bring-up. With it seated: ~97 % reply
   rate at ~75 req/s, zero bus errors.
+- **OBD poll loop (v1.0.18):** rpm is asked between every other request and every reading is published
+  as it lands; requests are capped at one per 16 ms (~66 req/s). Measured: rpm 34-37 Hz, usually
+  <= 34 ms apart, almost no misses. Uncapped it reached 450 req/s and the extra CAN interrupts made the
+  WS2812 data glitch (top LEDs flickering), so keep the cap. Console `rpm` shows the live numbers.
 - Stored DTCs read and cleared on 2026-12-21: **P0108** (MAP circuit high) and **P2649** (VTEC/rocker
   arm actuator circuit high). The check-engine light **never** came on; warm idle MAP reads a healthy
   ~38 kPa. Most likely old/transient (e.g. a connector disturbed at the last service). Watch whether
@@ -82,7 +86,7 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
 ```
 - Serial console at 115200 (opening the port resets the chip). Boot prints the version, pin map, bar
   config, sensor IDs, the OBD connect sequence and `SPLASH:` frame timings. Console commands include
-  `boot`, `imu`, `imucal`, `can`, `live`, `ls`, `bin<N>`, `rm<N>`, `ledtest`.
+  `boot`, `imu`, `imucal`, `can`, `rpm`, `live`, `ls`, `bin<N>`, `rm<N>`, `ledtest`.
 - The C3 re-enumerates on USB after a reset; a flash started during that retries cleanly.
 - **USB serial TX timeout is 2 ms** (`Serial.setTxTimeoutMs(2)` in setup, v1.0.15). arduino-esp32's
   `HWCDC::write()` counts its retries down from this value with an unsigned counter, so 0 would wrap

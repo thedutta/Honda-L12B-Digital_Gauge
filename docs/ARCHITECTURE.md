@@ -60,7 +60,7 @@ sim tests the real button map and SETTINGS model, not a copy.
 |---|---|---|---|
 | `btn` | 4 | GPIO edge (2 ms glitch filter), 5 ms ticks while held | Run the `Inputs` state machine, queue events, call `ui::interrupt()` to abort the frame in flight |
 | `leds` | 3 | 60 Hz (`LED_FRAME_MS` = 16); 5 Hz while dark | `revled::compute` + `show` from the latest telemetry and a published copy of the insights |
-| `obd` | 2 | request/response | Connect sequence, Mode 01 polling (fast set ~8–10 Hz, slow set ~2 Hz, ~2 s extras), Mode 03 |
+| `obd` | 2 | request/response | Connect sequence, Mode 01 polling (rpm ~35 Hz between every other request, fast set ~6 Hz, slow set ~1.5 Hz, ~2 s extras; ≤ 1 request / 16 ms), Mode 03 |
 | `rec` | 1 | every `REC_SYNC_MS` (1.5 s) | Drain the sample queue to flash, fsync, summary JSON every 5 s |
 | `loop` | 1 | continuous | Sensors (IMU 100 Hz, baro 10 Hz) or Demo, Insights, Recorder sampling, button events, UI frame every `UI_FRAME_MS` (16 ms, up to ~60 fps), then `settstore::service`, then the USB console |
 

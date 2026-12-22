@@ -48,17 +48,42 @@ static uint8_t clearDtcs() {
     return CLR_NO_REPLY;
 }   // requests / replies since the last connect
 
+// rpm timing, for the console `rpm` command: how fresh the rev bar's input is
+static uint32_t s_rpmN = 0, s_rpmLastMs = 0, s_rpmGapMax = 0, s_rpmHz = 0, s_rpmGapShown = 0, s_rpmWinMs = 0;
+static uint32_t s_cycMax = 0, s_cycShown = 0, s_missN = 0, s_missShown = 0;
+static uint8_t  s_miss[0x60];                           // misses in a row per PID; 6 drops it until reconnect
+static void dropPid(uint8_t pid) {
+    int bank = (pid - 1) / 32; if (pid == 0 || bank > 2) return;
+    s_supported[bank] &= ~(1u << (31 - ((pid - 1) % 32)));
+}
+static void publish() {                                  // every reading goes out the moment it lands
+    uint32_t now = millis();
+    bool fresh = (now - s_lastOkMs) < 1000;
+    if (fresh) Telemetry.writeEngine(s_eng);
+    Telemetry.setCanStatus(fresh, s_lastOkMs);
+}
+// One request every kReqGapMs at most (~60/s): every other one is rpm, so rpm lands ~30 times a second
+// (readings <= ~33 ms apart) and the gauge stays a small share of the CAN traffic (uncapped: 450/s).
+static const uint32_t kReqGapMs = 16;
+static uint32_t s_lastReqMs = 0;
 static bool ask(uint8_t pid) {
     if (!supported(pid)) return false;
     uint8_t b[8];
+    uint32_t since = millis() - s_lastReqMs;
+    if (since < kReqGapMs) vTaskDelay(pdMS_TO_TICKS(kReqGapMs - since));
+    s_lastReqMs = millis();
     if (!canbus::sendObdRequest(0x01, pid)) return false;
     s_reqCount++; s_sent++;
-    int n = canbus::receiveObdResponse(0x01, pid, b, 60);
-    if (n < 4) {                                         // lost arbitration / no reply: one quick retry
-        if (!canbus::sendObdRequest(0x01, pid)) return false;
-        n = canbus::receiveObdResponse(0x01, pid, b, 60);
-        if (n < 4) return false;
+    int n = canbus::receiveObdResponse(0x01, pid, b, 35);   // the Brio answers in ~5-15 ms
+    if (n < 4 && pid == 0x0C) {                          // rpm lost arbitration: one quick retry
+        if (canbus::sendObdRequest(0x01, pid)) n = canbus::receiveObdResponse(0x01, pid, b, 35);
     }
+    if (n < 4) {
+        s_missN++;
+        if (pid < sizeof(s_miss) && ++s_miss[pid] >= 6 && pid != 0x0C) dropPid(pid);   // never answers: stop asking
+        return false;
+    }
+    if (pid < sizeof(s_miss)) s_miss[pid] = 0;
     s_got++;
     // b[0] = length, b[1] = 0x41, b[2] = pid, b[3..] = A, B, …
     uint8_t A = b[3], B = b[4];
@@ -70,7 +95,12 @@ static bool ask(uint8_t pid) {
         case 0x06: s_eng.stftPct = (A - 128) * 100.0f / 128.0f; break;
         case 0x07: s_eng.ltftPct = (A - 128) * 100.0f / 128.0f; break;
         case 0x0B: s_eng.mapKpa = A; break;
-        case 0x0C: s_eng.rpm = (256 * A + B) / 4.0f; break;
+        case 0x0C: {
+            s_eng.rpm = (256 * A + B) / 4.0f;
+            uint32_t t = millis();
+            if (s_rpmLastMs && t - s_rpmLastMs > s_rpmGapMax) s_rpmGapMax = t - s_rpmLastMs;
+            s_rpmLastMs = t; s_rpmN++;
+            break; }
         case 0x0D: s_eng.speedKmh = A; break;
         case 0x0E: s_eng.timingAdv = A / 2.0f - 64.0f; break;
         case 0x0F: s_eng.iatC = A - 40.0f; break;
@@ -199,6 +229,7 @@ static bool connect(uint32_t preferred) {
         canbus::statusLine(s_probe[pi].bus, sizeof(s_probe[pi].bus));
         if (!found) { canbus::stop(); s_bitrate = 0; s_noReplyBr = 1; return false; }   // traffic, but no ECU answers
     }
+    memset(s_miss, 0, sizeof(s_miss));                  // a fresh connection asks every PID again
     s_supported[0] = readBitmap(0x00);
     s_supported[1] = (s_supported[0] & 1) ? readBitmap(0x20) : 0;
     s_supported[2] = (s_supported[1] & 1) ? readBitmap(0x40) : 0;
@@ -252,9 +283,11 @@ static void task(void*) {
                 s_clearRes = r;
                 s_lastOkMs = millis();
             }
-            for (uint8_t p : kFast) ask(p);
-            if ((cycle & 3) == 0) for (uint8_t p : kMed) ask(p);
-            if (t0 - slowMs >= 2000) { slowMs = t0; for (uint8_t p : kSlow) ask(p); }
+            // rpm goes out between every other request (~30+ Hz for the rev bar); each reading is
+            // published as soon as it lands, not at the end of the round
+            for (uint8_t p : kFast) { if (p == 0x0C) continue; ask(0x0C); publish(); ask(p); publish(); }
+            if ((cycle & 3) == 0) for (uint8_t p : kMed) { ask(0x0C); publish(); ask(p); publish(); }
+            if (t0 - slowMs >= 2000) { slowMs = t0; for (uint8_t p : kSlow) { ask(0x0C); publish(); ask(p); publish(); } }
             if (s_eng.dtcCount == 0) s_eng.dtcCodes[0] = 0;
             else if (dtcFirst || t0 - dtcMs >= 30000) { dtcMs = t0; dtcFirst = false; readDtcs(); }
             cycle++;
@@ -264,10 +297,14 @@ static void task(void*) {
             if (fresh) Telemetry.writeEngine(s_eng);
             Telemetry.setCanStatus(fresh, s_lastOkMs);
             if (now - s_rpsMs >= 1000) { s_rps = s_reqCount; s_reqCount = 0; s_rpsMs = now; }
+            if (now - t0 > s_cycMax) s_cycMax = now - t0;
+            if (now - s_rpmWinMs >= 1000) {
+                s_rpmHz = s_rpmN; s_rpmN = 0; s_rpmGapShown = s_rpmGapMax; s_rpmGapMax = 0;
+                s_cycShown = s_cycMax; s_cycMax = 0; s_missShown = s_missN; s_missN = 0; s_rpmWinMs = now;
+            }
 
             if (canbus::needsRestart() || (now - s_lastOkMs) > 3000) break;   // lost: search again
-            uint32_t spent = millis() - t0;
-            vTaskDelay(pdMS_TO_TICKS(spent < 100 ? 100 - spent : 2));        // ~10 Hz, always yields
+            vTaskDelay(1);                                   // back to back; one tick so other tasks run
         }
         if (s_badBus) {
             if (!console::busy()) Serial.println("OBD: receive errors >= 64 - bad signal (ground/wiring?), off the bus 15 s");
@@ -316,6 +353,11 @@ ClearResult takeClearResult() { uint8_t r = s_clearRes; s_clearRes = CLR_NONE; r
 
 State    state()          { return s_state; }
 uint32_t bitrate()        { return s_bitrate; }
+void rpmStats(char* out, size_t n) {
+    snprintf(out, n, "RPM %lu Hz, longest gap %lu ms, slowest round %lu ms, misses %lu/s, %lu req/s",
+             (unsigned long)s_rpmHz, (unsigned long)s_rpmGapShown, (unsigned long)s_cycShown,
+             (unsigned long)s_missShown, (unsigned long)s_rps);
+}
 uint16_t requestsPerSec() { return s_rps; }
 uint32_t requestId()      { return canbus::requestId(); }
 

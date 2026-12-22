@@ -242,6 +242,7 @@ static void dispatch(char* line) {
         else if (!strcmp(arg, "off")) { s_live = false; say("OK live off"); }
         else say("ERR live on|off");
     }
+    else if (!strcmp(line, "rpm")) { char b[160]; obd::rpmStats(b, sizeof(b)); say(b); }
     else if (!strcmp(line, "can")) {
         char b[320];
         static const char* kS[] = { "IDLE", "SEARCHING", "LIVE" };

@@ -47,12 +47,13 @@ only the PIDs the car actually serves, so the sniffer is for diagnosis, not a re
 ## Standard Mode 01 PIDs used
 
 Mode 01 replies are single-frame. Request on `0x7DF` (functional; the gauge falls back to
-physical `0x7E0` if the ECU ignores it), response on `0x7E8`. One PID per request, ~10–20 ms
-each (`lib/Obd`):
+physical `0x7E0` if the ECU ignores it), response on `0x7E8`. One PID per request, at most one
+request per 16 ms (~66 req/s); rpm is asked between every other request (~35 Hz) and each reading
+is published as soon as it lands (`lib/Obd`):
 
 | PID | Value | Formula | Poll |
 |---|---|---|---|
-| `0x0C` | Engine RPM | (256·A + B) / 4 | every cycle (~8–10 Hz) |
+| `0x0C` | Engine RPM | (256·A + B) / 4 | between every other request (~35 Hz) |
 | `0x0D` | Vehicle speed | A km/h | every cycle |
 | `0x0B` | Manifold pressure (MAP) | A kPa | every cycle |
 | `0x11` | Throttle position | A·100/255 % | every cycle |

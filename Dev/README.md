@@ -29,13 +29,13 @@ pio device monitor                    # 115200 baud (native USB-CDC)
 
 | File | Flash at | What |
 |---|---|---|
-| `brio_gauge_v1.0.17_factory.bin` | 0x0 | bootloader + partition table + boot_app0 + app, in one file. It spans the NVS partition (filled with 0xFF), so it **erases settings, IMU calibration and the stored OBD bitrate**. Recordings survive |
-| `brio_gauge_v1.0.17_app.bin` | 0x10000 | the app alone: keeps recordings, settings and IMU calibration. Use it for updates |
+| `brio_gauge_v1.0.18_factory.bin` | 0x0 | bootloader + partition table + boot_app0 + app, in one file. It spans the NVS partition (filled with 0xFF), so it **erases settings, IMU calibration and the stored OBD bitrate**. Recordings survive |
+| `brio_gauge_v1.0.18_app.bin` | 0x10000 | the app alone: keeps recordings, settings and IMU calibration. Use it for updates |
 | `SHA256SUMS.txt` | | checksums of both |
 
 ```bash
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.17_factory.bin
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.17_app.bin   # app only
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.18_factory.bin
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.18_app.bin   # app only
 python tools/make_release.py          # rebuild release/*.bin + SHA256SUMS.txt from source
 ```
 
@@ -100,6 +100,7 @@ python tools/make_release.py          # rebuild release/*.bin + SHA256SUMS.txt f
 | `imucal ux uy uz fx fy fz` | Store the IMU mount directly (sensor frame); marks both as calibrated |
 | `ledtest` | 8 s of red, green, blue, white on every LED |
 | `boot` | Reset reasons and per-stage boot times, kept across watchdog / panic / brown-out resets |
+| `rpm` | rpm update rate, longest gap between readings, slowest poll round, misses, requests per second |
 | `help` | Lists the commands |
 
 ## Build notes
