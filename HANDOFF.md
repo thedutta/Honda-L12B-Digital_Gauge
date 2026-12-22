@@ -2,7 +2,7 @@
 
 A single place to pick this project up cold: what it is, where everything lives, how to build, flash
 and test it, what was decided and why, and the facts about the car and the hardware.
-State as of **firmware v1.0.16** (December 2026). README.md is the public overview; this file is the
+State as of **firmware v1.0.17** (December 2026). README.md is the public overview; this file is the
 working context.
 
 ---

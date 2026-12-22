@@ -4,6 +4,11 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.17
+
+- Rev bar is now binary: every LED switches on or off instantly, with no smoothing (it had a
+  60 ms fade). Only the calm fade, the bar easing away after a quiet stretch, is still smoothed.
+
 ## v1.0.16
 
 - SETTINGS > RECORDING > STORAGE (also SETTINGS > SYSTEM > STORAGE): the whole 4 MB flash as one

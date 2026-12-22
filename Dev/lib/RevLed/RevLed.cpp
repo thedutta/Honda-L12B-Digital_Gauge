@@ -211,12 +211,13 @@ void compute(const TelemetryData& d, const InsightState& ins, uint32_t now, uint
         snap = d.rpm >= ins.shiftRpm;
     }
 
-    // smoothing: ~60 ms for rpm motion, ~400 ms for mode changes (calm fade)
-    float tau = (s_mode == LED_CALM || s_mode == LED_OFF) ? 0.4f : 0.06f;
-    float k = clamp01(dt / tau);
+    // the rev bar is binary: every LED is on or off at once, no smoothing. Only the calm fade
+    // (the bar easing away after a quiet stretch) is smoothed, ~400 ms.
+    (void)snap;
+    float k = clamp01(dt / 0.4f);
     for (int i = 0; i < WS2812_COUNT; i++) {
         for (int c = 0; c < 3; c++) {
-            if (snap || s_mode == LED_STARTUP || s_mode == LED_DARK) s_cur[i][c] = s_tgt[i][c];
+            if (s_mode != LED_CALM) s_cur[i][c] = s_tgt[i][c];
             else s_cur[i][c] += (s_tgt[i][c] - s_cur[i][c]) * k;
             float v = s_cur[i][c] + 0.5f;
             out[i][c] = v > 255.0f ? 255 : (uint8_t)v;
