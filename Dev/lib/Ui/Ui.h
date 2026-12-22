@@ -99,6 +99,13 @@ uint8_t preset();
 void toast(const char* text, uint32_t nowMs);   // short message in the info dock
 void legendPoke(uint32_t nowMs);                // a button was pressed: show the legend chip
 
+// RECORDING > STORAGE: the 4 MB flash, filled by main.cpp on FX_STORAGE
+struct StorageInfo {
+    uint32_t flashKB = 4096, appSlotKB = 0, fwKB = 0, nvsKB = 0, nvsUsedB = 0, fsKB = 0, fsUsedKB = 0, recKB = 0;
+    uint16_t runs = 0;
+    bool     fsOk = false;
+};
+void  setStorage(const StorageInfo& s);
 void  setStatus(const SysStatus& s);
 void  setRun(const RunView& r);
 bool  recording();                              // from the last setRun()

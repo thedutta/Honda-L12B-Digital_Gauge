@@ -1,3 +1,4 @@
+#include "BootLog.h"
 #include "Console.h"
 #include "CanBus.h"
 #include "Insights.h"
@@ -228,6 +229,7 @@ static void dispatch(char* line) {
     if (!strcmp(line, "hello"))      cmdHello();
     else if (!strcmp(line, "ls"))    cmdLs();
     else if (!strcmp(line, "df"))    cmdDf();
+    else if (!strcmp(line, "boot"))  { String r; bootlog::report(r); say(r.c_str()); }
     else if (!strcmp(line, "ledtest")) { revled::test(millis()); say("OK ledtest 8s: red green blue white"); }
     else if (!strcmp(line, "help"))  say("OK hello ls sum<N> bin<N> rm<N> rmall df ledtest imu imucal live on|off settings get<key> set<key><v> reset<key>");
     else if (!strcmp(line, "settings")) cmdSettings();

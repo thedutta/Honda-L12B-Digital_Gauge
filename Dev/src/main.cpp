@@ -18,6 +18,10 @@
 //  shell::handle() returns (recorder, IMU level, NVS clear).
 //  Gauge power: AUTO START GAUGE off = dark (ui + revled); everything here keeps running.
 // ─────────────────────────────────────────────────────────────────────────────
+#include <esp_ota_ops.h>
+#include <esp_partition.h>
+#include <nvs.h>
+#include "BootLog.h"
 #include <Arduino.h>
 #include "config.h"
 #include "vehicle_profile.h"
@@ -116,6 +120,31 @@ static void loadRunList() {
     ui::runListClear();
     for (size_t i = n; i-- > 0;) ui::runListAdd(runs[i].run, runs[i].bytes);   // newest first
 }
+// RECORDING > STORAGE: what the 4 MB flash holds right now
+static void loadStorage() {
+    ui::StorageInfo s;
+    s.flashKB = ESP.getFlashChipSize() / 1024;
+    const esp_partition_t* app = esp_ota_get_running_partition();
+    s.appSlotKB = app ? app->size / 1024 : 0;
+    s.fwKB = (ESP.getSketchSize() + 1023) / 1024;
+    const esp_partition_t* nvs = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, NULL);
+    s.nvsKB = nvs ? nvs->size / 1024 : 0;
+    nvs_stats_t ns;
+    if (nvs_get_stats(NULL, &ns) == ESP_OK) s.nvsUsedB = ns.used_entries * 32;
+    const esp_partition_t* fs = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "littlefs");
+    s.fsKB = fs ? fs->size / 1024 : recorder::totalKB();
+    s.fsOk = recorder::fsOk();
+    if (s.fsOk) {
+        uint32_t tot = recorder::totalKB(), fr = recorder::freeKB();
+        s.fsUsedKB = tot > fr ? tot - fr : 0;
+        s.fsKB = tot ? tot : s.fsKB;
+    }
+    static RunInfo runs[32];
+    size_t n = s.fsOk ? recorder::listRuns(runs, 32) : 0;
+    uint32_t b = 0; for (size_t i = 0; i < n; i++) b += runs[i].bytes;
+    s.recKB = (b + 1023) / 1024; s.runs = (uint16_t)n;
+    ui::setStorage(s);
+}
 struct TraceAcc {
     int nOut = 0;
     float kmhSum = 0, rpmMax = 0, lat = 0, lon = 0, mag = -1; int cnt = 0; int bucket = 0;
@@ -200,6 +229,27 @@ static void handleInput(InputEvent ev, uint32_t now) {
             break;
         case FX_STORE_CLEAR: settstore::clearAll(); break;   // defaults are already live
         case FX_RUNS_LIST:   loadRunList(); break;
+        case FX_STORAGE:     loadStorage(); break;
+        case FX_RUN_DELETE: {
+            uint16_t run = shell::viewRun();
+            bool ok = run && recorder::removeRun(run);
+            loadRunList(); shell::viewAfterDelete();
+            ui::toast(ok ? "RUN DELETED" : "RUN BUSY · NOT DELETED", now);
+            break; }
+        case FX_RUNS_DELETE: {
+            uint16_t pick[32]; int n = 0, done = 0;
+            for (int i = 0; i < ui::runListCount() && n < 32; i++) if (shell::viewPicked(i)) pick[n++] = ui::runListRun(i);
+            for (int i = 0; i < n; i++) if (recorder::removeRun(pick[i])) done++;
+            loadRunList(); shell::viewAfterDelete();
+            char t[32]; snprintf(t, sizeof(t), "%d RUN%s DELETED", done, done == 1 ? "" : "S");
+            ui::toast(done == n ? t : "SOME RUNS BUSY", now);
+            break; }
+        case FX_RUNS_DELETE_ALL: {
+            int r = recorder::removeAll();
+            loadRunList(); shell::viewAfterDelete();
+            if (r < 0) ui::toast("STOP RECORDING FIRST", now);
+            else { char t[32]; snprintf(t, sizeof(t), "%d RUN%s DELETED", r, r == 1 ? "" : "S"); ui::toast(t, now); }
+            break; }
         case FX_RUN_OPEN:    loadRunTrace(shell::viewRun()); break;
         case FX_CLEAR_DTC:
 #if FEATURE_DEMO
@@ -259,8 +309,13 @@ static void publishStatus(uint32_t now) {
 #endif
 
 void setup() {
+    bootlog::begin();
     Serial.begin(115200);
-    Serial.setTxTimeoutMs(0);  // in the car nothing reads USB: logging must never block
+    // In the car nothing reads USB, so logging must never block. NOT 0: HWCDC::write() counts its
+    // retries down from this value with an unsigned counter, so 0 wraps to ~4 billion 1 ms waits
+    // and the boot hangs on its first log line until a host reads (the "only boots with USB" bug).
+    // 2 ms: one stalled write gives up, marks the host gone, and later writes are dropped at once.
+    Serial.setTxTimeoutMs(2);
     uint32_t start = millis();
 #ifdef APP_SNIFFER
     while (!Serial && (millis() - start) < 1500) delay(10);
@@ -268,8 +323,10 @@ void setup() {
     while (!Serial && (millis() - start) < 300) delay(10);   // don't hold up the splash in the car
 #endif
 
+    bootlog::stage(bootlog::B_SERIAL);
     Telemetry.begin();
     printBanner();
+    bootlog::stage(bootlog::B_BANNER);
 
 #ifdef APP_SNIFFER
     Serial.println(F("=== SNIFFER MODE: listen-only @ 500k (zero bus disturbance) ==="));
@@ -282,30 +339,39 @@ void setup() {
     uint32_t now = millis();
     settstore::begin();        // first: AUTO START GAUGE decides the splash and the LED sweep
     Serial.printf("  Gauge %s\n", settings::value(S_AUTOON) ? "AUTO START" : "DARK (AUTO START GAUGE off: any button peeks)");
+    bootlog::stage(bootlog::B_SETTINGS);
     insights::begin(now);
     inputs::begin();           // a button held at power-on is ignored until released
     buttons::begin();          // interrupt-driven from here on
     ui::begin();               // dark from power-on when AUTO START GAUGE is off
+    bootlog::stage(bootlog::B_UI);
     // first boot formats LittleFS (a few seconds) — before the splash clock starts
     if (!recorder::begin(FW_VERSION)) Serial.println(F("!! LittleFS mount failed — recording disabled"));
+    bootlog::stage(bootlog::B_RECORDER);
     now = millis();
     revled::begin(now);        // rev-blip startup sweep, in step with the splash (none when dark)
     publishInsights();
     xTaskCreate(ledTask, "leds", 3072, nullptr, 3, nullptr);
+    bootlog::stage(bootlog::B_LEDS);
     ui::startSplash(now);      // "dutta" particle splash; its clock starts at the first drawn frame (none when dark)
 #if FEATURE_DEMO
     demo::begin(now);
 #else
     sensors::begin(now);       // GY-521 + GY-BMEP280; prints what it found over USB serial
+    bootlog::stage(bootlog::B_SENSORS);
     obd::begin();              // ECU poller task: finds the bitrate, polls Mode 01 at ~10 Hz
+    bootlog::stage(bootlog::B_OBD);
 #endif
     // last: setup() may legitimately take seconds (first-boot format); a hung LOOP
     // then resets the gauge in ~5 s instead of freezing on a stale frame
     enableLoopWDT();
+    bootlog::stage(bootlog::B_SETUP_END);
 #endif
 }
 
 void loop() {
+    static bool s_first = true;
+    if (s_first) { s_first = false; bootlog::stage(bootlog::B_LOOP); }
 #ifdef APP_SNIFFER
     canbus::sniffPoll(Serial);
     canbus::serviceConsole(Serial);

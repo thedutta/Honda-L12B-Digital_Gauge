@@ -1,3 +1,5 @@
+#include "repo_qr.h"
+#include "BootLog.h"
 #include "Ui.h"
 #include "Shell.h"
 #include "Settings.h"
@@ -2115,6 +2117,16 @@ static bool     s_trHasEcu = false, s_trHasGrade = false;
 constexpr float kNoVal = -999.0f;                            // a bucket with no valid sample: the line breaks there
 static float    s_trDur = 0, s_trDist = 0, s_trPkKmh = 0, s_trPkRpm = 0, s_trPkLat = 0, s_trPkAcc = 0, s_trPkBrk = 0, s_trPkHp = 0;
 static int      s_trMarks = 0;
+static StorageInfo s_store; static uint32_t s_storeSeq = 0;
+void setStorage(const StorageInfo& s) { s_store = s; s_storeSeq++; }
+static uint32_t runBytes(uint16_t run) { for (int i = 0; i < s_runListN; i++) if (s_runList[i] == run) return s_runBytes[i]; return 0; }
+// "3.2 MIN · 45K" (or "40 S · 1K") from a run's .bin size: 16 B header + 28 B per 10 Hz sample
+static void runLenText(char* b, size_t n, uint32_t bytes) {
+    uint32_t smp = bytes > 16 ? (bytes - 16) / 28 : 0;
+    float min = smp / 600.0f;
+    if (min < 1.0f) snprintf(b, n, "%d S " DOT " %luK", (int)(smp / 10), (unsigned long)((bytes + 1023) / 1024));
+    else snprintf(b, n, "%.1f MIN " DOT " %luK", min, (unsigned long)((bytes + 1023) / 1024));
+}
 void runListClear() { s_runListN = 0; s_runListSeq++; }
 void runListAdd(uint16_t run, uint32_t bytes) {
     if (s_runListN >= kRunListMax) return;
@@ -2152,24 +2164,39 @@ static void drawRunList() {
         return;
     }
     const int vis = 6, h = 27;
+    const int items = shell::viewItems(), picked = shell::viewPickedCount();
     int sel = shell::viewSel();
     int first = sel - (vis - 1); if (first < 0) first = 0;
-    if (first > s_runListN - vis) first = s_runListN - vis > 0 ? s_runListN - vis : 0;
-    for (int i = first; i < s_runListN && i < first + vis; i++) {
+    if (first > items - vis) first = items - vis > 0 ? items - vis : 0;
+    for (int i = first; i < items && i < first + vis; i++) {
         int y = 31 + (i - first) * (h + 4);
         if (y > s_bandY + theme::kBandH || y + h < s_bandY) continue;
-        bool on = i == sel;
+        bool on = i == sel, armed = on && shell::viewArmed();
         int x = theme::kMargin, w = theme::kScreenW - 2 * theme::kMargin;
-        uint16_t top = on ? theme::kCoral : theme::kSurface, bot = on ? theme::kCoralDeep : theme::kSurfaceLo;
+        uint8_t kind = shell::viewItemKind(i);
+        uint16_t top, bot;
+        if (armed)                { top = theme::kRed;   bot = theme::kRedDeep; }
+        else if (on)              { top = theme::kCoral; bot = theme::kCoralDeep; }
+        else                      { top = theme::kSurface; bot = theme::kSurfaceLo; }
         tileBody(x, y, w, h, top, bot);
         s_cFill = top; s_cFill2 = bot; s_tileY = y; s_tileH = h;
-        uint16_t ink = on ? theme::kInk : theme::kAmber, lab = on ? theme::kInk : theme::kLabel;
+        uint16_t ink = (on || armed) ? theme::kInk : theme::kAmber, lab = (on || armed) ? theme::kInk : theme::kLabel;
+        if (kind != VI_RUN) {                                // DELETE PICKED (n) / DELETE ALL RUNS
+            if (armed) snprintf(b, sizeof(b), "HOLD B AGAIN: DELETE %d", kind == VI_DEL_PICKED ? picked : s_runListN);
+            else if (kind == VI_DEL_PICKED) snprintf(b, sizeof(b), "DELETE PICKED (%d)", picked);
+            else snprintf(b, sizeof(b), "DELETE ALL RUNS (%d)", s_runListN);
+            txt(b, x + 10, y + h / 2 + 1, ML_DATUM, FONT_TEXT, armed ? TFT_WHITE : (on ? theme::kInk : theme::kRedHot));
+            if (!armed) txt("B, THEN HOLD B", x + w - 10, y + h / 2, MR_DATUM, FONT_LABEL, lab);
+            continue;
+        }
+        int tx = x + 10;
+        if (shell::viewPicked(i)) {                          // picked: a red block + "PICKED"
+            spr.fillRect(x + 8, Y(y + h / 2 - 5), 10, 10, on ? theme::kInk : theme::kRedHot);
+            tx = x + 24;
+        }
         snprintf(b, sizeof(b), "RUN %04u", (unsigned)s_runList[i]);
-        txt(b, x + 10, y + h / 2 + 1, ML_DATUM, FONT_TEXT, ink);
-        uint32_t smp = s_runBytes[i] > 16 ? (s_runBytes[i] - 16) / 28 : 0;
-        float min = smp / 600.0f;                            // 10 Hz
-        if (min < 1.0f) snprintf(b, sizeof(b), "%d S " DOT " %luK", (int)(smp / 10), (unsigned long)(s_runBytes[i] / 1024));
-        else snprintf(b, sizeof(b), "%.1f MIN " DOT " %luK", min, (unsigned long)(s_runBytes[i] / 1024));
+        txt(b, tx, y + h / 2 + 1, ML_DATUM, FONT_TEXT, ink);
+        runLenText(b, sizeof(b), s_runBytes[i]);
         txt(b, x + w - 10, y + h / 2, MR_DATUM, FONT_LABEL, lab);
     }
 }
@@ -2189,8 +2216,11 @@ static void drawRunCharts() {
     char b[48];
     int ch = shell::viewChart();
     if (s_bandY == 0) {
-        snprintf(b, sizeof(b), "RUN %04u " DOT " %s " DOT " %d/%d", (unsigned)s_trRun, kChartName[ch], ch + 1, kViewCharts);
+        char len[24]; runLenText(len, sizeof(len), runBytes(s_trRun));
+        snprintf(b, sizeof(b), "RUN %04u " DOT " %s", (unsigned)s_trRun, len);
         txt(b, theme::kMargin + 4, 11, TL_DATUM, FONT_LABEL, theme::kAmber);
+        snprintf(b, sizeof(b), "%s %d/%d", kChartName[ch], ch + 1, kViewCharts);
+        txt(b, theme::kScreenW - theme::kMargin - 4, 11, TR_DATUM, FONT_LABEL, theme::kLabel);
     }
     if (s_trFail || s_trN < 2) {
         txt(s_trFail ? "CAN'T READ THIS RUN" : "RUN TOO SHORT", theme::kScreenW / 2, 115, MC_DATUM, FONT_TITLE, theme::kLabel);
@@ -2290,7 +2320,17 @@ static void drawRunCharts() {
 }
 static void drawRunViewer() {
     spr.fillSprite(theme::kBg);
-    if (shell::viewMode() == VIEW_LIST) drawRunList(); else drawRunCharts();
+    if (shell::viewMode() == VIEW_LIST) drawRunList();
+    else {
+        drawRunCharts();
+        if (shell::viewArmed()) {                            // DELETE THIS RUN armed: a red bar over the chart
+            const int y = theme::kScreenH - 34, x = theme::kMargin, w = theme::kScreenW - 2 * theme::kMargin, h = 28;
+            tileBody(x, y, w, h, theme::kRed, theme::kRedDeep);
+            s_cFill = theme::kRed; s_cFill2 = theme::kRedDeep; s_tileY = y; s_tileH = h;
+            char b[40]; snprintf(b, sizeof(b), "HOLD B AGAIN: DELETE RUN %04u", (unsigned)s_trRun);
+            txt(b, theme::kScreenW / 2, y + h / 2 + 1, MC_DATUM, FONT_LABEL, TFT_WHITE);
+        }
+    }
     s_alpha = 1.0f;
     drawLegend(1.0f);
     drawInfoBar();
@@ -2363,6 +2403,7 @@ static const char* rowValue(uint8_t r) {
                             S.baroId == 0x60 ? "BME280" : (S.baroId ? "BMP280" : "--"));
             break;
         case ROW_RESET: snprintf(s_rowBuf, sizeof(s_rowBuf), "KEEPS IMU + RUNS"); break;
+        case ROW_QR:    snprintf(s_rowBuf, sizeof(s_rowBuf), "GITHUB"); break;
         default: snprintf(s_rowBuf, sizeof(s_rowBuf), " "); break;
     }
     return s_rowBuf;
@@ -2370,7 +2411,9 @@ static const char* rowValue(uint8_t r) {
 // everything the list shows, as numbers (the sim's strings don't hash per character)
 static uint32_t settingsKey() {
     uint32_t k = mix(mix(mix(shell::section(), shell::selected()), shell::armed()), shell::parked());
-    k = mix(k, shell::aboutPage());
+    k = mix(k, shell::aboutPage()); k = mix(k, shell::qrOpen()); k = mix(k, shell::storageOpen()); k = mix(k, s_storeSeq);
+    k = mix(k, shell::viewArmed()); k = mix(k, shell::viewPickedCount()); k = mix(k, shell::viewItems());
+    for (int i = 0; i < s_runListN && i < 32; i++) k = mix(k, shell::viewPicked(i));
     for (int i = 0; i < S_COUNT; i++) k = mix(k, settings::value(i));
     k = mix(k, D.baroOk); k = mix(k, (int32_t)lroundf(s_alt)); k = mix(k, R.active); k = mix(k, R.run); k = mix(k, R.markers);
     k = mix(k, S.freeKB / 4); k = mix(k, S.runs); k = mix(k, S.fsOk); k = mix(k, S.imuId); k = mix(k, S.fwdLearned);
@@ -2511,7 +2554,117 @@ static void drawLearnGears() {
     drawInfoBar();
 }
 
+// one legend line of the STORAGE page: swatch, name, value
+static void storeRow(int i, uint16_t c, bool hollow, const char* name, const char* val) {
+    const int X0 = theme::kMargin + 4, W = theme::kScreenW - 2 * X0, y = 84 + i * 23;
+    if (hollow) { spr.drawRect(X0, Y(y - 6), 12, 12, theme::kLabel); spr.fillRect(X0 + 2, Y(y - 4), 8, 8, c); }
+    else spr.fillRect(X0, Y(y - 6), 12, 12, c);
+    txt(name, X0 + 20, y, ML_DATUM, FONT_LABEL, theme::kLabel);
+    txt(val, X0 + W, y, MR_DATUM, FONT_TEXT, theme::kAmber);
+}
+// RECORDING > STORAGE: the whole 4 MB flash as one stacked bar, smallest part on the left, largest on
+// the right; the legend lists them largest first and merges the smallest into OTHER if they don't fit
+enum StoreSeg : uint8_t { SG_FW = 0, SG_SPARE, SG_SET, SG_REC, SG_FREE, SG_SYS, SG_N };
+static const int kStoreRows = 6;
+static void drawStorage() {
+    spr.fillSprite(theme::kBg);
+    s_cFill = theme::kBg; s_cFill2 = theme::kBg; s_tileY = 0; s_tileH = theme::kScreenH; s_alpha = 1.0f;
+    const StorageInfo& m = s_store;
+    char b[48];
+    if (s_bandY == 0) {
+        txt("SETTINGS " DOT " STORAGE", theme::kMargin + 4, 11, TL_DATUM, FONT_LABEL, theme::kAmber);
+        txt("4 MB FLASH", theme::kScreenW - theme::kMargin - 4, 11, TR_DATUM, FONT_LABEL, theme::kLabel);
+    }
+    uint32_t fsFree = m.fsKB > m.fsUsedKB ? m.fsKB - m.fsUsedKB : 0;
+    uint32_t nvsUsedKB = (m.nvsUsedB + 1023) / 1024;
+    uint32_t sysKB = m.flashKB > m.appSlotKB + m.nvsKB + m.fsKB ? m.flashKB - m.appSlotKB - m.nvsKB - m.fsKB : 0;
+    uint32_t kb[SG_N];
+    kb[SG_FW] = m.fwKB; kb[SG_SPARE] = m.appSlotKB > m.fwKB ? m.appSlotKB - m.fwKB : 0; kb[SG_SET] = m.nvsKB;
+    kb[SG_REC] = m.fsUsedKB; kb[SG_FREE] = fsFree; kb[SG_SYS] = sysKB;
+    const uint16_t col[SG_N] = { theme::kAmber, theme::kAmberDim, theme::kCoral, theme::kRedHot, theme::kDotOff, theme::kLabel };
+    // order: largest first (selection sort, zero-size parts dropped)
+    int ord[SG_N]; int n = 0;
+    for (int i = 0; i < SG_N; i++) if (kb[i]) ord[n++] = i;
+    for (int i = 0; i < n; i++)
+        for (int j = i + 1; j < n; j++)
+            if (kb[ord[j]] > kb[ord[i]]) { int t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
+    // bar: smallest on the left, largest on the right
+    const int X0 = theme::kMargin + 4, W = theme::kScreenW - 2 * X0, BY = 32, BH = 26;
+    uint32_t total = 0; for (int i = 0; i < n; i++) total += kb[ord[i]];
+    if (!total) total = 1;
+    uint32_t acc = 0; int x = X0;
+    for (int k = n - 1; k >= 0; k--) {
+        int i = ord[k];
+        acc += kb[i];
+        int x1 = X0 + (int)((uint64_t)W * acc / total);
+        if (x1 < x + 3) x1 = x + 3;                          // even 20 KB of settings stays visible
+        if (x1 > X0 + W) x1 = X0 + W;
+        spr.fillRect(x, Y(BY), x1 - x, BH, col[i]);
+        if (x1 < X0 + W) spr.drawFastVLine(x1, Y(BY), BH, theme::kBg);   // 1 px gap between parts
+        x = x1 + 1;
+    }
+    txt("0", X0, BY + BH + 9, TL_DATUM, FONT_LABEL, theme::kLabel);
+    txt("4 MB", X0 + W, BY + BH + 9, TR_DATUM, FONT_LABEL, theme::kLabel);
+    // legend, largest first; past kStoreRows the smallest merge into one OTHER line
+    int shown = n <= kStoreRows ? n : kStoreRows - 1;
+    for (int k = 0; k < shown; k++) {
+        int i = ord[k];
+        const char* name = "";
+        switch (i) {
+            case SG_FW:    name = "FIRMWARE";
+                           snprintf(b, sizeof(b), "%lu KB", (unsigned long)kb[i]); break;
+            case SG_SPARE: name = "SPARE FOR UPDATES";
+                           snprintf(b, sizeof(b), "%lu KB", (unsigned long)kb[i]); break;
+            case SG_SET:   name = "SETTINGS";
+                           snprintf(b, sizeof(b), "%lu / %lu KB", (unsigned long)nvsUsedKB, (unsigned long)kb[i]); break;
+            case SG_REC:   name = "RECORDINGS";
+                           snprintf(b, sizeof(b), "%lu KB " DOT " %u RUNS", (unsigned long)kb[i], (unsigned)m.runs); break;
+            case SG_FREE:  name = "FREE FOR RUNS";
+                           snprintf(b, sizeof(b), "%lu KB " DOT " ~%lu MIN", (unsigned long)kb[i], (unsigned long)(kb[i] * 1024UL / 16800UL)); break;
+            default:       name = "BOOT + TABLES";
+                           snprintf(b, sizeof(b), "%lu KB", (unsigned long)kb[i]); break;
+        }
+        storeRow(k, col[i], i == SG_FREE, name, b);
+    }
+    if (shown < n) {
+        uint32_t rest = 0; for (int k = shown; k < n; k++) rest += kb[ord[k]];
+        snprintf(b, sizeof(b), "%lu KB", (unsigned long)rest);
+        storeRow(shown, col[ord[shown]], false, "OTHER", b);
+    }
+    if (!m.fsOk) txt("RECORDING STORAGE ERROR", theme::kScreenW / 2, theme::kScreenH - 30, MC_DATUM, FONT_LABEL, theme::kRedHot);
+    txt("ANY BUTTON GOES BACK", theme::kScreenW / 2, theme::kScreenH - 12, MC_DATUM, FONT_LABEL, theme::kAmber);
+}
+
+// SYSTEM > SOURCE QR: the repo's QR code, dark modules on a white quiet zone, big enough to scan
+static void drawRepoQr() {
+    spr.fillSprite(theme::kBg);
+    const int M = 5, Q = 3;                                   // px per module, quiet-zone modules
+    const int side = (kRepoQrSize + 2 * Q) * M;               // 195 px
+    const int x0 = theme::kMargin + 4, y0 = (theme::kScreenH - side) / 2;
+    spr.fillRect(x0, y0 - s_bandY, side, side, TFT_WHITE);
+    for (int r = 0; r < kRepoQrSize; r++) {
+        int y = y0 + (Q + r) * M;
+        if (y + M <= s_bandY || y >= s_bandY + theme::kBandH) continue;
+        for (int c = 0; c < kRepoQrSize; c++)
+            if ((kRepoQr[r * kRepoQrStride + c / 8] >> (7 - c % 8)) & 1)
+                spr.fillRect(x0 + (Q + c) * M, y - s_bandY, M, M, TFT_BLACK);
+    }
+    s_cFill = theme::kBg; s_cFill2 = theme::kBg; s_tileY = 0; s_tileH = theme::kScreenH; s_alpha = 1.0f;
+    const int tx = x0 + side + 12;
+    txt("SOURCE", tx, y0 + 4, TL_DATUM, FONT_LABEL, theme::kLabel);
+    txt("GITHUB", tx, y0 + 22, TL_DATUM, FONT_TITLE, theme::kAmber);
+    txt("thedutta /", tx, y0 + 56, TL_DATUM, FONT_LABEL, theme::kSevTip);
+    txt("Honda-L12B-", tx, y0 + 72, TL_DATUM, FONT_LABEL, theme::kSevTip);
+    txt("Digital_Gauge", tx, y0 + 88, TL_DATUM, FONT_LABEL, theme::kSevTip);
+    txt("FIRMWARE, CAD,", tx, y0 + 124, TL_DATUM, FONT_LABEL, theme::kLabel);
+    txt("DOCS + SIM", tx, y0 + 140, TL_DATUM, FONT_LABEL, theme::kLabel);
+    txt("ANY BUTTON", tx, y0 + side - 28, TL_DATUM, FONT_LABEL, theme::kAmber);
+    txt("GOES BACK", tx, y0 + side - 12, TL_DATUM, FONT_LABEL, theme::kAmber);
+}
+
 static void drawSettings() {
+    if (shell::qrOpen()) { drawRepoQr(); return; }
+    if (shell::storageOpen()) { drawStorage(); return; }
     if (shell::learnOpen()) { drawLearnGears(); return; }
     if (shell::viewMode() != VIEW_NONE) { drawRunViewer(); return; }
     spr.fillSprite(theme::kBg);
@@ -2621,6 +2774,7 @@ static void gaugeUnderSplash(bool landed) {       // the cluster: flying in afte
     firstLegend(s_now);
 }
 static void endSplash() {
+    bootlog::stage(bootlog::B_SPLASH_END);
     if (!s_splash) return;
     s_splash = false;
     if (!s_blLive) { s_blLive = true; backlight(dutyNow()); }   // skipped mid-fade
@@ -2846,6 +3000,7 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
     if (s_splash && !s_splashMs) {                     // first splash frame: start both clocks together
         s_splashMs = now ? now : 1; s_now = now;      // never 0 (0 = "not started"), never in the future
         revled::syncStartup(s_splashMs);
+        bootlog::stage(bootlog::B_FRAME1);
     }
     if (s_splash) {
         uint32_t st = now - s_splashMs;

@@ -18,9 +18,13 @@ static int      s_topSel = 0;          // the section row to land on when going 
 static bool     s_armed = false;
 static uint32_t s_armMs = 0, s_inMs = 0;
 static int      s_about = 0;
+static bool     s_qr = false;     // SOURCE QR showing
 // VIEW RECORDINGS
 static uint8_t  s_view = VIEW_NONE;
 static int      s_viewSel = 0, s_viewChart = 0;
+static uint32_t s_viewPick = 0;   // picked runs, bit = list index
+static bool     s_viewArmed = false;
+static bool     s_storage = false; // STORAGE page showing
 // LEARN GEARS
 static bool     s_learn = false;
 static int      s_lStep = 0;
@@ -51,7 +55,7 @@ int rowCount(uint8_t sec) {
         case SEC_REC:   return 2;
         case SEC_DISP:  return 3;
         case SEC_CAR:   return 5;
-        case SEC_SYS:   return 3;
+        case SEC_SYS:   return 5;
         default:        return 0;
     }
 }
@@ -62,7 +66,9 @@ uint8_t rowAt(uint8_t sec, int i) {
         case SEC_REC:   return (uint8_t)(ROW_STORAGE + i);
         case SEC_DISP:  return (uint8_t)(ROW_BRIGHT + i);
         case SEC_CAR:   return (uint8_t)(ROW_LEVEL + i);
-        case SEC_SYS:   return (uint8_t)(ROW_ABOUT + i);
+        case SEC_SYS: {                                  // ABOUT · SOURCE QR · STORAGE · AUTO START · RESET
+            static const uint8_t sys[5] = { ROW_ABOUT, ROW_QR, ROW_STORAGE, ROW_AUTOON, ROW_RESET };
+            return i >= 0 && i < 5 ? sys[i] : ROW_ABOUT; }
         default: return ROW_ALT;
     }
 }
@@ -77,7 +83,7 @@ uint8_t rowKind(uint8_t r) {
         case ROW_ALT: case ROW_REC: case ROW_DISP: case ROW_CAR: case ROW_SYS: return RK_SECTION;
         case ROW_TRIM: case ROW_BRIGHT: case ROW_LEDB: case ROW_GCUT: return RK_STEP;
         case ROW_HINTS: case ROW_AUTOON: return RK_CHOICE;
-        case ROW_STORAGE: case ROW_LAP: case ROW_ABOUT: return RK_INFO;
+        case ROW_STORAGE: case ROW_LAP: case ROW_ABOUT: case ROW_QR: return RK_INFO;
         default: return RK_ACTION;          // RECORDINGS, REMAP, EXIT, I'M HOME, RESET TO STANDARD, RE-LEARN LEVEL, RESET TRIP, RESET SETTINGS
     }
 }
@@ -95,7 +101,7 @@ const char* rowTitle(uint8_t r) {
         case ROW_LEVEL: return "RE-LEARN LEVEL"; case ROW_GCUT: return "G CUTOFF"; case ROW_TRIP: return "RESET TRIP";
         case ROW_GEARS: return "LEARN GEARS";
         case ROW_CLRDTC: return "CLEAR FAULT CODES";
-        case ROW_ABOUT: return "ABOUT";         case ROW_AUTOON: return "AUTO START GAUGE"; case ROW_RESET: return "RESET SETTINGS";
+        case ROW_ABOUT: return "ABOUT";         case ROW_QR: return "SOURCE QR";         case ROW_AUTOON: return "AUTO START GAUGE"; case ROW_RESET: return "RESET SETTINGS";
         default: return "";
     }
 }
@@ -107,7 +113,7 @@ const char* rowHint(uint8_t r) {
         case ROW_REC:     return "B HOLD ON ANY PAGE STARTS / STOPS A RUN";
         case ROW_DISP:    return "SCREEN, LEDS, BUTTON HINTS";
         case ROW_CAR:     return "LEVEL " DOT " G CUTOFF " DOT " GEARS " DOT " TRIP " DOT " CODES";
-        case ROW_SYS:     return "ABOUT " DOT " AUTO START " DOT " RESET";
+        case ROW_SYS:     return "ABOUT " DOT " QR " DOT " STORAGE " DOT " AUTO START " DOT " RESET";
         case ROW_REMAP:   return "LIVE ECU MAPS " DOT " COMING WITH THE L SWAP";
         case ROW_HOME:    return "SETS ALTITUDE TO HOME HERE " DOT " PARK AT HOME";
         case ROW_TRIM:    return "NUDGE THE ALTITUDE BY 10 M";
@@ -123,6 +129,7 @@ const char* rowHint(uint8_t r) {
         case ROW_TRIP:    return "RESETS THE TRIP ECONOMY";
         case ROW_CLRDTC:  return "ERASES ECU CODES + CEL " DOT " TAP, THEN HOLD B";
         case ROW_ABOUT:   return "B FOR MORE";
+        case ROW_QR:      return "B SHOWS A QR TO THE GITHUB REPO";
         case ROW_AUTOON:  return "OFF = DARK UNTIL A BUTTON " DOT " LOGGING RUNS ON";
         case ROW_RESET:   return "KEEPS IMU CAL, GEARS + RUNS " DOT " TAP, THEN HOLD B";
         default:          return "";
@@ -146,11 +153,23 @@ uint8_t selectedRow() { return rowAt(s_sec, s_sel); }
 bool    armed() { return s_armed; }
 uint32_t armedMs() { return s_armMs; }
 int     aboutPage() { return s_about; }
+bool    qrOpen() { return s_qr; }
 bool    parked() { return s_parked; }
 uint8_t viewMode() { return s_view; }
 int     viewSel() { return s_viewSel; }
 uint16_t viewRun() { return s_viewSel < ui::runListCount() ? ui::runListRun(s_viewSel) : 0; }
 int     viewChart() { return s_viewChart; }
+int     viewPickedCount() { int n = 0; for (int i = 0; i < 32; i++) if (s_viewPick & (1u << i)) n++; return n; }
+int     viewItems() { int n = ui::runListCount(); return n ? n + (viewPickedCount() ? 1 : 0) + 1 : 0; }
+uint8_t viewItemKind(int i) {
+    int n = ui::runListCount();
+    if (i < n) return VI_RUN;
+    return (i == n && viewPickedCount()) ? VI_DEL_PICKED : VI_DEL_ALL;
+}
+bool    viewPicked(int i) { return i >= 0 && i < 32 && (s_viewPick & (1u << i)); }
+bool    viewArmed() { return s_viewArmed; }
+bool    storageOpen() { return s_storage; }
+void    viewAfterDelete() { s_viewPick = 0; s_viewSel = 0; s_viewArmed = false; s_view = VIEW_LIST; }
 bool    learnOpen() { return s_learn; }
 int     learnStep() { return s_lStep; }
 float   learnLive() { return s_lLive; }
@@ -184,6 +203,8 @@ static void openSettings(uint32_t now) {
     s_inMs = now;
 }
 static void closeSettings(uint32_t now) {
+    s_storage = false; s_viewArmed = false;
+    s_qr = false;
     if (!s_open) return;
     s_open = false;
     s_armed = false;
@@ -291,6 +312,7 @@ void tick(const TelemetryData& d, const InsightState& ins, uint32_t now) {
         s_peekMs = now;                                       // SETTINGS pauses the peek
         if (ins.topMsg < MSG_COUNT && ins.topPrio >= 9) { closeSettings(now); ui::toast("ALERT", now); }   // alerts win
         if (s_armed && now - s_armMs > (uint32_t)kArmMs) s_armed = false;
+        if (s_viewArmed && now - s_armMs > (uint32_t)kArmMs) s_viewArmed = false;
         if (s_learn) learnTick(d, ins, now);
     }
     if (s_peek && (now - s_peekMs) >= (uint32_t)kPeekMs) s_peek = false;
@@ -303,18 +325,29 @@ void tick(const TelemetryData& d, const InsightState& ins, uint32_t now) {
 // ── the resolver ─────────────────────────────────────────────────────────────
 // VIEW RECORDINGS: list — A next run, B open, A hold back · run — A previous / B next chart, A hold back
 static uint8_t resolveViewer(uint8_t ev) {
+    // list: A next · B open a run / arm a delete row · B hold pick a run / confirm an armed delete
     if (s_view == VIEW_LIST) {
+        bool run = viewItemKind(s_viewSel) == VI_RUN;
         switch (ev) {
-            case EV_A_SHORT: return ui::runListCount() > 1 ? ACT_V_NEXT : ACT_NONE;
-            case EV_B_SHORT: return ui::runListCount() > 0 ? ACT_V_OPEN : ACT_NONE;
+            case EV_A_SHORT: return viewItems() > 1 ? ACT_V_NEXT : ACT_NONE;
+            case EV_B_SHORT:
+                if (!viewItems()) return ACT_NONE;
+                if (s_viewArmed) return ACT_V_DISARM;
+                return run ? ACT_V_OPEN : ACT_V_ARM;
+            case EV_B_LONG:
+                if (!viewItems()) return ACT_NONE;
+                if (run) return ACT_V_SELECT;
+                return s_viewArmed ? ACT_V_DELETE : ACT_V_ARM;
             case EV_A_LONG:  return ACT_V_BACK;
             case EV_BOTH:    return ACT_S_CLOSE;
             default:         return ACT_NONE;
         }
     }
+    // one run: A previous / B next chart · B hold arms DELETE THIS RUN, a second B hold confirms
     switch (ev) {
-        case EV_A_SHORT: return ACT_V_PREV;
-        case EV_B_SHORT: return ACT_V_CHART;
+        case EV_A_SHORT: return s_viewArmed ? ACT_V_DISARM : ACT_V_PREV;
+        case EV_B_SHORT: return s_viewArmed ? ACT_V_DISARM : ACT_V_CHART;
+        case EV_B_LONG:  return s_viewArmed ? ACT_V_DELETE : ACT_V_ARM;
         case EV_A_LONG:  return ACT_V_BACK;
         case EV_BOTH:    return ACT_S_CLOSE;
         default:         return ACT_NONE;
@@ -333,6 +366,8 @@ static uint8_t resolveLearn(uint8_t ev) {
     }
 }
 static uint8_t resolveSettings(uint8_t ev) {
+    if (s_qr) return ACT_QR_CLOSE;                       // any button closes the QR
+    if (s_storage) return ACT_STORE_CLOSE;               // and the STORAGE page
     if (s_learn) return resolveLearn(ev);
     if (s_view != VIEW_NONE) return resolveViewer(ev);
     uint8_t r = rowAt(s_sec, s_sel);
@@ -348,7 +383,7 @@ static uint8_t resolveSettings(uint8_t ev) {
             if (k == RK_ACTION) return rowConfirm(r) ? ACT_S_ARM : ACT_S_RUN;
             if (k == RK_STEP) return ACT_S_UP;
             if (k == RK_CHOICE) return (r == ROW_AUTOON && settings::value(S_AUTOON)) ? ACT_S_ARM : ACT_S_UP;
-            return r == ROW_ABOUT ? ACT_S_INFO : ACT_NONE;
+            return r == ROW_ABOUT ? ACT_S_INFO : (r == ROW_QR ? ACT_S_QR : (r == ROW_STORAGE ? ACT_S_STORAGE : ACT_NONE));
         case EV_B_LONG:
             if (s_armed) return ACT_S_CONFIRM;
             if (rowLocked(r)) return ACT_S_LOCKED;
@@ -401,6 +436,12 @@ const char* actLabel(uint8_t act) {
         case ACT_V_BACK:    return "BACK";
         case ACT_V_CHART:   return "NEXT";
         case ACT_V_PREV:    return "PREV";
+        case ACT_V_SELECT:  return "PICK";
+        case ACT_V_ARM:     return "DEL";
+        case ACT_V_DISARM:  return "UNDO";
+        case ACT_V_DELETE:  return "HOLD";
+        case ACT_S_STORAGE: return "SHOW";
+        case ACT_STORE_CLOSE: return "BACK";
         case ACT_L_SKIP:    return "SKIP";
         case ACT_L_REDO:    return "REDO";
         case ACT_L_FORGET:  return "CLR";
@@ -411,6 +452,8 @@ const char* actLabel(uint8_t act) {
         case ACT_S_CONFIRM: return "HOLD";
         case ACT_S_DISARM:  return "UNDO";
         case ACT_S_INFO:    return "MORE";
+        case ACT_S_QR:      return "SHOW";
+        case ACT_QR_CLOSE:  return "BACK";
         case ACT_S_LOCKED:  return "PARK";
         case ACT_COOKED_NEXT: return "NEXT";
         case ACT_COOKED_SAVE: return "SAVE";
@@ -454,7 +497,7 @@ static uint8_t runRow(uint8_t r, uint32_t now) {
     switch (r) {
         case ROW_REMAP:  closeSettings(now); ui::showPage(PRESET_RETUNE, now); return FX_NONE;
         case ROW_EXIT:   closeSettings(now); return FX_NONE;
-        case ROW_RUNS:   s_view = VIEW_LIST; s_viewSel = 0; s_viewChart = 0; return FX_RUNS_LIST;
+        case ROW_RUNS:   s_view = VIEW_LIST; s_viewSel = 0; s_viewChart = 0; s_viewPick = 0; s_viewArmed = false; return FX_RUNS_LIST;
         case ROW_HOME:   altHome(now); return FX_NONE;
         case ROW_STD:
             settings::setValue(S_SLP, 0, now); settings::setValue(S_SLPSRC, SLP_STD, now);
@@ -525,12 +568,25 @@ uint8_t handle(uint8_t ev, uint32_t now) {
         case ACT_S_DISARM:    s_armed = false; break;
         case ACT_S_CONFIRM:   s_armed = false; return runRow(r, now);
         case ACT_S_INFO:      s_about = (s_about + 1) % 3; break;
+        case ACT_S_QR:        s_qr = true; break;
+        case ACT_QR_CLOSE:    s_qr = false; break;
         case ACT_S_LOCKED:    ui::toast("PARK TO CHANGE", now); break;
-        case ACT_V_NEXT:      s_viewSel = (s_viewSel + 1) % (ui::runListCount() > 0 ? ui::runListCount() : 1); break;
-        case ACT_V_OPEN:      s_view = VIEW_RUN; s_viewChart = 0; return FX_RUN_OPEN;
+        case ACT_V_NEXT:      s_viewArmed = false; s_viewSel = (s_viewSel + 1) % (viewItems() > 0 ? viewItems() : 1); break;
+        case ACT_V_OPEN:      s_view = VIEW_RUN; s_viewChart = 0; s_viewArmed = false; return FX_RUN_OPEN;
+        case ACT_V_SELECT:    if (s_viewSel < 32) s_viewPick ^= 1u << s_viewSel; break;
+        case ACT_V_ARM:       s_viewArmed = true; s_armMs = now; break;
+        case ACT_V_DISARM:    s_viewArmed = false; break;
+        case ACT_V_DELETE: {
+            s_viewArmed = false;
+            uint8_t fx = s_view == VIEW_RUN ? FX_RUN_DELETE
+                       : (viewItemKind(s_viewSel) == VI_DEL_PICKED ? FX_RUNS_DELETE : FX_RUNS_DELETE_ALL);
+            s_view = VIEW_LIST;                          // main deletes, then reloads the list
+            return fx; }
+        case ACT_S_STORAGE:   s_storage = true; return FX_STORAGE;
+        case ACT_STORE_CLOSE: s_storage = false; break;
         case ACT_V_CHART:     s_viewChart = (s_viewChart + 1) % kViewCharts; break;
         case ACT_V_PREV:      s_viewChart = (s_viewChart + kViewCharts - 1) % kViewCharts; break;
-        case ACT_V_BACK:      s_view = s_view == VIEW_RUN ? VIEW_LIST : VIEW_NONE; break;
+        case ACT_V_BACK:      s_viewArmed = false; s_view = s_view == VIEW_RUN ? VIEW_LIST : VIEW_NONE; break;
         case ACT_L_SKIP:      learnGo(s_lStep + 1); break;
         case ACT_L_REDO:      s_lGot[s_lStep > 0 ? s_lStep - 1 : 0] = 0.0f; learnGo(s_lStep - 1); break;
         case ACT_L_FORGET:

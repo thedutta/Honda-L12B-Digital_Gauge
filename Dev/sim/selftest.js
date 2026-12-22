@@ -338,7 +338,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     // via the screen: stop the car first (SYSTEM isn't on QUICK's list... AUTO START is; use the full list parked)
     manual(); step(2500);
     both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown');   // SYSTEM
-    tap('aDown');                                                        // AUTO START GAUGE
+    tap('aDown'); tap('aDown'); tap('aDown');                            // (SOURCE QR, STORAGE) -> AUTO START GAUGE
     tap('bDown'); const armedOff = SH().armed() && ST().value(S_AUTOON) === 1;
     hold('bDown'); step(100);
     const storedAtOnce = Sim.h.store.autoon === 0;
@@ -384,7 +384,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     if (!after || SH().lit()) fail('after the P9: lit ' + after + ' then dark ' + !SH().lit());
     // peek -> SETTINGS -> AUTO START ON: stays on, and across a power cycle
     tap('bDown'); step(300);
-    both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown'); tap('aDown');
+    both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown'); tap('aDown'); tap('aDown'); tap('aDown');   // SYSTEM, past SOURCE QR + STORAGE
     tap('bDown'); step(100);                                             // OFF -> ON: no confirm needed
     both(900); step(40000);
     const stays = SH().lit() && Sim.h.store.autoon === 1;
@@ -448,15 +448,45 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     if (r2.n !== 0 || r4.n < 2 || r4.n > 3 || r58.n < 7 || r4.dim || r52.dim || !greenAt4 || !blendAt52 || !redAt58 || !flashOff)
       fail('rev bar [mode ' + name(__enum_LedMode, Sim.FW.revled.mode()) + ' shift ' + I().shiftRpm + ' test ' + Sim.FW.revled.__vars.s_testUntil + ' now ' + millis() + ' col ' + Sim.FW.revled.__vars.s_barCol + ']: 2500 ' + r2.n + ' lit, 4000 ' + r4.n + ' (' + r4.c + '), 4800 (' + r52.c + '), 5800 ' + r58.n + ' (' + r58.c + '), dim ' + r4.dim + '/' + r52.dim + ', flash off seen ' + flashOff);
     log.push('rev bar: 0 / ' + r4.n + ' / ' + r52.n + ' / ' + r58.n + ' LEDs at 2.5k / 4k / 4.8k / 5.8k, green -> ' + r52.c + ' -> red, flashes at shift'); }
-  // 6l) feature tour: one full loop presses its own buttons through every page, SETTINGS, record and the cooked dialog
-  { Sim.h.store = {}; Sim.startTour(); const pages = new Set(), gears = new Set(); let st = false, ck = false, recd = false, restarts = 0, lastT = 0;
-    for (let i = 0; i < 1050; i++) { step(100); const t = Sim.tourT(); if (t < lastT) restarts++; lastT = t;
-      pages.add(Sim.FW.ui.preset()); gears.add(I().gear); if (SH().settingsOpen()) st = true; if (SH().cookedDialogOpen()) ck = true;
-      if (Sim.FW.Telemetry.snapshot().recording) recd = true; }
-    const want = [PRESET_DYNAMIC, PRESET_MORE, PRESET_ENGINE, PRESET_RECORD].every(p => pages.has(p));
-    const allGears = [1, 2, 3, 4, 5].every(g => gears.has(g));
-    if (!want || !allGears || !st || !ck || restarts < 1) fail('tour: pages ' + [...pages] + ', gears ' + [...gears] + ', settings ' + st + ', cooked ' + ck + ', restarts ' + restarts);
-    log.push('tour: 4 pages, gears 1-5, SETTINGS, cooked dialog, recording ' + recd + ', looped ' + restarts + 'x'); }
+  // 6n) STORAGE page; deleting one run, picked runs, all runs
+  { Sim.h.simRuns = undefined; Sim.setup(); manual(); step(6000);
+    both(900); tap('aDown'); tap('aDown'); tap('bDown'); tap('bDown'); step(200);   // RECORDING > STORAGE
+    const st = U().s_store, stOk = SH().storageOpen() && st.fwKB === 672 && st.runs === 3;
+    tap('aDown'); step(200); const stBack = !SH().storageOpen() && SH().settingsOpen();
+    hold('aDown'); step(200);                                // back to the top list
+    for (let k = 0; k < 6; k++) tap('aDown'); tap('bDown'); step(200);   // wrap to VIEW RECORDINGS
+    const items0 = SH().viewItems();                         // 3 runs + DELETE ALL
+    tap('bDown'); step(200); hold('bDown'); step(200); hold('bDown'); step(300);   // open RUN 12, arm, confirm
+    const one = Sim.FW.ui.runListCount() === 2 && SH().viewMode() === VIEW_LIST;
+    hold('bDown'); tap('aDown'); hold('bDown'); step(200);   // pick both runs
+    const items1 = SH().viewItems(), picked = SH().viewPickedCount();   // 2 runs + DELETE PICKED + DELETE ALL
+    tap('aDown'); tap('bDown'); const armed = SH().viewArmed(); tap('bDown'); const undone = !SH().viewArmed();
+    tap('bDown'); hold('bDown'); step(300);                  // DELETE PICKED: arm, confirm
+    const none = Sim.FW.ui.runListCount() === 0 && SH().viewItems() === 0;
+    Sim.h.simRuns = undefined; hold('aDown'); tap('bDown'); step(200);     // reload 3 runs
+    for (let k = 0; k < 3; k++) tap('aDown'); tap('bDown'); hold('bDown'); step(300);   // DELETE ALL
+    const all = Sim.FW.ui.runListCount() === 0;
+    if (!stOk || !stBack) fail('STORAGE: open ' + stOk + ', back ' + stBack);
+    if (items0 !== 4 || !one) fail('delete one run: items ' + items0 + ', deleted ' + one);
+    if (items1 !== 4 || picked !== 2 || !armed || !undone || !none) fail('delete picked: items ' + items1 + ', picked ' + picked + ', armed ' + armed + ', undo ' + undone + ', gone ' + none);
+    if (!all) fail('DELETE ALL left ' + Sim.FW.ui.runListCount() + ' runs');
+    log.push('storage: flash chart opens/closes; runs deleted one / picked (2) / all, with arm + undo');
+    both(900); Sim.h.simRuns = undefined; }
+  // 6m) SYSTEM > SOURCE QR: B shows the repo QR, any button goes back to the list
+  { Sim.setup(); manual(); step(6000);
+    both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown'); tap('aDown');   // SYSTEM > SOURCE QR
+    tap('bDown'); step(200); const shown = SH().qrOpen() && SH().settingsOpen();
+    tap('aDown'); step(200); const back = !SH().qrOpen() && SH().settingsOpen();
+    if (!shown || !back) fail('SOURCE QR: shown ' + shown + ', back to the list ' + back);
+    log.push('SOURCE QR: B shows the repo QR (' + kRepoQrSize + 'x' + kRepoQrSize + '), A goes back'); both(900); }
+  // 6l) feature tour: one ~30 s loop: boot, pull to 3rd, two hard turns, descent, coolant 108 note, then loops
+  { Sim.h.store = {}; Sim.startTour(); const gears = new Set(); let left = 0, right = 0, desc = false, hot = false, restarts = 0, lastT = 0, cooked = false;
+    for (let i = 0; i < 330; i++) { step(100); const t = Sim.tourT(); if (t < lastT) restarts++; lastT = t;
+      const d = Sim.FW.Telemetry.snapshot(); gears.add(I().gear); left = Math.max(left, d.latG); right = Math.min(right, d.latG);
+      if (I().gradePct < -5) desc = true; if (I().msgs.some(m => m.active && /COOLANT/.test(m.text))) hot = true; if (SH().cookedDialogOpen()) cooked = true; }
+    if (![1, 2, 3].every(g => gears.has(g)) || left < 0.5 || right > -0.5 || !desc || !hot || cooked || restarts < 1)
+      fail('tour: gears ' + [...gears] + ', turns ' + left.toFixed(2) + '/' + right.toFixed(2) + ', descent ' + desc + ', coolant note ' + hot + ', cooked ' + cooked + ', restarts ' + restarts);
+    log.push('tour: gears 1-3, two turns (' + left.toFixed(2) + ' / ' + right.toFixed(2) + ' g), descent, coolant note, looped ' + restarts + 'x'); }
   Sim.h.source = 'demo';
   return { log, errs, warnings: __simWarnings };
 })()`;

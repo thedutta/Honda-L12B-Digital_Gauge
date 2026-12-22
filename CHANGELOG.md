@@ -4,15 +4,43 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.16
+
+- SETTINGS > RECORDING > STORAGE (also SETTINGS > SYSTEM > STORAGE): the whole 4 MB flash as one
+  stacked bar, smallest part on the left, largest on the right; the legend lists every part largest
+  first (firmware, spare for updates, settings, recordings, free for runs with minutes left, boot +
+  tables) and merges the smallest into OTHER if they don't fit. Any button goes back.
+- VIEW RECORDINGS: delete one run (B hold inside a run, B hold again to confirm), picked runs (B hold
+  on a run picks it, then DELETE PICKED) or every run (DELETE ALL RUNS). B arms a delete row, B hold
+  confirms, a tap undoes; an armed delete disarms itself after 3 s. Refused while that run is recording.
+- Run titles show the run's length and size: "RUN 0012 · 3.2 MIN · 45K".
+- Partition table: the firmware slot is now 772 KB (the ~672 KB firmware image + ~100 KB spare) and the
+  recordings area grew from 1408 KB to 3260 KB (~3.3 h at 10 Hz). Changing it wipes recordings once;
+  flash bootloader + partitions + boot_app0 + app so NVS (settings, IMU calibration) survives.
+
+## v1.0.15
+
+- Fix: the gauge would not boot on car power alone, only once a laptop was plugged in. The USB
+  serial TX timeout was 0 ms, and arduino-esp32's HWCDC::write() counts its retries down from that
+  value with an unsigned counter, so 0 wrapped to ~4 billion 1 ms waits: the first boot log line
+  blocked until a USB host read it. Now 2 ms: a stalled write gives up and later ones drop at once.
+  Bench: banner -> settings went from 8-20 s to 4 ms; first splash frame at 2.5 s.
+- BootLog: reset reasons and per-stage boot times kept in RTC RAM (survive watchdog, panic and
+  brown-out resets). Console command `boot`; read it without resetting the gauge by opening the
+  port with DTR/RTS low. If a hot-plugged laptop gets no console reply, reset over USB and read
+  `boot` then: a reset keeps the RTC log (only a full power loss clears it).
+- SETTINGS > SYSTEM > SOURCE QR: B shows a scannable QR to the GitHub repo (version 4, ECC M,
+  5 px modules on a white quiet zone); any button goes back. Bitmap baked at build time by
+  `tools/make_qr.py` into `include/repo_qr.h`.
+
 ## v1.0.14
 
 - Rev bar zones by LED: 3000 -> 6200 rpm over 8 LEDs (400 rpm each, LED 8 at 5800). LEDs 1-3
   green, 4-6 yellow, 7-8 red; every lit LED takes the zone's colour, blending into the next over
   the half step before it. Shift flash moved 5900 -> 6200 rpm (redline 6500).
-- Simulator: FEATURE TOUR source, a ~100 s scripted drive that shows every feature and presses
-  A / B itself (cold start, launch through 1st-3rd, braking past the limit, chicanes, the cooked
-  dialog, climb and descent, every page, record / mark / stop, notes + ack, SETTINGS, DTCs, engine
-  off, ignition off), then power-cycles and loops. Self-test runs one full loop.
+- Simulator: FEATURE TOUR source, a ~30 s scripted loop: boot, a pull to 3rd, two hard turns
+  (trail-braking in, power out, so the G dot moves diagonally), a descent and coolant at 108 C,
+  then it power-cycles and loops. Self-test runs one full loop.
 - README: gotchas section removed; HANDOFF.md added (full project context dump).
 
 ## v1.0.13

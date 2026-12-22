@@ -176,7 +176,7 @@ row by row by the sim self-test (§6).
 |---|---|---|
 | **A** (big) | Next page: DYNAMIC → MORE → ENGINE → RECORD → DYNAMIC. Refused (toast) while a P9 is unacknowledged. | **Home** (DYNAMIC), from any page |
 | **B** (small) | Acknowledge the top note. On RECORD: start a run (REC), or MARK if one is running. Elsewhere while recording with nothing to acknowledge: **MARK** (lap marker). | **Record** start/stop, from any page |
-| **A+B** held 0.8 s | **SETTINGS** (QUICK while moving). Refused while a P9 is unacknowledged. | |
+| **A+B** held 0.8 s | **SETTINGS**. Refused while a P9 is unacknowledged. | |
 
 - **During the splash:** any button skips it and does nothing else.
 - **Gauge dark** (AUTO START GAUGE off): any press only wakes it (see *Gauge power*).
@@ -208,22 +208,25 @@ Top level: VIEW RECORDINGS · ALTITUDE · RECORDING · DISPLAY · CAR · SYSTEM 
 
 | Section | Row | B tap | B hold |
 |---|---|---|---|
-| **VIEW RECORDINGS** | | opens the list of runs (newest first). B opens one; A / B page through nine charts: SUMMARY, SPEED, RPM, THROTTLE, BHP, MILEAGE, COOLANT, GRADE, G-G. A hold goes back | |
-| **ALTITUDE** (header: `NOW x M · REF y HPA · HOME/TRIM/STD`) | I'M HOME | sets the sea-level reference so here reads `kHomeElevationM` (9 m, the home elevation) | |
+| **VIEW RECORDINGS** | | opens the list of runs (newest first), each titled with its length and size (`RUN 0012 · 3.2 MIN · 45K`). In the list: A next, B opens a run, **B hold picks a run**; after the runs come DELETE PICKED (n) (when any are picked) and DELETE ALL RUNS (n). In a run: A / B page through nine charts: SUMMARY, SPEED, RPM, THROTTLE, BHP, MILEAGE, COOLANT, GRADE, G-G; **B hold arms DELETE THIS RUN**, a second B hold deletes it. A hold goes back | |
+| **ALTITUDE** (header: `NOW x M · REF y HPA · HOME/TRIM/STD`) | I'M HOME | sets the sea-level reference so here reads `kHomeElevationM` (the home elevation) | |
 | | TRIM | +10 m | −10 m |
 | | RESET TO STANDARD | arm | confirm (1013.25 hPa) |
-| **RECORDING** | STORAGE | free KB · ≈ hours · runs (export over USB) | |
+| **RECORDING** | STORAGE | row shows free KB · ≈ hours · runs; B opens the STORAGE page (below) | |
 | | LAP MARK | this run's marks (B tap while recording marks) | |
 | **DISPLAY** | BRIGHTNESS | brighter (5 steps) | dimmer |
 | | LED BRIGHTNESS | LOW / MID / HIGH (30 / 45 / 60 % perceived) | back |
 | | BUTTON HINTS | AUTO / ALWAYS / OFF | back |
 | **CAR** | RE-LEARN LEVEL | re-levels at the next 2 s of stillness | |
 | | G CUTOFF | +0.01 g (0.00–0.20, default 0.04; the G card reads 0.00 below it) | −0.01 g |
+| | LEARN GEARS | opens the gear learner: drive R, then 1st–5th; each gear is captured once rpm / speed holds within 3 % (1.5 s forward, 1 s reverse) and saved at once. A skips a gear, B redoes the last one, A hold goes back | clears this gear back to its default |
 | | RESET TRIP | resets the trip economy | |
 | | CLEAR FAULT CODES | arm | confirm: OBD Mode 04, toast CLEARED / ECU REFUSED / NO REPLY / NO ECU |
 | **SYSTEM** | ABOUT | version + build date → ECU → sensors | |
+| | SOURCE QR | shows a QR code to the GitHub repo (any button goes back) | |
+| | STORAGE | the STORAGE page, same as under RECORDING | |
 | | AUTO START GAUGE | ON→OFF: arm · OFF→ON: at once | confirm OFF |
-| | RESET SETTINGS | arm | confirm (keeps IMU cal, OBD bitrate, runs) |
+| | RESET SETTINGS | arm | confirm (keeps IMU cal, learned gears, OBD bitrate, runs) |
 | **REMAP** | | opens the REMAP page | |
 | **EXIT SETTINGS** | | closes SETTINGS | |
 
@@ -234,6 +237,14 @@ Top level: VIEW RECORDINGS · ALTITUDE · RECORDING · DISPLAY · CAR · SYSTEM 
   No coordinates are stored anywhere, only the elevation.
 - **Arm-and-hold confirm** (RESET TO STANDARD, RESET SETTINGS, CLEAR FAULT CODES, AUTO START GAUGE → OFF): B tap
   arms the row (red, `HOLD B` and a 3 s bar); B hold confirms; any other press, or 3 s, disarms.
+- **Deleting runs** uses the same pattern: DELETE PICKED / DELETE ALL RUNS arm on B and confirm on
+  B hold (`HOLD B AGAIN: DELETE n`); inside a run B hold arms (`HOLD B AGAIN: DELETE RUN 0012`, a red
+  bar over the chart) and a second B hold deletes. A tap undoes; 3 s disarms. The run being recorded
+  is never deleted (toast `RUN BUSY · NOT DELETED` / `STOP RECORDING FIRST`).
+- **STORAGE page:** the whole 4 MB flash as one stacked bar, smallest part on the left, largest on the
+  right. The legend lists every part largest first: firmware, spare for updates, settings, recordings,
+  free for runs (with the minutes of recording left) and boot + tables; the smallest parts merge into
+  OTHER when they don't fit. Any button goes back.
 - **Parked / QUICK (removed in v1.0.10):** the parked detector (ECU speed ≤ 5 km/h for 2 s, or the IMU
   at rest) is still computed, but no row is locked while moving and there is no QUICK list.
 - **Storage:** NVS namespace `gauge`, one key per setting, written ~1.5 s after the last change
@@ -300,7 +311,7 @@ These fail the build if broken:
 - a NaN/inf IMU sample (zero bad UI values);
 - §6 (v1.0.6): the button map table against `shell::resolve` and the legend words; the legend never
   uninvited on DYNAMIC; the settings registry and the 1-commit-per-burst store; QUICK and the
-  parked lockout; arm/disarm/confirm; the altimeter round trip (1008 hPa: I'M HOME 9 m, TRIM ±10 m,
+  parked lockout; arm/disarm/confirm; the altimeter round trip (1008 hPa: I'M HOME, TRIM ±10 m,
   RESET 43.8 m, a 600 hPa reading refused); AUTO START GAUGE off (stored at once, dark with zero
   strip pushes and LEDs off while Insights keep running, dark power-on with no splash or sweep,
   a wake press that does nothing else, the 30 s restart, P9 lighting it, ON restoring it); REMAP.

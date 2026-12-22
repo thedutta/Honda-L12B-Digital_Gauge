@@ -6,9 +6,9 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 ![The gauge installed on the A-pillar](Media/CGG.jpeg)
 
-*The gauge on the car (this photo was taken on an older firmware's splash screen).*
+*The gauge installed on the A-pillar.*
 
-**Status: firmware v1.0.14**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
+**Status: firmware v1.0.16**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
 [CHANGELOG.md](CHANGELOG.md)).
 
 - [How it's built](#how-its-built)
@@ -118,23 +118,50 @@ SETTINGS → CAR → CLEAR FAULT CODES clears them and the check-engine light (M
 
 ### Recorder
 Hold B on any page to start or stop recording; on RECORD a B tap starts a run, and while recording a
-B tap marks a lap. Samples are logged at 10 Hz to LittleFS and survive power cuts. The RECORD page
-shows the run clock, top and average speed, distance, peak bhp, peak G and 0–100. On the gauge,
-SETTINGS → VIEW RECORDINGS lists the runs and shows nine charts per run: SUMMARY, SPEED, RPM,
-THROTTLE, BHP, MILEAGE, COOLANT, GRADE and a G-G plot against your limit. Runs export over USB with
-`Dev/tools/brio_export.py` or the companion app. Format and protocol: [docs/RECORDING.md](docs/RECORDING.md).
+B tap marks a lap. Samples are logged at 10 Hz to LittleFS and survive power cuts; the 3260 KB
+recordings area holds about 3.3 hours. The RECORD page shows the run clock, top and average speed,
+distance, peak bhp, peak G and 0–100.
+
+- **VIEW RECORDINGS** (SETTINGS) lists the runs newest first, each with its length and size
+  (`RUN 0012 · 3.2 MIN · 45K`), and shows nine charts per run: SUMMARY, SPEED, RPM, THROTTLE, BHP,
+  MILEAGE, COOLANT, GRADE and a G-G plot against your limit.
+- **Deleting runs** on the gauge: one run (B hold inside it, B hold again to confirm), picked runs
+  (B hold on a run in the list picks it, then DELETE PICKED) or every run (DELETE ALL RUNS). B arms
+  a delete row and B hold confirms; a tap undoes it, and it disarms itself after 3 s.
+- **STORAGE** (SETTINGS → RECORDING or SYSTEM) draws the whole 4 MB flash as one stacked bar,
+  smallest part on the left, largest on the right, with a legend listing every part largest first:
+  firmware, spare for updates, settings, recordings, free space (with the minutes of recording it
+  holds) and boot + tables.
+- Runs export over USB with `Dev/tools/brio_export.py` or the companion app. Format and protocol:
+  [docs/RECORDING.md](docs/RECORDING.md).
 
 ### Settings (A+B)
-VIEW RECORDINGS · ALTITUDE (I'M HOME, trim, reset to standard) · RECORDING (storage, lap marks) ·
-DISPLAY (brightness, LED brightness, button hints) · CAR (re-learn IMU level, G cutoff, reset trip,
-clear fault codes) · SYSTEM (about, AUTO START GAUGE, reset settings) · REMAP (placeholder) · EXIT.
-Settings are stored in NVS and written in batches after the frame. Destructive rows arm on a tap and
-need a hold to confirm.
+| Section | Rows |
+|---|---|
+| VIEW RECORDINGS | the run list, charts and deleting runs (above) |
+| ALTITUDE | I'M HOME, TRIM, RESET TO STANDARD |
+| RECORDING | STORAGE, LAP MARK |
+| DISPLAY | BRIGHTNESS, LED BRIGHTNESS, BUTTON HINTS |
+| CAR | RE-LEARN LEVEL, G CUTOFF, LEARN GEARS, RESET TRIP, CLEAR FAULT CODES |
+| SYSTEM | ABOUT, SOURCE QR, STORAGE, AUTO START GAUGE, RESET SETTINGS |
+| REMAP | placeholder page |
+
+- **LEARN GEARS:** drive R, then 1st to 5th; each gear is captured once the rpm / speed ratio holds
+  steady and is saved at once. The gear card then shows R as well; R and 1st are told apart by the
+  IMU's push direction.
+- **SOURCE QR:** B shows a scannable QR code to this GitHub repo; any button goes back.
+- Settings are stored in NVS and written in batches after the frame. Destructive rows arm on a tap
+  and need a hold to confirm. RESET SETTINGS keeps the IMU calibration, learned gears and runs.
 
 ### Dark mode
 With AUTO START GAUGE off, the gauge stays dark at power-on (no splash, panel asleep, LEDs off)
 while OBD, the sensors, the notes and the recorder keep running. Any press lights it for 30 s, and a
 P9 note lights it for as long as it lasts.
+
+### Boot log
+Reset reasons and per-stage boot times are kept in RTC RAM, so they survive watchdog, panic and
+brown-out resets. The USB console command `boot` prints them ([HANDOFF.md](HANDOFF.md) has the
+procedure).
 
 ### Trust
 Wrong data is worse than no data: stale ECU data dims its cards instead of freezing them, gear and
@@ -156,12 +183,15 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.14_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.14_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.16_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.16_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings
-survive both. Building from source (`pio run -e brio_gauge -t upload`) and the `demo` and `sniffer`
+survive both.
+
+Flash layout (4 MB): an app slot of 772 KB (the ~672 KB firmware plus ~100 KB spare for updates), a
+3260 KB LittleFS area for recordings, and NVS for settings. Building from source (`pio run -e brio_gauge -t upload`) and the `demo` and `sniffer`
 builds are covered in [Dev/README.md](Dev/README.md). Every build that goes to the car gets a new
 `FW_VERSION`, a CHANGELOG entry and a git tag; `Dev/tools/make_release.py` builds the images.
 
@@ -172,9 +202,8 @@ After the first install, calibrate the IMU in the car: [docs/CAN_GUIDE.md](docs/
   Edge, Web Serial over USB, no install and no internet) to pull runs off the gauge and chart them,
   watch the ECU live, record live sessions and run the guided fuel-economy diagnosis.
 - **Simulator** ([Dev/sim/](Dev/sim/README.md)): the real firmware's UI, LED, button and settings code,
-  transpiled to JavaScript and running over a photo of the gauge. **Feature tour** plays a ~100 s
-  drive that shows every feature and presses the buttons itself (pages, recording, SETTINGS, notes,
-  the cooked dialog), then power-cycles and loops; there is also the scripted demo drive, manual
+  transpiled to JavaScript and running over a photo of the gauge. **Feature tour** plays a ~30 s
+  loop: boot, a pull to 3rd, two hard turns, a descent and a coolant note; there is also the scripted demo drive, manual
   sliders and fault injection. Build it from the repo root with `python Dev/sim/build_sim.py`; the output is
   `Dev/sim/dist/index.html` (open it in a browser). Every build also runs the self-test.
 
@@ -187,7 +216,7 @@ Brio_Gauge/
 │   ├── src/main.cpp     tasks and the main loop
 │   ├── release/         current factory + app images, SHA256SUMS.txt
 │   ├── sim/             browser simulator + self-test
-│   └── tools/           companion web app, brio_export.py, make_release.py, font baker, TFT_eSPI patch
+│   └── tools/           companion web app, brio_export.py, make_release.py, make_qr.py, font baker, TFT_eSPI patch
 ├── CAD/Build V2/        printed housing: STEP assembly + 3MF per part
 ├── Media/               photo of the installed gauge, UI reference reel (inspiration-theme.mp4)
 ├── docs/                design, wiring and reference docs (below)
@@ -197,7 +226,7 @@ Brio_Gauge/
 ## Docs
 | Doc | What's in it |
 |---|---|
-| [HANDOFF.md](HANDOFF.md) | Working context dump: hardware and car facts, build / flash / sim commands, release rules, open ideas |
+| [HANDOFF.md](HANDOFF.md) | Working context dump: hardware and car facts, build / flash / sim commands, partitions, boot log, release rules, open ideas |
 | [CHANGELOG.md](CHANGELOG.md) | Every firmware version, newest first |
 | [docs/UX_SPEC.md](docs/UX_SPEC.md) | Pages, cards, smart ranking, priority ladder, LED bar, buttons, SETTINGS, dark mode |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Firmware modules, tasks, data flow, settings store, boot, storage |

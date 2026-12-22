@@ -5,7 +5,8 @@
 # 'littlefs' -> Recorder must call LittleFS.begin(fmt, "/littlefs", n, "littlefs").
 nvs,      data, nvs,      0x9000,   0x5000,
 otadata,  data, ota,      0xe000,   0x2000,
-app0,     app,  ota_0,    0x10000,  0x280000,
-littlefs, data, spiffs,   0x290000, 0x160000,
-# app0  = 2.5 MB firmware
-# littlefs = 1.375 MB for run_XXXX.bin recordings (~ hours at 50 Hz)
+app0,     app,  ota_0,    0x10000,  0xC1000,
+littlefs, data, spiffs,   0xD1000,  0x32F000,
+# app0  = 772 KB: the v1.0.16 firmware (~672 KB) + ~100 KB spare for updates. A build that outgrows it
+#         fails the size check; grow app0 (and move littlefs) then, which wipes recordings.
+# littlefs = 3260 KB for run_XXXX.bin recordings (~3.3 h at 10 Hz, 280 B/s)

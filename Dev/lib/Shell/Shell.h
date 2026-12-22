@@ -34,9 +34,9 @@ enum ShellAct : uint8_t {
     ACT_NONE = 0, ACT_SKIP_SPLASH, ACT_WAKE,
     ACT_NEXT_PAGE, ACT_HOME, ACT_ACK, ACT_MARK, ACT_REC, ACT_SETTINGS, ACT_REFUSE,
     ACT_S_NEXT, ACT_S_BACK, ACT_S_CLOSE, ACT_S_ENTER, ACT_S_RUN, ACT_S_UP, ACT_S_DOWN,
-    ACT_S_ARM, ACT_S_CONFIRM, ACT_S_DISARM, ACT_S_INFO, ACT_S_LOCKED,
+    ACT_S_ARM, ACT_S_CONFIRM, ACT_S_DISARM, ACT_S_INFO, ACT_S_LOCKED, ACT_S_QR, ACT_QR_CLOSE, ACT_S_STORAGE, ACT_STORE_CLOSE,
     ACT_COOKED_NEXT, ACT_COOKED_SAVE, ACT_COOKED_NOPE,
-    ACT_V_NEXT, ACT_V_OPEN, ACT_V_BACK, ACT_V_CHART, ACT_V_PREV,
+    ACT_V_NEXT, ACT_V_OPEN, ACT_V_BACK, ACT_V_CHART, ACT_V_PREV, ACT_V_SELECT, ACT_V_ARM, ACT_V_DISARM, ACT_V_DELETE,
     ACT_L_SKIP, ACT_L_REDO, ACT_L_FORGET, ACT_L_BACK, ACT_COUNT
 };
 
@@ -44,7 +44,13 @@ enum ShellAct : uint8_t {
 enum ShellFx : uint8_t { FX_NONE = 0, FX_REC_TOGGLE, FX_REC_MARK, FX_LEVEL_IMU, FX_STORE_CLEAR,
                         FX_RUNS_LIST,   // VIEW RECORDINGS opened: main fills ui::runList*
                         FX_RUN_OPEN,    // a run picked: main loads shell::viewRun() into ui::trace*
-                        FX_CLEAR_DTC }; // CLEAR FAULT CODES confirmed: main asks the OBD task (Mode 04)
+                        FX_CLEAR_DTC,   // CLEAR FAULT CODES confirmed: main asks the OBD task (Mode 04)
+                        FX_RUN_DELETE,  // delete shell::viewRun(), then reload the list
+                        FX_RUNS_DELETE, // delete every run with shell::viewPicked(i), then reload
+                        FX_RUNS_DELETE_ALL,
+                        FX_STORAGE };   // STORAGE page opened: main fills ui::setStorage()
+// VIEW RECORDINGS list items: the runs, then (if any are picked) DELETE PICKED, then DELETE ALL
+enum ViewItem : uint8_t { VI_RUN = 0, VI_DEL_PICKED, VI_DEL_ALL };
 
 enum SetSection : uint8_t { SEC_TOP = 0, SEC_ALT, SEC_REC, SEC_DISP, SEC_CAR, SEC_SYS, SEC_QUICK, SEC_COUNT };
 
@@ -54,7 +60,7 @@ enum SetRow : uint8_t {
     ROW_STORAGE, ROW_LAP,                                                // RECORDING
     ROW_BRIGHT, ROW_LEDB, ROW_HINTS,                                     // DISPLAY
     ROW_LEVEL, ROW_GCUT, ROW_GEARS, ROW_TRIP, ROW_CLRDTC,                // CAR
-    ROW_ABOUT, ROW_AUTOON, ROW_RESET,                                    // SYSTEM
+    ROW_ABOUT, ROW_QR, ROW_AUTOON, ROW_RESET,                            // SYSTEM
     ROW_COUNT
 };
 enum ViewMode : uint8_t { VIEW_NONE = 0, VIEW_LIST, VIEW_RUN };
@@ -97,6 +103,13 @@ uint8_t viewMode();
 int     viewSel();                         // index into ui::runList
 uint16_t viewRun();                        // the run number picked
 int     viewChart();
+int     viewItems();                       // list rows: runs + delete rows
+uint8_t viewItemKind(int i);               // ViewItem
+bool    viewPicked(int i);                 // run i is picked for DELETE PICKED (B hold toggles)
+int     viewPickedCount();
+bool    viewArmed();                       // a delete is armed: the next B hold confirms
+bool    storageOpen();
+void    viewAfterDelete();                 // main.cpp: runs deleted and the list reloaded                     // RECORDING > STORAGE: the flash usage page (any button closes)
 // LEARN GEARS (inside SETTINGS → CAR): step 0 = R, 1..5 = gears, 6 = done
 bool    learnOpen();
 int     learnStep();
@@ -118,6 +131,7 @@ int     selected();
 uint8_t selectedRow();
 bool    armed();
 uint32_t armedMs();                        // when it was armed
+bool    qrOpen();                     // SYSTEM > SOURCE QR: the repo QR is on screen (any button closes it)
 int     aboutPage();                       // 0..2: ABOUT's B pages through its lines
 uint8_t rowKind(uint8_t r);
 bool    rowParkedOnly(uint8_t r);

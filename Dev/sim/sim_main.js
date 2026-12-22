@@ -80,8 +80,19 @@ const Sim = (() => {
       case FX_LEVEL_IMU: ui.toast('DEMO · NO IMU', now); break;
       case FX_CLEAR_DTC: ui.toast('DEMO · NO ECU', now); break;
       case FX_STORE_CLEAR: h.store = {}; break;
-      case FX_RUNS_LIST: {                // SIM ONLY: three made-up runs (no flash in the browser)
-        ui.runListClear(); [[12, 168000], [11, 41000], [10, 6200]].forEach(([r, b]) => ui.runListAdd(r, b)); break; }
+      case FX_RUNS_LIST: simRunList(); break;   // SIM ONLY: made-up runs (no flash in the browser)
+      case FX_STORAGE: {                  // SIM ONLY: plausible flash numbers
+        if (!h.simRuns) simRunList(); const st = StorageInfo(); const used = h.simRuns.reduce((a, r) => a + r[1], 0);
+        st.flashKB = 4096; st.appSlotKB = 772; st.fwKB = 672; st.nvsKB = 20; st.nvsUsedB = 1920;
+        st.fsKB = 3260; st.fsUsedKB = 16 + Math.ceil(used / 1024); st.recKB = Math.ceil(used / 1024);
+        st.runs = h.simRuns.length; st.fsOk = true; ui.setStorage(st); break; }
+      case FX_RUN_DELETE: { const r = shell.viewRun(); h.simRuns = h.simRuns.filter((x) => x[0] !== r);
+        simRunList(); shell.viewAfterDelete(); ui.toast('RUN DELETED', now); break; }
+      case FX_RUNS_DELETE: { const pick = []; for (let i = 0; i < ui.runListCount(); i++) if (shell.viewPicked(i)) pick.push(ui.runListRun(i));
+        h.simRuns = h.simRuns.filter((x) => !pick.includes(x[0])); simRunList(); shell.viewAfterDelete();
+        ui.toast(pick.length + (pick.length === 1 ? ' RUN' : ' RUNS') + ' DELETED', now); break; }
+      case FX_RUNS_DELETE_ALL: { const n = h.simRuns.length; h.simRuns = []; simRunList(); shell.viewAfterDelete();
+        ui.toast(n + (n === 1 ? ' RUN' : ' RUNS') + ' DELETED', now); break; }
       case FX_RUN_OPEN: {                 // SIM ONLY: a synthetic run — launch, corners, brake
         const run = shell.viewRun(), N = ui.traceMax(); ui.traceBegin(run);
         let pk = { kmh: 0, rpm: 0, lat: 0, acc: 0, brk: 0 };
@@ -167,28 +178,22 @@ const Sim = (() => {
     if (m.gradePct !== undefined) Telemetry.writePitch(Math.sin(Math.atan(m.gradePct / 100)), true);
   }
 
-  // ── SIM ONLY: feature tour — a ~100 s scripted drive that shows every feature, presses the
-  // buttons itself (pages, record, marks, SETTINGS, the cooked dialog), injects notes, then
-  // power-cycles and loops. Times in s from power-on.
-  const TOUR_S = 100;
+  // ── SIM ONLY: feature tour — a ~30 s scripted drive: boot, a pull to 3rd, two hard turns,
+  // a descent, coolant at 108 C; then it power-cycles and loops. Times in s from power-on.
+  const TOUR_S = 30;
   const tour = { t0: 0, restart: false, faults: new Set(), m: null };
-  const TOUR_PRESS = [            // [t s, buttons, ms held]: tap 120, hold 900 (> BTN_LONG_MS), both 1000 (> BTN_BOTH_MS)
-    [41.8, 'B', 120], [42.5, 'B', 120], [43.2, 'B', 120], [44.0, 'B', 900],        // how cooked? pick 8, save
-    [60.0, 'A', 120], [62.5, 'A', 120], [65.0, 'A', 120],                          // MORE, ENGINE, RECORD
-    [66.5, 'B', 120], [68.5, 'B', 120], [70.5, 'B', 900], [72.5, 'A', 900],         // record, mark, stop, home
-    [80.0, 'B', 120],                                                               // ack the note
-    [82.0, 'AB', 1000], [84.0, 'A', 120], [85.0, 'A', 120], [86.5, 'AB', 1000],     // SETTINGS: browse, close
-  ];
+  const TOUR_PRESS = [];          // [t s, 'A' | 'B' | 'AB', ms held]: the short tour presses nothing
   const TOUR_PHASES = [
-    [5, 'power on: dutta splash + LED sweep'], [8, 'cold idle: LED 8 blue'], [11, 'cold free-rev: early shift flash'],
-    [15, 'warming up'], [26.5, 'full-throttle launch: 1st, 2nd, 3rd, shift flashes'], [29.5, 'hard brake past the limit'],
-    [40.4, 'chicanes: G dial + limit rings'], [41, 'pothole spike: how cooked?'], [45.5, 'rate it, save it'],
-    [53, 'grade climb'], [59, 'descent, fuel cut'], [66, 'A: MORE, ENGINE, RECORD pages'], [72.5, 'B: record, mark, stop'],
-    [76, 'A hold: home'], [82, 'notes: VOLTAGE LOW + coolant, B acks'], [88, 'A+B: SETTINGS'], [92, 'DTC note, slowing down'],
-    [95, 'idle'], [98, 'engine off, ignition on'], [100, 'ignition off: ECU lost'],
+    [5, 'power on: dutta splash + LED sweep'], [12.5, 'pull to 3rd: rev bar zones + shift flashes'],
+    [14, 'hard brake'], [19, 'two hard turns: G dial + limit rings'], [24, 'descent: grade, fuel cut'],
+    [30, 'coolant 108 C: note'],
   ];
   function tourT() { return (millis() - tour.t0) / 1000; }
   function tourPhase(t) { for (const [e, l] of TOUR_PHASES) if (t < e) return l; return 'restarting'; }
+  function simRunList() {
+    if (!h.simRuns) h.simRuns = [[12, 168000], [11, 41000], [10, 6200]];
+    ui.runListClear(); h.simRuns.forEach(([r, b]) => ui.runListAdd(r, b));
+  }
   function startTour() {
     h.source = 'tour'; tour.restart = false; tour.faults.clear();
     setup(); tour.t0 = millis() - 1500;   // t counts from power-on
@@ -204,35 +209,28 @@ const Sim = (() => {
     if (t >= TOUR_S) { tour.restart = true; return; }
     const R = vehicle.kGearRpmPerKmh, u = (a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
     let v = 0, g = 0, rpm = 800, thr = 11, lon = 0, lat = 0, grade = 0, can = true;
-    const ect = t < 11 ? 45 : 45 + 43 * u(11, 15);
-    if (t < 8) { /* splash, then idle */ }
-    else if (t < 11) { const k = Math.sin(Math.PI * u(8, 11)); rpm = 800 + 3600 * k; thr = 11 + 45 * k; }
-    else if (t < 15) { /* idle, warming */ }
-    else if (t < 18.5) { g = 1; v = 44 * Math.pow(u(15, 18.5), 0.85); lon = 0.38; thr = 100; }
-    else if (t < 18.8) { v = 44; lon = 0; thr = 11; rpm = 4200; }
-    else if (t < 23.8) { g = 2; v = 44 + 40 * u(18.8, 23.8); lon = 0.26; thr = 100; }
-    else if (t < 24.1) { v = 84; thr = 11; rpm = 4400; }
-    else if (t < 26.5) { g = 3; v = 84 + 18 * u(24.1, 26.5); lon = 0.18; thr = 100; }
-    else if (t < 29.5) { g = 3; v = 102 - 50 * u(26.5, 29.5); lon = -0.62; }
-    else if (t < 40.4) { g = 3; v = 55 + 5 * Math.sin(t); lat = 0.58 * Math.sin(2 * Math.PI * (t - 29.5) / 2.6); thr = 45; }
-    else if (t < 40.7) { g = 3; v = 52; lat = 2.2; thr = 30; }
-    else if (t < 45.5) { g = 3; v = 50; thr = 25; }
-    else if (t < 53) { g = 4; v = 55; grade = 12 * u(45.5, 47.5); thr = 75; }
-    else if (t < 59) { g = 4; v = 58; grade = -10 * u(53, 54.5); }
-    else if (t < 63) { g = 4; v = 58 + 30 * u(59, 63); thr = 60; lon = 0.12; }
-    else if (t < 88) { g = 5; v = 88 + 2 * Math.sin(t / 3); thr = 18; }
-    else if (t < 92) { v = 88 * (1 - u(88, 92)); g = v > 50 ? 5 : v > 22 ? 3 : 0; lon = -0.3; }
-    else if (t < 95) { /* idle */ }
-    else if (t < 98) { rpm = 0; }
-    else { rpm = 0; can = false; }
+    const ect = 88;
+    if (t < 5) { /* splash, warm idle */ }
+    else if (t < 8) { g = 1; v = 44 * Math.pow(u(5, 8), 0.85); lon = 0.4; thr = 100; }
+    else if (t < 8.25) { v = 44; thr = 11; rpm = 4400; }
+    else if (t < 11.2) { g = 2; v = 44 + 40 * u(8.25, 11.2); lon = 0.3; thr = 100; }
+    else if (t < 11.45) { v = 84; thr = 11; rpm = 4600; }
+    else if (t < 12.5) { g = 3; v = 84 + 11 * u(11.45, 12.5); lon = 0.2; thr = 100; }
+    else if (t < 14) { g = 3; v = 95 - 40 * u(12.5, 14); lon = -0.62; }
+    else if (t < 19) {                                   // left, then right: trail-brake in, power out
+      const p = ((t - 14) % 2.5) / 2.5;
+      g = 3; lat = 0.56 * Math.sin(2 * Math.PI * (t - 14) / 5);
+      lon = p < 0.5 ? -0.32 * (1 - 2 * p) : 0.22 * (2 * p - 1);
+      v = 55 - 6 * Math.sin(Math.PI * p); thr = p < 0.5 ? 11 : 30 + 60 * (2 * p - 1); }
+    else if (t < 24) { g = 4; v = 58; grade = -10 * u(19, 20); }
+    else { g = 4; v = 60; thr = 20; }
     if (g) rpm = Math.max(g === 1 ? 2600 : 1100, v * R[g - 1]);
     const yaw = v > 5 ? lat * 9.81 / (v / 3.6) * 57.3 : 0;
     const map = rpm === 0 ? 100 : (thr <= 11 && rpm > 1400 && v > 10 ? 22 : 25 + 0.73 * thr);
     tour.m = Object.assign({}, h.manual, { rpm, speedKmh: v, throttlePct: thr, loadPct: Math.min(100, 15 + thr * 0.85), mapKpa: map,
       coolantC: ect, latG: lat, longG: lon, yawDps: yaw, gradePct: grade, canOk: can, dtcCount: 0, mil: false, batteryV: rpm ? 14.1 : 12.5 });
     tour.faults.clear();
-    if (t >= 73 && t < 82) { tour.faults.add('volt122'); tour.faults.add('ect108'); }
-    if (t >= 88 && t < 94) tour.faults.add('dtc2');
+    if (t >= 24) tour.faults.add('ect108');
     writeManual(now, tour.m);
   }
 
