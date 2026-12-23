@@ -4,6 +4,31 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.19
+
+- Rev bar: no more stray green LEDs 2-3 above the lit ones. The NeoPixel library sent the LED data from
+  an RMT refill interrupt that CAN interrupts could delay. `lib/RevLed/Ws2812.cpp` now sends the
+  ~240 us frame itself, timed on the CPU cycle counter with interrupts held off, so nothing can break
+  it up. The NeoPixel library is no longer used.
+- SETTINGS > CAR > ELECTRICAL LOAD (replaces LEARN GEARS): parked and idling, B averages 6 s with all
+  loads off, then 6 s with one load on, and shows ECU volts, idle rpm, load %, MAP and fuel L/h for
+  both and the change. An average that sees the car move or the engine stop is dropped. B on the result
+  measures another load against the same baseline; B hold takes a new baseline.
+- Gears are fixed ratios, best fit within 8 %, no IMU: R 137, 1st 140.5 (measured with the old learner),
+  2nd 74, 3rd 49, 4th 37, 5th 30.5. LEARN GEARS and the stored learned ratios are gone.
+- Live mileage is unsmoothed: instant km/L from this moment's fuel flow, and the card shows it as is.
+- VIEW RECORDINGS: six pages per run. SUMMARY, then DRIVE (speed, rpm, throttle, power), FORCES
+  (lateral g, long g, yaw, grade), ENGINE (coolant, intake, MAP, load), ECONOMY (mileage, fuel L/h,
+  gear, timing) with four lines each in orange, sky blue, green and magenta, each on its own scale
+  (left axis numbers = line 1, right = line 2), time along the bottom, and a 2x4 legend with each
+  line's colour, name, range and unit. Then G-G. Runs now chart 16 channels (yaw, intake, MAP, load,
+  fuel, timing and gear are new).
+- Boot: twice the particles (~1,400) in four oranges, swirling in (the swirl unwinds as each lands)
+  and turning white once landed. Assembly, the backlight ramp and the LED rev blip are 1.5x slower
+  (assembly 2.7 s, splash 5.4 s). The scan line is red and wipes 1.5x the word's height.
+- HOW COOKED ARE YOU?: 1 to 5 (1 CAN DRIVE AWAY, 3 CAN DRIVE, 5 CAN'T), starting at 1. B up, B hold down,
+  both wrap round; A submits; the button hints chip is always shown on it.
+
 ## v1.0.18
 
 - Faster rpm for the rev bar: rpm is asked between every other OBD request and each reading is

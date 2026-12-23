@@ -8,7 +8,7 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 *The gauge installed on the A-pillar.*
 
-**Status: firmware v1.0.18**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
+**Status: firmware v1.0.19**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
 [CHANGELOG.md](CHANGELOG.md)).
 
 - [How it's built](#how-its-built)
@@ -62,10 +62,11 @@ screen. How the code is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 LED and button spec: [docs/UX_SPEC.md](docs/UX_SPEC.md).
 
 ### Boot
-The word "dutta" in a heavy slanted face assembles from ~700 orange particles that fly in from past
-the screen edges and turn white as they land, while the backlight ramps up with them. It holds for 2 s
-with a red split shadow, a green scan line and the odd glitch, then the view dives into the gap between
-the two t's and the gauge grows out of it (4.5 s in all; any button skips it). The LED bar runs in step:
+The word "dutta" in a heavy slanted face assembles from ~1,400 particles in mixed oranges that swirl in
+from past the screen edges and turn white once they land, while the backlight ramps up with them (2.7 s).
+It holds for 2 s with a red split shadow, a red scan line wiping across the middle and the odd glitch,
+then the view dives into the gap between the two t's and the gauge grows out of it (5.4 s in all; any
+button skips it). The LED bar runs in step:
 a rev blip as the particles fly in, a red flash as the word lands, calm white through the hold, then
 it splits from the centre with an orange edge on the dive.
 
@@ -86,12 +87,13 @@ A tap cycles **DYNAMIC → MORE → ENGINE → RECORD**; A hold goes home to DYN
   you near the limit, red rings build in a cone on the side you push toward; past it they flash.
   Readings are live (no smoothing) with a configurable G CUTOFF. Without ECU speed, accel/brake G
   can't be corrected for slope and the header says NC GRADE. Pull more than 2 g and it asks
-  HOW COOKED ARE YOU? (1–10).
+  HOW COOKED ARE YOU?: 1 CAN DRIVE AWAY · 3 CAN DRIVE · 5 CAN'T, starting at 1; B up, B hold
+  down (both wrap round), A submits, button hints shown.
 - **GRADE:** road grade from gyro-fused pitch, drawn as a tilting horizon (the line exaggerated so
   a few degrees read at a glance), with the barometric altitude on bigger sizes. It needs ECU speed,
   since a hill and acceleration look the same to an IMU alone.
 - **ALTITUDE:** barometric altitude, climb rate and a trend line; I'M HOME sets the reference.
-- **LIVE MILEAGE:** instant km/L from a speed-density fuel model (MAP, rpm, IAT, E20), plus the trip
+- **LIVE MILEAGE:** instant km/L (unsmoothed) from a speed-density fuel model (MAP, rpm, IAT, E20), plus the trip
   average; ENGINE OFF / IGNITION ON when the ECU is up but the engine isn't turning.
 - **BHP:** live power from calculated load × the L12B torque curve × rpm, as a 0–88 bhp slider.
 - **TEMPS:** coolant, intake, cabin and voltage.
@@ -123,8 +125,12 @@ recordings area holds about 3.3 hours. The RECORD page shows the run clock, top 
 distance, peak bhp, peak G and 0–100.
 
 - **VIEW RECORDINGS** (SETTINGS) lists the runs newest first, each with its length and size
-  (`RUN 0012 · 3.2 MIN · 45K`), and shows nine charts per run: SUMMARY, SPEED, RPM, THROTTLE, BHP,
-  MILEAGE, COOLANT, GRADE and a G-G plot against your limit.
+  (`RUN 0012 · 3.2 MIN · 45K`), and shows six pages per run: SUMMARY, then four chart pages
+  of four related lines each, DRIVE (speed, rpm, throttle, power), FORCES (lateral and long g, yaw,
+  grade), ENGINE (coolant, intake, MAP, load) and ECONOMY (mileage, fuel L/h, gear, timing), then a
+  G-G plot against your limit. Each line has its own colour and scale; the left axis numbers belong to
+  the first line, the right to the second, and a 2x4 legend under the chart gives every line's colour,
+  name, range and unit. Time runs along the bottom.
 - **Deleting runs** on the gauge: one run (B hold inside it, B hold again to confirm), picked runs
   (B hold on a run in the list picks it, then DELETE PICKED) or every run (DELETE ALL RUNS). B arms
   a delete row and B hold confirms; a tap undoes it, and it disarms itself after 3 s.
@@ -142,16 +148,20 @@ distance, peak bhp, peak G and 0–100.
 | ALTITUDE | I'M HOME, TRIM, RESET TO STANDARD |
 | RECORDING | STORAGE, LAP MARK |
 | DISPLAY | BRIGHTNESS, LED BRIGHTNESS, BUTTON HINTS |
-| CAR | RE-LEARN LEVEL, G CUTOFF, LEARN GEARS, RESET TRIP, CLEAR FAULT CODES |
+| CAR | RE-LEARN LEVEL, G CUTOFF, ELECTRICAL LOAD, RESET TRIP, CLEAR FAULT CODES |
 | SYSTEM | ABOUT, SOURCE QR, STORAGE, AUTO START GAUGE, RESET SETTINGS |
 | REMAP | placeholder page |
 
-- **LEARN GEARS:** drive R, then 1st to 5th; each gear is captured once the rpm / speed ratio holds
-  steady and is saved at once. The gear card then shows R as well; R and 1st are told apart by the
-  IMU's push direction.
+- **ELECTRICAL LOAD:** what one electrical load costs at idle. Parked with the engine idling, B averages
+  6 s with the loads off, then you switch one on (headlights, blower, demister) and B averages again.
+  The page shows both and the change in ECU volts, idle rpm, load, MAP and fuel flow (L/h). An average
+  that sees the car move or the engine stop is thrown away. B measures another load against the same
+  baseline; B hold takes a new baseline.
+- **Gears** are fixed ratios (rpm per km/h, `vehicle_profile.h`): R 137, 1st 140.5, 2nd 74, 3rd 49,
+  4th 37, 5th 30.5. The gear card shows the closest fit within 8 %.
 - **SOURCE QR:** B shows a scannable QR code to this GitHub repo; any button goes back.
 - Settings are stored in NVS and written in batches after the frame. Destructive rows arm on a tap
-  and need a hold to confirm. RESET SETTINGS keeps the IMU calibration, learned gears and runs.
+  and need a hold to confirm. RESET SETTINGS keeps the IMU calibration and runs.
 
 ### Dark mode
 With AUTO START GAUGE off, the gauge stays dark at power-on (no splash, panel asleep, LEDs off)
@@ -183,8 +193,8 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.18_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.18_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.19_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.19_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings

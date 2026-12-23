@@ -2,7 +2,7 @@
 
 A single place to pick this project up cold: what it is, where everything lives, how to build, flash
 and test it, what was decided and why, and the facts about the car and the hardware.
-State as of **firmware v1.0.18** (December 2026). README.md is the public overview; this file is the
+State as of **firmware v1.0.19** (December 2026). README.md is the public overview; this file is the
 working context.
 
 ---
@@ -39,14 +39,17 @@ flash) · CAN TX 7 / RX 20 · WS2812 DIN 10 · buttons A 5, B 6 (interrupt drive
   as it lands; requests are capped at one per 16 ms (~66 req/s). Measured: rpm 34-37 Hz, usually
   <= 34 ms apart, almost no misses. Uncapped it reached 450 req/s and the extra CAN interrupts made the
   WS2812 data glitch (top LEDs flickering), so keep the cap. Console `rpm` shows the live numbers.
+  Since v1.0.19 the LEDs no longer use the NeoPixel library (its RMT refill interrupt could be delayed
+  by CAN interrupts, which left stray green LEDs above the bar): `lib/RevLed/Ws2812.cpp` bit-bangs the
+  ~240 us frame against the CPU cycle counter with interrupts held off. The sim stubs it.
 - Stored DTCs read and cleared on 2026-12-21: **P0108** (MAP circuit high) and **P2649** (VTEC/rocker
   arm actuator circuit high). The check-engine light **never** came on; warm idle MAP reads a healthy
   ~38 kPa. Most likely old/transient (e.g. a connector disturbed at the last service). Watch whether
   they come back.
 - Fuel economy: ~17 km/L highway, ~8.5 km/L in heavy city traffic. Considered normal; closed.
-- **Gear ratios** (rpm per km/h, `vehicle_profile.h`), from road notes (shifting at the old 5,900 flash
-  at ~42 / ~80 / ~120 km/h): 1st 140, 2nd 74, 3rd 49, 4th 37*, 5th 30.5*, R 140 (*inferred).
-  SETTINGS → CAR → LEARN GEARS overrides any of them; R vs 1st is decided by the IMU's push direction.
+- **Gear ratios** (rpm per km/h, `vehicle_profile.h`), fixed since v1.0.19: R 137 and 1st 140.5
+  (measured with the old LEARN GEARS), 2nd 74, 3rd 49, 4th 37, 5th 30.5 (road notes, confirmed on the
+  gear card). The gear is the best fit within 8 %, nothing else (no IMU); R and 1st sit 2.5 % apart.
 - Measured grip (G dial limits, `vehicle_profile.h`): lateral peak ~0.5 g (driver backing off at tyre
   squeal, not the car's limit; a Brio on eco tyres holds ~0.75-0.85 g), brake limit set to 0.55 g.
   Parametric: update after new tyres/suspension.
@@ -136,8 +139,10 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   (https://claude.ai/artifact/U2hvNsP4pJ3LEjEaMMSCZz); the live version id is in `sim/artifact.json`.
 
 ## 8. Firmware behaviour (where to look)
-- **Boot** (`Ui.cpp` splash, `theme::kSplash*`): "dutta" assembles from ~700 particles while the
-  backlight fades in, holds 2 s, dives between the t's into the cluster (4.5 s). LED bar runs in step.
+- **Boot** (`Ui.cpp` splash, `theme::kSplash*`): "dutta" assembles from ~1,400 particles in four
+  oranges that swirl in (the path turns about the word's centre and unwinds as each lands) and go white
+  once landed, while the backlight fades in (2.7 s); holds 2 s with a red scan line wiping 1.5x the
+  word's height; dives between the t's into the cluster (5.4 s). LED bar runs in step.
   Splash clock starts at the first drawn frame. Integer-only renderer (~0.7 ms draw per 40-row strip).
 - **Pages**: A cycles DYNAMIC → MORE → ENGINE → RECORD; A hold = home; A+B = SETTINGS.
   DYNAMIC is smart-ranked (always on): cards score importance, top = hero, next two = column, rest go
@@ -148,7 +153,8 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   mode after 5 min under 3000. P9 alert = whole bar breathes red.
 - **G card**: no smoothing, 0.04 g noise floor (G CUTOFF setting), limit ellipse from
   `kGPeakLat/kGPeakAccel/kGLimBrake` + margin, red rings near the limit. Without ECU speed, accel/brake
-  G is not slope-corrected ("NC GRADE"). >2 g opens HOW COOKED ARE YOU? (1-10).
+  G is not slope-corrected ("NC GRADE"). >2 g opens HOW COOKED ARE YOU? (1-5: 1 CAN DRIVE AWAY, 3 CAN DRIVE, 5
+  CAN'T; starts at 1; B up, B hold down, both wrap; A submits; `shell askHowCookedAreYou1to5()`).
 - **Grade**: gyro-fused pitch; requires ECU speed, shows nothing without it (wrong data << no data).
 - **Notes**: priority ladder P9..P0 in `Insights.cpp` (coolant, voltage, trims, DTCs with codes, …).
 - **Settings** (`Shell.cpp`: `rowAt` / `rowName` / `rowHint`; drawn in `Ui.cpp`): NVS via `SettStore`,
@@ -156,9 +162,11 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   - ALTITUDE: I'M HOME, TRIM, RESET TO STANDARD.
   - RECORDING: STORAGE, LAP MARK.
   - DISPLAY: BRIGHTNESS, LED BRIGHTNESS, BUTTON HINTS.
-  - CAR: RE-LEARN LEVEL, G CUTOFF, LEARN GEARS, RESET TRIP, CLEAR FAULT CODES (Mode 04, arm + hold B).
+  - CAR: RE-LEARN LEVEL, G CUTOFF, ELECTRICAL LOAD, RESET TRIP, CLEAR FAULT CODES (Mode 04, arm + hold B).
+    ELECTRICAL LOAD (`shell` `EL_*` steps, `ui drawEload`): 6 s idle averages of ECU volts, rpm, load,
+    MAP and fuel L/h with loads off, then on; an average is dropped if the car moves or the engine stops.
   - SYSTEM, in this order: ABOUT, SOURCE QR, STORAGE, AUTO START GAUGE (off = dark mode), RESET
-    SETTINGS (keeps IMU cal, gears, runs). `rowAt(SEC_SYS, i)` maps it from a small table, since
+    SETTINGS (keeps IMU cal and runs). `rowAt(SEC_SYS, i)` maps it from a small table, since
     STORAGE is shared with RECORDING.
 - **STORAGE page**: B on a STORAGE row → `ACT_S_STORAGE` → `FX_STORAGE`; `main.cpp loadStorage()` fills
   `ui::StorageInfo` (flash size, app slot, firmware size, NVS size/used, LittleFS size/used, recordings
@@ -167,7 +175,10 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   legend runs out of room. Any button closes it (`ACT_STORE_CLOSE`).
 - **VIEW RECORDINGS**: `main.cpp` fills the run list (`ui::runListAdd(run, bytes)`, newest first) on
   `FX_RUNS_LIST` and one run's charts on `FX_RUN_OPEN`. Titles show length and size
-  (`RUN 0012 · 3.2 MIN · 45K`, from the file size: 16 B header + 28 B per sample). 9 charts per run.
+  (`RUN 0012 · 3.2 MIN · 45K`, from the file size: 16 B header + 28 B per sample). 6 pages per run:
+  SUMMARY, DRIVE, FORCES, ENGINE, ECONOMY, G-G. `main.cpp traceSample` buckets 16 channels
+  (`ui::TraceCh`, `ui::traceSet`) to 200 points; `Ui.cpp kPageCh` picks 4 per page, `kTc*` tables give
+  each channel's name, unit, scale rule and decimals.
 - **Run deletion**: `shell::resolveViewer` maps buttons to `ACT_V_*` actions: in the list, B hold on a
   run is `ACT_V_SELECT` (pick, bitmask `s_viewPick`); the rows after the runs are DELETE PICKED (when
   any are picked) and DELETE ALL RUNS, where B is `ACT_V_ARM` and B hold `ACT_V_DELETE`. Inside a run,

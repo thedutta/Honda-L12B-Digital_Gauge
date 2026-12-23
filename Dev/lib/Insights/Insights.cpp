@@ -101,43 +101,19 @@ void ackTop() {
 }
 
 // ── gear: best fit, then 0.5 s of agreement before it is shown ──────────────
-// Which way the car is going, for R vs 1st (their ratios can sit within a few %): speed
-// rising while the IMU feels a push backwards = reversing. 0 = not known yet (after a stop).
-static int8_t   s_dir = 0;
-static float    s_prevKmh = 0.0f, s_dvdt = 0.0f;
-static uint32_t s_prevKmhMs = 0, s_movingMs = 0;
-int8_t direction() { return s_dir; }
-static void updateDirection(const TelemetryData& d, uint32_t now) {
-    if (!s_prevKmhMs) { s_prevKmh = d.speedKmh; s_prevKmhMs = now; }
-    if (now - s_prevKmhMs >= 100) {
-        float dv = (d.speedKmh - s_prevKmh) * 1000.0f / (now - s_prevKmhMs);   // km/h per s
-        s_dvdt += 0.35f * (dv - s_dvdt);
-        s_prevKmh = d.speedKmh; s_prevKmhMs = now;
-    }
-    if (d.speedKmh >= 1.0f) s_movingMs = now;
-    else if (now - s_movingMs > 1000) { s_dir = 0; s_dvdt = 0.0f; }          // stopped: forget
-    if (d.imuOk && fabsf(s_dvdt) > 1.5f && fabsf(d.longG) > 0.04f)
-        s_dir = ((s_dvdt > 0.0f) == (d.longG > 0.0f)) ? 1 : -1;
-}
 static void updateGear(const TelemetryData& d, uint32_t now) {
-    updateDirection(d, now);
     int8_t cand = 0;
-    float bestErr = 1.0f, errR = 1.0f, err1 = 1.0f;
+    float bestErr = 1.0f;
     const float tol = vehicle::kGearMatchTolerance;
     if (d.speedKmh > 3.0f && d.rpm > 500.0f) {
         float ratio = d.rpm / d.speedKmh;
-        for (int g = 0; g <= vehicle::kNumGears; g++) {          // 0 = R (only once learned)
+        for (int g = 0; g <= vehicle::kNumGears; g++) {          // 0 = R
             float k = settings::gearRatio(g);
             if (k <= 0.0f) continue;
             float err = fabsf(ratio - k) / k;
-            if (g == 0) errR = err;
-            if (g == 1) err1 = err;
             if (err < bestErr) { bestErr = err; cand = g == 0 ? -1 : (int8_t)g; }
         }
         if (bestErr > tol) cand = 0;                                // clutch in / neutral / slip
-        // R and 1st both fit: the IMU's push decides, and unknown shows nothing (no guessing)
-        if ((cand == -1 || cand == 1) && errR <= tol && err1 <= tol)
-            cand = s_dir < 0 ? -1 : (s_dir > 0 ? 1 : 0);
     }
     s.gearFit = cand ? clamp01(1.0f - bestErr / vehicle::kGearMatchTolerance) : 0.0f;
 
@@ -164,9 +140,9 @@ static void updateFuel(const TelemetryData& d, float dt) {
     s.fuelLph = ema(s.fuelLph, lph, dt, 0.8f);
     float inst = 0.0f;
     if (fuelCut) inst = 99.9f;
-    else if (s.fuelLph > 0.05f && d.speedKmh > 3.0f) inst = d.speedKmh / s.fuelLph;
+    else if (lph > 0.05f && d.speedKmh > 3.0f) inst = d.speedKmh / lph;
     if (inst > 99.9f) inst = 99.9f;
-    s.kmplInst = ema(s.kmplInst, inst, dt, 1.2f);
+    s.kmplInst = inst;                                        // live mileage: unsmoothed
 
     s.tripKm    += d.speedKmh * dt / 3600.0f;
     s.tripFuelL += lph * dt / 3600.0f;

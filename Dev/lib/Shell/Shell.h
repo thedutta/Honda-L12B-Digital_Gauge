@@ -35,9 +35,9 @@ enum ShellAct : uint8_t {
     ACT_NEXT_PAGE, ACT_HOME, ACT_ACK, ACT_MARK, ACT_REC, ACT_SETTINGS, ACT_REFUSE,
     ACT_S_NEXT, ACT_S_BACK, ACT_S_CLOSE, ACT_S_ENTER, ACT_S_RUN, ACT_S_UP, ACT_S_DOWN,
     ACT_S_ARM, ACT_S_CONFIRM, ACT_S_DISARM, ACT_S_INFO, ACT_S_LOCKED, ACT_S_QR, ACT_QR_CLOSE, ACT_S_STORAGE, ACT_STORE_CLOSE,
-    ACT_COOKED_NEXT, ACT_COOKED_SAVE, ACT_COOKED_NOPE,
+    ACT_COOKED_UP, ACT_COOKED_DOWN, ACT_COOKED_SAVE, ACT_COOKED_NOPE,
     ACT_V_NEXT, ACT_V_OPEN, ACT_V_BACK, ACT_V_CHART, ACT_V_PREV, ACT_V_SELECT, ACT_V_ARM, ACT_V_DISARM, ACT_V_DELETE,
-    ACT_L_SKIP, ACT_L_REDO, ACT_L_FORGET, ACT_L_BACK, ACT_COUNT
+    ACT_E_GO, ACT_E_AGAIN, ACT_E_REBASE, ACT_E_BACK, ACT_COUNT
 };
 
 // what main.cpp has to do in hardware after handle()
@@ -59,12 +59,12 @@ enum SetRow : uint8_t {
     ROW_HOME, ROW_TRIM, ROW_STD,                                         // ALTITUDE
     ROW_STORAGE, ROW_LAP,                                                // RECORDING
     ROW_BRIGHT, ROW_LEDB, ROW_HINTS,                                     // DISPLAY
-    ROW_LEVEL, ROW_GCUT, ROW_GEARS, ROW_TRIP, ROW_CLRDTC,                // CAR
+    ROW_LEVEL, ROW_GCUT, ROW_ELOAD, ROW_TRIP, ROW_CLRDTC,                // CAR
     ROW_ABOUT, ROW_QR, ROW_AUTOON, ROW_RESET,                            // SYSTEM
     ROW_COUNT
 };
 enum ViewMode : uint8_t { VIEW_NONE = 0, VIEW_LIST, VIEW_RUN };
-constexpr int kViewCharts = 9;             // SUMMARY · SPEED · RPM · THROTTLE · BHP · MILEAGE · COOLANT · GRADE · G-G
+constexpr int kViewCharts = 6;             // SUMMARY · DRIVE · FORCES · ENGINE · ECONOMY · G-G (4 lines a page)
 enum RowKind : uint8_t { RK_SECTION = 0, RK_ACTION, RK_STEP, RK_CHOICE, RK_INFO };
 
 constexpr int kPeekMs          = 30000;   // a dark gauge wakes this long after the last press
@@ -73,12 +73,10 @@ constexpr int kArmMs           = 3000;    // an armed destructive row disarms it
 constexpr int kParkHoldMs      = 2000;    // standstill this long = parked
 constexpr int kParkKmh         = 5;
 constexpr int kAltTrimM        = 10;
-// LEARN GEARS: a gear is captured when rpm / speed holds within kLearnSpread for long enough,
-// clutch out (the ratio only holds still when the clutch is up)
-constexpr float kLearnSpread   = 0.03f;   // max - min of the ratio, as a share of its mean
-constexpr int   kLearnMs       = 1500;    // forward gears
-constexpr int   kLearnRevMs    = 1000;    // reverse (short, slow)
-constexpr int   kLearnSteps    = 6;       // R, 1, 2, 3, 4, 5
+// ELECTRICAL LOAD: idle averages with the loads off (baseline), then with one switched on
+constexpr int   kEloadMs       = 6000;    // each average
+enum EloadStep : uint8_t { EL_BASE_WAIT = 0, EL_BASE_MEAS, EL_LOAD_WAIT, EL_LOAD_MEAS, EL_RESULT };
+enum EloadVal  : uint8_t { EV_VOLT = 0, EV_RPM, EV_LOAD, EV_MAP, EV_FUEL, EV_COUNT };
 
 namespace shell {
 
@@ -110,18 +108,19 @@ int     viewPickedCount();
 bool    viewArmed();                       // a delete is armed: the next B hold confirms
 bool    storageOpen();
 void    viewAfterDelete();                 // main.cpp: runs deleted and the list reloaded                     // RECORDING > STORAGE: the flash usage page (any button closes)
-// LEARN GEARS (inside SETTINGS → CAR): step 0 = R, 1..5 = gears, 6 = done
-bool    learnOpen();
-int     learnStep();
-float   learnProgress();                   // 0..1 of the steady window needed to capture
-float   learnLive();                       // rpm per km/h right now, 0 = not driving fast enough
-bool    learnWrong();                      // the ratio doesn't fit this step (not shifted yet, or reversing)
-float   learnGot(int g);                   // captured this visit, 0 = not yet
+// ELECTRICAL LOAD (inside SETTINGS → CAR): what switching a load on costs at idle
+bool    eloadOpen();
+uint8_t eloadStep();                       // EloadStep
+float   eloadProgress();                   // 0..1 of the current average
+float   eloadBase(int v);                  // EloadVal averages, loads off (-1 = none: e.g. no volts PID)
+float   eloadWith(int v);                  // the same with the load on
+const char* eloadErr();                    // why the last average stopped ("" = none)
 // ── the troll: pull more than 2 g and the gauge asks how cooked you are ──
 constexpr float kCookedG       = 2.0f;    // no Brio corners at 2 g. Something happened.
 constexpr int   kCookedSavedMs = 1600;    // green tick on screen this long
+constexpr int   kCookedMax     = 5;       // 1 CAN DRIVE AWAY · 3 CAN DRIVE · 5 CAN'T
 bool    cookedDialogOpen();
-int     cookedRating();                    // 1..10, the one being picked
+int     cookedRating();                    // 1..kCookedMax, the one being picked (starts at 1)
 bool    cookedRatingJustSaved();           // the green tick is showing
 uint32_t cookedSavedMs();
 uint8_t section();

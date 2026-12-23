@@ -51,21 +51,19 @@ constexpr int   kCalmWakeRpm      = 4000;   // wake on this rpm…
 constexpr float kCalmWakeThrottle = 70.0f;  // …or this throttle % (L12B TPS reads ~11% closed)
 
 // ── Drivetrain (gear from RPM ÷ road speed) ──────────────────────────────────
-// gearRatio[i] = engine rpm per km/h in gear (i+1). LEARN GEARS overrides any of these.
-// From the owner's road notes (Dec 2026): shifting at the ~5,900 rpm shift flash comes at
-// ~42 / ~80 / ~120 km/h in 1st / 2nd / 3rd, the old 4th read as 5th, the old 3rd never read.
-// 1st-3rd: 5900 / shift speed. 4th-5th: inferred from the step pattern and "4th read as
-// 5th (35 ±8 %)" - least certain, re-learn them if the card ever shows "-" in 4th or 5th.
+// gearRatio[i] = engine rpm per km/h in gear (i+1). The gear shown is the best fit of rpm / speed
+// to these (R included), within kGearMatchTolerance; nothing else (no IMU) decides it.
+// R and 1st measured on the car with LEARN GEARS (Dec 2026); 2nd-5th from the road notes,
+// confirmed right on the gear card. R and 1st sit 2.5 % apart: the closer one wins.
 constexpr int   kNumGears       = 5;
 constexpr float kGearRpmPerKmh[kNumGears] = {
-    140.0f,  // 1st  (5900 / 42)
+    140.5f,  // 1st  (measured)
      74.0f,  // 2nd  (5900 / 80)
      49.0f,  // 3rd  (5900 / 120)
-     37.0f,  // 4th  (inferred)
-     30.5f,  // 5th  (inferred)
+     37.0f,  // 4th
+     30.5f,  // 5th
 };
-// Reverse reads like 1st on this box: same default, the IMU's push tells them apart.
-constexpr float kReverseRpmPerKmh = 140.0f;
+constexpr float kReverseRpmPerKmh = 137.0f;   // measured
 constexpr float kGearMatchTolerance = 0.08f;  // ±8% band to accept a gear
 constexpr int   kGearStableMs       = 500;    // candidate must hold this long to show
 constexpr int   kGearDropMs         = 150;    // hide stale gear this fast when it breaks

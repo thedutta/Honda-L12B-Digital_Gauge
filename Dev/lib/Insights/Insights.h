@@ -94,7 +94,6 @@ void begin(uint32_t nowMs);
 void update(const TelemetryData& d, uint32_t nowMs);
 const InsightState& state();
 void ackTop();          // hide the current top message until it clears and re-raises
-int8_t direction();                    // +1 forward, -1 reversing, 0 unknown (IMU push vs speed change)
 void resetTrip();
 
 }  // namespace insights

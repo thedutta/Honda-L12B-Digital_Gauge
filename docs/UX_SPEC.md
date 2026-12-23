@@ -63,7 +63,7 @@ Everything except the splash runs at **half the reel's timings**.
 | **Exit** | Cards that leave **glitch out** over 75 ms: maroon fill, with the outline and label split into red and amber. |
 | **Kept cards** | When a card exists both before and after a change (a ranking change, NOTES appearing or growing), it **blanks in place, dissolves into blocky particles that travel to its new rect (same 190 ms), and rematerialises**. Particle paths are a pure function of index and time, computed once per frame. |
 | **Gear change** | The old digit rises out with a red/amber split, and the new digit rises in (120 ms). |
-| **Splash (4.5 s)** | "dutta" in a heavy slanted white face: ~700 orange particles fly in from past every edge and turn white as they land while the backlight ramps up (1.8 s). A 2 s hold with a red split shadow, a pure green scan line and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. |
+| **Splash (5.4 s)** | "dutta" in a heavy slanted white face: ~1,400 particles in four oranges swirl in from past every edge (the swirl unwinds as each lands) and turn white once landed, while the backlight ramps up (2.7 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. |
 
 ### Rendering
 - The screen is drawn through one 320×40 strip sprite.
@@ -208,7 +208,7 @@ Top level: VIEW RECORDINGS · ALTITUDE · RECORDING · DISPLAY · CAR · SYSTEM 
 
 | Section | Row | B tap | B hold |
 |---|---|---|---|
-| **VIEW RECORDINGS** | | opens the list of runs (newest first), each titled with its length and size (`RUN 0012 · 3.2 MIN · 45K`). In the list: A next, B opens a run, **B hold picks a run**; after the runs come DELETE PICKED (n) (when any are picked) and DELETE ALL RUNS (n). In a run: A / B page through nine charts: SUMMARY, SPEED, RPM, THROTTLE, BHP, MILEAGE, COOLANT, GRADE, G-G; **B hold arms DELETE THIS RUN**, a second B hold deletes it. A hold goes back | |
+| **VIEW RECORDINGS** | | opens the list of runs (newest first), each titled with its length and size (`RUN 0012 · 3.2 MIN · 45K`). In the list: A next, B opens a run, **B hold picks a run**; after the runs come DELETE PICKED (n) (when any are picked) and DELETE ALL RUNS (n). In a run: A / B page through six pages: SUMMARY, DRIVE (speed, rpm, throttle, power), FORCES (lateral g, long g, yaw, grade), ENGINE (coolant, intake, MAP, load), ECONOMY (mileage, fuel L/h, gear, timing), G-G. Each chart page draws its four lines in orange, sky blue, green and magenta, each on its own scale (left axis = line 1, right axis = line 2), time along the bottom, and a 2x4 legend: colour square + name, then range + unit; **B hold arms DELETE THIS RUN**, a second B hold deletes it. A hold goes back | |
 | **ALTITUDE** (header: `NOW x M · REF y HPA · HOME/TRIM/STD`) | I'M HOME | sets the sea-level reference so here reads `kHomeElevationM` (the home elevation) | |
 | | TRIM | +10 m | −10 m |
 | | RESET TO STANDARD | arm | confirm (1013.25 hPa) |
@@ -219,7 +219,7 @@ Top level: VIEW RECORDINGS · ALTITUDE · RECORDING · DISPLAY · CAR · SYSTEM 
 | | BUTTON HINTS | AUTO / ALWAYS / OFF | back |
 | **CAR** | RE-LEARN LEVEL | re-levels at the next 2 s of stillness | |
 | | G CUTOFF | +0.01 g (0.00–0.20, default 0.04; the G card reads 0.00 below it) | −0.01 g |
-| | LEARN GEARS | opens the gear learner: drive R, then 1st–5th; each gear is captured once rpm / speed holds within 3 % (1.5 s forward, 1 s reverse) and saved at once. A skips a gear, B redoes the last one, A hold goes back | clears this gear back to its default |
+| | ELECTRICAL LOAD | opens the idle load test: B averages 6 s with all loads off, then (after you switch one load on) B averages 6 s again; the page shows ECU volts, idle rpm, load %, MAP and fuel L/h for both and the change. An average that sees the car move or the engine stop is dropped. On the result B measures another load; A goes back | new baseline |
 | | RESET TRIP | resets the trip economy | |
 | | CLEAR FAULT CODES | arm | confirm: OBD Mode 04, toast CLEARED / ECU REFUSED / NO REPLY / NO ECU |
 | **SYSTEM** | ABOUT | version + build date → ECU → sensors | |

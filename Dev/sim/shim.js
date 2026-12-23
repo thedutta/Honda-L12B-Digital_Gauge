@@ -53,6 +53,7 @@ const lroundf = (x) => Math.sign(x) * Math.round(Math.abs(x)), lround = lroundf,
   asinf = Math.asin, asin = Math.asin, acosf = Math.acos, acos = Math.acos, sqrtf_ = Math.sqrt, hypotf = Math.hypot;
 // Arduino GPIO / LEDC stubs
 const LOW = 0, HIGH = 1, INPUT = 0, OUTPUT = 1, INPUT_PULLUP = 2;
+function ws2812Init() { } function ws2812Send() { }   // lib/RevLed/Ws2812.cpp is hardware-only
 function pinMode() { } function digitalWrite() { } function digitalRead() { return HIGH; }   // buttons idle high (pull-up)
 function delayMicroseconds() { }
 const __DATE__ = 'SIM BUILD';   // the C preprocessor's build date

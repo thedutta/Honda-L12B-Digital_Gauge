@@ -26,14 +26,8 @@ enum SettingId : uint8_t {
     S_SLPSRC,       // how S_SLP was set: SlpSource
     S_HOMEDM,       // home elevation for I'M HOME, decimetres (console only)
     S_SEENMAP,      // button-map version the driver has been shown (first-boot legend)
-    S_COOKED,       // last answer to "how cooked are you" (1-10), 0 = never asked
+    S_COOKED,       // last answer to "how cooked are you" (1-5), 0 = never asked
     S_GCUT,         // G card noise floor, hundredths of a g: below it reads 0.00
-    S_GEARR,        // learned gear ratios, engine rpm per km/h x10 (LEARN GEARS); 0 = not learned:
-    S_GEAR1,        //   fall back to vehicle::kReverseRpmPerKmh / kGearRpmPerKmh when not learned
-    S_GEAR2,
-    S_GEAR3,
-    S_GEAR4,
-    S_GEAR5,
     S_COUNT
 };
 enum SetType : uint8_t { ST_INT = 0, ST_BOOL, ST_ENUM };
@@ -78,6 +72,5 @@ float       homeElevationM();
 
 // drivetrain: g = 0 reverse, 1..5 forward; rpm per km/h (learned, else the profile's; R: 0 = unknown)
 float       gearRatio(int g);
-bool        gearLearned(int g);
 
 }  // namespace settings

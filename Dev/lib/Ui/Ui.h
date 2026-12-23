@@ -120,10 +120,10 @@ int      runListCount();
 uint16_t runListRun(int i);
 int      traceMax();                                  // chart points per run (decimate to this)
 void     traceBegin(uint16_t run);
-void     tracePoint(int i, float kmh, float rpm, float latG, float longG);
-// the rest of a chart point: throttle %, bhp, coolant C, grade %, live km/L; -999 = no valid sample in that bucket
-void     tracePoint2(int i, float tps, float hp, float ect, float grade, float kmpl);
-void     traceHas(bool ecu, bool grade);                // the run had ECU data / valid grade at all
+// chart channels: one value per point; -999 = no valid sample in that bucket (the line breaks)
+enum TraceCh : uint8_t { TC_KMH = 0, TC_RPM, TC_TPS, TC_HP, TC_LAT, TC_LON, TC_YAW, TC_GRADE,
+                         TC_ECT, TC_IAT, TC_MAP, TC_LOAD, TC_KMPL, TC_FUEL, TC_TIMING, TC_GEAR, TC_COUNT };
+void     traceSet(int i, int ch, float v);
 void     traceEnd(int n, float durS, float distKm, float peakKmh, float peakRpm,
                   float peakLatG, float peakAccelG, float peakBrakeG, float peakHp, int marks);
 void     traceFail(uint16_t run);

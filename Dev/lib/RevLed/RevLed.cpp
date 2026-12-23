@@ -4,7 +4,7 @@
 #include "config.h"
 #include "vehicle_profile.h"
 #include <Arduino.h>
-#include <Adafruit_NeoPixel.h>
+#include "Ws2812.h"
 #include <math.h>
 
 namespace revled {
@@ -17,7 +17,16 @@ static const uint8_t kRed[3]    = {255, 0, 0};
 static const uint8_t kBlue[3]   = {20, 110, 255};   // cold: a saturated blue, a touch of teal (was a pale {80,190,220})
 
 
-static Adafruit_NeoPixel strip(WS2812_COUNT, PIN_WS2812_DIN, NEO_GRB + NEO_KHZ800);
+// ── WS2812 output: lib/RevLed/Ws2812.cpp (hardware only; the sim stubs it) ──
+static uint8_t  s_wsBuf[WS2812_COUNT * 3];
+static void wsShow(const uint8_t frame[][3]) {
+    for (int i = 0; i < WS2812_COUNT; i++) { s_wsBuf[3 * i] = frame[i][1]; s_wsBuf[3 * i + 1] = frame[i][0]; s_wsBuf[3 * i + 2] = frame[i][2]; }
+    ws2812Send(s_wsBuf, WS2812_COUNT * 3);
+}
+static void wsSolid(int n, uint8_t r, uint8_t g, uint8_t b) {
+    for (int i = 0; i < WS2812_COUNT; i++) { bool on = i < n; s_wsBuf[3 * i] = on ? g : 0; s_wsBuf[3 * i + 1] = on ? r : 0; s_wsBuf[3 * i + 2] = on ? b : 0; }
+    ws2812Send(s_wsBuf, WS2812_COUNT * 3);
+}
 static bool     s_waitSync = false;   // startup sweep waits for ui's first splash frame
 static uint32_t s_bootMs = 0, s_lastMs = 0, s_lastSpiritedMs = 0, s_testUntil = 0;
 static bool     s_calm = false;
@@ -48,10 +57,8 @@ static void clearTgt() {
 }
 
 void begin(uint32_t nowMs) {
-    strip.begin();
-    strip.setBrightness(255);   // all dimming happens in perceived space here
-    strip.clear();
-    strip.show();
+    ws2812Init();               // all dimming happens in perceived space here
+    wsSolid(0, 0, 0, 0);
     s_bootMs = nowMs; s_lastMs = nowMs; s_lastSpiritedMs = nowMs;
     s_calm = false; s_mode = LED_STARTUP;
     s_waitSync = true;                         // the splash starts the sweep with its first frame
@@ -65,10 +72,8 @@ void test(uint32_t nowMs) { s_testUntil = nowMs + 8000; }
 
 void mark(int n) {
     static bool started = false;
-    if (!started) { strip.begin(); started = true; }
-    strip.clear();
-    for (int i = 0; i < n && i < WS2812_COUNT; i++) strip.setPixelColor(i, 30, 0, 30);
-    strip.show();
+    if (!started) { ws2812Init(); started = true; }
+    wsSolid(n, 30, 0, 30);
 }
 
 uint8_t mode() { return s_mode; }
@@ -130,7 +135,7 @@ static bool startup(uint32_t now) {
     }
     int t = (int)(now - s_bootMs);
     const int tLand = theme::kSplashAsmMs, tZoom = tLand + theme::kSplashHoldMs, total = theme::kSplashMs;
-    const int kRevStart = 150, kRedHold = 250, kRevDown = 450, kWhiteIn = 400;
+    const int kRevStart = 225, kRedHold = 375, kRevDown = 675, kWhiteIn = 600;   // 1.5x slower with the swirl (v1.0.19)
     if (t >= total) return false;
     if (t < kRevStart) return true;                          // dark for a moment
     const int tTop = tLand - kRedHold / 2, tDown = tTop + kRedHold, tWhite = tDown + kRevDown;
@@ -226,8 +231,7 @@ void compute(const TelemetryData& d, const InsightState& ins, uint32_t now, uint
 }
 
 void show(const uint8_t frame[][3]) {
-    for (int i = 0; i < WS2812_COUNT; i++) strip.setPixelColor(i, frame[i][0], frame[i][1], frame[i][2]);
-    strip.show();
+    wsShow(frame);
 }
 
 }  // namespace revled

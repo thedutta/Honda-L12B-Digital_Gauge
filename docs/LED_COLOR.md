@@ -1,6 +1,6 @@
 # LED colour: warm / neutral white on the WS2812B bar
 
-Covers the 8x WS2812B-5050 stick (Adafruit_NeoPixel on ESP32-C3, VDD 5 V or about 4.4 V): white-balance
+Covers the 8x WS2812B-5050 stick (driven by `lib/RevLed/Ws2812.cpp` since v1.0.19, Adafruit_NeoPixel before, on ESP32-C3, VDD 5 V or about 4.4 V): white-balance
 scale factors, a perceptual brightness ramp, the lowest dim level that still holds its colour, and the
 startup fade.
 

@@ -393,31 +393,46 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     log.push('dark gauge: OFF by arm+hold (stored at once), dark 30 s after SETTINGS, 0 pushes + LEDs off while data runs, ' +
              'press wakes without acting, peek restarts per press, dark power-on (no splash/sweep/backlight), P9 lights it, ON restores'); }
 
-  // 6j) LEARN GEARS: SETTINGS -> CAR -> LEARN GEARS learns R and 1-5 from steady rpm/speed,
-  //     refuses a gear you haven't shifted into, then the gear card shows them (R included)
+  // 6j) gears are fixed best fit (R 137, 1st 140.5 rpm per km/h, no IMU), and
+  //     SETTINGS -> CAR -> ELECTRICAL LOAD averages idle with loads off, then on, and shows the change
   { Sim.h.store = {}; Sim.setup(); manual({ latG: 0, longG: 0, yawDps: 0 }); step(9000); quiet();
-    both(900); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown');      // -> CAR
-    tap('aDown'); tap('aDown'); tap('bDown'); step(100);                   // -> LEARN GEARS
-    const opened = SH().learnOpen() && SH().learnStep() === 0;
     const drive = (kmh, k, ms) => { manual({ speedKmh: kmh, rpm: kmh * k, latG: 0, longG: 0, yawDps: 0 }); step(ms); };
-    drive(4, 175, 1800);                                                     // R
-    drive(15, 125.6, 2200);                                                  // 1st
-    drive(15, 125.6, 2500); const refused = SH().learnStep() === 2 && SH().learnWrong();   // not shifted yet
-    drive(30, 74.7, 2200); drive(50, 49.4, 2200); drive(60, 37.9, 2200); drive(80, 29.1, 2200);
-    const got = [S_GEARR, S_GEAR1, S_GEAR2, S_GEAR3, S_GEAR4, S_GEAR5].map(id => ST().value(id));
-    const want = [1750, 1256, 747, 494, 379, 291];
-    const done = SH().learnStep() === 6;
-    hold('aDown'); both(900);                                                // back, close
-    drive(50, 49.4, 1500); const g3 = I().gear;
-    drive(0, 0, 1500); drive(4, 175, 1500); const gR = I().gear;
-    ST().resetAll(); const kept = ST().value(S_GEAR3) === 494;
-    if (!opened) fail('LEARN GEARS did not open at R');
-    if (!refused) fail('LEARN GEARS took the 1st ratio again as 2nd (step ' + SH().learnStep() + ')');
-    got.forEach((v, i) => { if (Math.abs(v - want[i]) > 3) fail('learned gear ' + i + ' = ' + v + ', want ~' + want[i]); });
-    if (!done) fail('LEARN GEARS did not finish (step ' + SH().learnStep() + ')');
-    if (g3 !== 3 || gR !== -1) fail('gear card after learning: 3rd -> ' + g3 + ', R -> ' + gR);
-    if (!kept) fail('RESET SETTINGS wiped the learned gears');
-    log.push('learn gears: R + 1-5 learned (' + got.map(v => (v / 10).toFixed(1)).join(' / ') + '), unshifted 2nd refused, card shows 3 and R, kept through reset'); }
+    drive(20, 140.5, 1500); const g1 = I().gear;
+    drive(0, 0, 1500); drive(6, 137, 1500); const gR = I().gear;
+    drive(50, 49, 1500); const g3 = I().gear;
+    if (g1 !== 1 || gR !== -1 || g3 !== 3) fail('best-fit gears: 140.5 -> ' + g1 + ', 137 -> ' + gR + ', 49 -> ' + g3);
+    const idle = (v, load, map) => manual({ speedKmh: 0, rpm: 800, loadPct: load, mapKpa: map, batteryV: v, latG: 0, longG: 0, yawDps: 0 });
+    idle(14.2, 20, 30); step(1500);
+    both(900); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown');      // -> CAR
+    tap('aDown'); tap('aDown'); tap('bDown'); step(100);                   // -> ELECTRICAL LOAD
+    const opened = SH().eloadOpen() && SH().eloadStep() === EL_BASE_WAIT;
+    tap('bDown'); step(6500); const based = SH().eloadStep() === EL_LOAD_WAIT && Math.abs(SH().eloadBase(EV_VOLT) - 14.2) < 0.05;
+    idle(13.9, 26, 34); step(1000);
+    tap('bDown'); step(6500); const res = SH().eloadStep() === EL_RESULT;
+    const dV = SH().eloadWith(EV_VOLT) - SH().eloadBase(EV_VOLT), dL = SH().eloadWith(EV_LOAD) - SH().eloadBase(EV_LOAD);
+    const dF = SH().eloadWith(EV_FUEL) - SH().eloadBase(EV_FUEL);
+    tap('bDown'); tap('bDown'); step(1000); manual({ speedKmh: 12, rpm: 1500 }); step(300);
+    const refused = SH().eloadStep() === EL_LOAD_WAIT && SH().eloadErr() === 'CAR MOVED';
+    hold('aDown'); const closed = !SH().eloadOpen() && SH().settingsOpen();
+    if (!opened) fail('ELECTRICAL LOAD did not open');
+    if (!based) fail('ELECTRICAL LOAD baseline: step ' + SH().eloadStep() + ', volts ' + SH().eloadBase(EV_VOLT));
+    if (!res || Math.abs(dV + 0.3) > 0.05 || Math.abs(dL - 6) > 0.3 || !(dF > 0)) fail('ELECTRICAL LOAD result: ' + res + ' dV ' + dV + ' dLoad ' + dL + ' dFuel ' + dF);
+    if (!refused) fail('ELECTRICAL LOAD kept an average while the car moved (step ' + SH().eloadStep() + ', ' + SH().eloadErr() + ')');
+    if (!closed) fail('ELECTRICAL LOAD: A did not go back to SETTINGS');
+    log.push('gears: 140.5 -> 1, 137 -> R, 49 -> 3 (best fit); electrical load: baseline, load on: ' + dV.toFixed(2) + ' V, +' + dL.toFixed(1) + ' % load, +' + dF.toFixed(2) + ' L/h, moving car refused'); }
+
+  // 6k) HOW COOKED ARE YOU: over 2 g it asks 1-5, starting at 1; B up, B hold down (both wrap), A submits
+  { Sim.h.store = {}; Sim.setup(); manual({ latG: 0, longG: 0, yawDps: 0 }); step(9000); quiet();
+    manual({ latG: 2.3, longG: 0, yawDps: 0 }); step(200); manual({ latG: 0, longG: 0, yawDps: 0 }); step(200);
+    const open = SH().cookedDialogOpen() && SH().cookedRating() === 1;
+    tap('bDown'); const up = SH().cookedRating() === 2;
+    hold('bDown'); hold('bDown'); const wrapDown = SH().cookedRating() === 5;
+    tap('bDown'); const wrapUp = SH().cookedRating() === 1;
+    tap('bDown'); tap('bDown'); tap('aDown'); step(100);
+    const saved = !SH().cookedDialogOpen() && SH().cookedRatingJustSaved() && ST().value(S_COOKED) === 3;
+    if (!open || !up || !wrapDown || !wrapUp || !saved)
+      fail('how cooked: open@1 ' + open + ', B up ' + up + ', hold wraps to 5 ' + wrapDown + ', B wraps to 1 ' + wrapUp + ', A saves 3 ' + saved);
+    log.push('how cooked: opens at 1 over 2 g, B up / hold down wrap 1<->5, A saved 3'); }
 
   // 6h) REMAP: SETTINGS -> REMAP opens the placeholder page; A goes on to DYNAMIC
   { Sim.setup(); manual(); step(6000);
