@@ -67,7 +67,7 @@ swirl in from far past the screen edges and turn white once they land, while the
 It holds for 2 s with a red split shadow, a red scan line wiping across the middle and the odd glitch,
 then the view dives into the gap between the two t's and the gauge grows out of it (6.1 s in all; any
 button skips it). The LED bar runs in step:
-a rev blip as the particles fly in, a red flash as the word lands, calm white through the hold, then
+a rev blip as the particles fly in, solid red as the word lands, calm white through the hold, then
 it splits from the centre with an orange edge on the dive.
 
 ### Pages
@@ -75,7 +75,8 @@ A tap cycles **DYNAMIC → MORE → ENGINE → RECORD**; A hold goes home to DYN
 
 - **DYNAMIC** is the daily view, and its cards are **smart-ranked**: each card has a live importance
   score (pushing, cornering, climbing, heat, cruising), the top one becomes the large hero card, the
-  next two fill the column and the rest move to **MORE**. Changes have to hold for 600 ms and the
+  next one goes in the right column (two when TEMPS is the hero, none under a NOTES strip) above
+  LIVE MILEAGE and GEAR, all the same height, and the rest move to **MORE**. Changes have to hold for 600 ms and the
   layout has to have stood 2.5 s, so it never thrashes. Cards with no data score zero. When a layout
   changes, cards dissolve into small blocky particles, travel to their new place and re-form.
 - **ENGINE** is one table of every live value: rpm, speed, MAP, load, throttle, timing, fuel trims,
@@ -93,10 +94,10 @@ A tap cycles **DYNAMIC → MORE → ENGINE → RECORD**; A hold goes home to DYN
   a few degrees read at a glance), with the barometric altitude on bigger sizes. It needs ECU speed,
   since a hill and acceleration look the same to an IMU alone.
 - **ALTITUDE:** barometric altitude, climb rate and a trend line; I'M HOME sets the reference.
-- **LIVE MILEAGE:** always on slide 1 as a small card right above GEAR: instant km/L (unsmoothed) in big
-  orange over a flowing graph of the last ~14 s, from a speed-density fuel model (MAP, rpm, IAT, E20); ENGINE OFF / IGNITION ON when the ECU is up but the engine isn't turning.
+- **LIVE MILEAGE:** pinned on slide 1 right above GEAR (never ranked): instant km/L (unsmoothed) in big
+  outlined orange, labelled KM/L over the fuel burn in L/H, over a red flowing graph of the last ~14 s, from a speed-density fuel model (MAP, rpm, IAT, E20); ENGINE OFF / IGNITION ON when the ECU is up but the engine isn't turning.
 - **BHP:** live power from calculated load × the L12B torque curve × rpm, as a 0–88 bhp slider.
-- **TEMPS:** coolant, intake, cabin and voltage.
+- **TEMPS:** coolant, intake, voltage and cabin (cabin humidity as RH % with a BME280).
 - **GEAR:** worked out from rpm ÷ speed against the gear ratios, hidden while the clutch is in.
 - **NOTES:** priority-ranked diagnostics, P9 (stop now) down to P0. Coolant overheating or rising
   fast, check-engine with the stored codes, not charging / low or high voltage, fuel trims, timing

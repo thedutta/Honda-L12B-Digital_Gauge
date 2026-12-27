@@ -17,17 +17,30 @@ Brightness: `out_c = round(Y(p) * S_c)`, where `Y(p)` is CIE L\* inverted (formu
 Keep `strip.setBrightness(255)` and do all dimming through this mapping.
 Lowest dim level that holds colour (perceived `p = 72`, about `(14,12,8)`): Δu'v' ≤ 0.006.
 
-**What the firmware uses** (`Dev/lib/RevLed`, v1.0.6): L\* perceptual mapping with
-`setBrightness(255)`. Every level is capped by SETTINGS → DISPLAY → LED BRIGHTNESS: LOW **0.30**,
-MID **0.45**, HIGH **0.60** = `LED_MAX_PERCEIVED` (`Dev/include/config.h`, the default; raised
-from 0.20 once the enclosure's light panel was fitted). At 0.60, `p ≈ 154`, so full 5000 K white
-would be about `(72, 62, 40)`. The 5000 K `(255, 220, 143)` is still defined as `kWarm` but is no
-longer drawn; the startup ends on a warmer white instead. Startup:
-150 ms dark, a rev blip 3000 rpm → full bar in 550 ms (green, yellow, red 8 Hz flash held
-190 ms at the top) → back down in 550 ms, then a calmer, warmer white `(255, 178, 92)` at
-80 % of the cap fades in (450 ms), holds 300 ms and fades out over 700 ms. The LED task runs at
-60 Hz, no dithering. On LOW the cap is `p ≈ 77`, just above the `p = 72` colour floor below, so
-part-lit levels on LOW (the 50 % no-push blue, a fractional last LED, fades) can drift in colour.
+**What the firmware uses** (`Dev/lib/RevLed/RevLed.cpp`, v1.0.20): L\* perceptual mapping, all
+dimming done in software (the WS2812 driver sends raw bytes). Every level is capped by SETTINGS →
+DISPLAY → LED BRIGHTNESS: LOW **0.30**, MID **0.45**, HIGH **0.60** = `LED_MAX_PERCEIVED`
+(`Dev/include/config.h`, the default; raised from 0.20 once the enclosure's light panel was fitted).
+At 0.60, `p ≈ 154`, so full 5000 K white would be about `(72, 62, 40)`. The one exception is the
+shift cue: while driving, all 8 LEDs solid red (and the late red/blue flash) are drawn at full
+brightness (cap 1.0) whatever LED BRIGHTNESS says. The 5000 K `(255, 220, 143)` is still defined as
+`kWarm` but is no longer drawn; the startup uses a warmer white instead.
+
+Rev bar colours: LEDs 1-3 green `(0, 255, 40)` at 75 % of the cap, 4-5 yellow `(255, 150, 0)`,
+6 orange `(255, 60, 0)`, 7 red-orange `(255, 25, 0)`, each fully on or off; shift red `(255, 0, 0)`;
+late flash alternates red and pure blue `(0, 0, 255)` at 7.5 Hz (4 frames each at 60 Hz). Cold:
+LED 8 blue `(20, 110, 255)` at up to 60 % while it is not part of the bar. Critical alert: all 8 red,
+pulsing 25-100 % at 1.5 Hz. Only the calm-mode fade is smoothed (~400 ms); everything else switches
+at once.
+
+Startup (in step with the 6.1 s boot splash, starting at its first drawn frame): 225 ms dark, then a
+rev blip climbs 3000 rpm → past the shift point with the particles (the bar's own stage colours),
+all 8 solid red for 375 ms as the word lands (at the LED BRIGHTNESS cap, not full), back down over
+675 ms, then the warmer white `(255, 178, 92)` at 80 % of the cap eases in (600 ms) and holds with
+the word; for the final 700 ms dive the white splits from the centre outward with orange
+`(255, 100, 10)` edges and fades out. The LED task runs at 60 Hz, no dithering. On LOW the cap is
+`p ≈ 77`, just above the `p = 72` colour floor below, so part-lit levels on LOW (the cold blue,
+the calm fade) can drift in colour.
 Behaviour of the bar itself: [UX_SPEC.md](UX_SPEC.md) → LED bar.
 
 ---

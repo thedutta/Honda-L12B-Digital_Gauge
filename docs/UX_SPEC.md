@@ -14,13 +14,13 @@ The highest-priority mode that applies wins:
 
 | # | Mode | Trigger | Look |
 |---|---|---|---|
-| 1 | Startup | Power on (gauge runs off switched ignition) | In step with the "dutta" splash: the rev blip climbs 3000 rpm → full bar as the particles fly in, red flash as the word lands, back down, then calm warm white (255, 178, 92) holds with the word; on the dive the white splits from the centre with an orange edge and fades (4.5 s total) |
+| 1 | Startup | Power on (gauge runs off switched ignition) | In step with the "dutta" splash: the rev blip climbs 3000 rpm → full bar as the particles fly in, all 8 solid red as the word lands, back down, then calm warm white (255, 178, 92) holds with the word; on the dive the white splits from the centre with an orange edge and fades (6.1 s total, at the LED BRIGHTNESS cap) |
 | 2 | Alert | A priority-9 message is active (see the priority ladder) | Whole bar breathes red at 1.5 Hz |
 | 3 | Calm | rpm stayed ≤ 3000 for 5 min | Bar fades away. Wakes on throttle ≥ 70 % or rpm ≥ 4000 ("floor it once"). |
 | 4 | Normal | Otherwise | See the normal-mode rules below |
 
 **Normal mode:**
-- **Fill:** dark below 3000 rpm, so commuting never lights it. All 8 LEDs span 3000 rpm → the shift point, one step each (400 rpm warm: LED 1 at 3000, LED 8 at 5800). Every LED is **fully on or off**: no brightness steps. A LED turns off only 60 rpm below its step, so it never flickers.
+- **Fill:** dark below 3000 rpm, so commuting never lights it. LEDs 1–7 span 3000 rpm → the shift point, one step each (~457 rpm warm: LED 1 at 3000, LED 7 at ~5740); LED 8 only lights as part of the shift cue. Every LED is **fully on or off**: no brightness steps. A LED turns off only 100 rpm below its step, so it never flickers.
 - **Lead:** the bar runs on predicted rpm, rpm + rpm/s × 0.25 s (reaction time + OBD lag), so it lights earlier the faster the revs climb (~600 rpm early in 1st, ~90 in 5th).
 - **Stages:** LEDs 1–7 step on from 3000 rpm to the shift point, each a fixed colour: 1–3 green, 4–5 yellow, 6–7 orange. No blending: the change itself is the cue.
 - **Shift:** at the shift point, **6200 rpm** warm, all 8 go **solid red at full brightness** (regardless of LED BRIGHTNESS), held at least 150 ms and cleared at once when the rpm drops 400 from its peak (you shifted). Late (red held over 400 ms, or past 6400 rpm), all 8 flash red/blue at 7.5 Hz (redline 6500). When the engine is cold the shift point drops toward 4000 rpm (40 °C counts as cold, 80 °C as warm) and the whole bar shrinks with it (`vehicle_profile.h`: `kShiftFlashRpm`, `kShiftLeadMs`, `kShiftLateMs`).
@@ -31,9 +31,9 @@ The highest-priority mode that applies wins:
 ### Design language
 Structure, spacing and motion come from the reference reel (`Media/inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
 
-- **Canvas and cards:** warm black `#0D0C0C`, with warm charcoal cards `#28201A`. Cards have a hairline border, a 7 px radius, and 5 px margins and gaps.
+- **Canvas and cards:** warm black `#0D0C0C`, with warm charcoal cards `#28201A`. Cards have a hairline border, a 7 px radius and 5 px gaps; the screen margin is 1 px (v1.0.20, `kMargin`), so the cards use nearly the whole panel.
 - **Hero card:** a lighter dark-grey card `#302922` with **bold red visuals** `#E8302A`. It replaces the reel's lit tile.
-  - DYNAMIC: ECONOMY is the hero card in the bento layout. When something takes the hero slot, that card becomes the hero card.
+  - DYNAMIC: whichever card ranks top takes the hero slot and becomes the hero card.
   - RECORD: READY is a hero card. Recording turns the card **coral** `#E5805F` with diagonal hatching.
 - **Ink:**
   - Amber numerals `#F28C3C` on dark cards, with warm-grey labels.
@@ -64,7 +64,7 @@ Everything except the splash runs at **half the reel's timings**.
 | **Exit** | Cards that leave **glitch out** over 75 ms: maroon fill, with the outline and label split into red and amber. |
 | **Kept cards** | When a card exists both before and after a change (a ranking change, NOTES appearing or growing), it **blanks in place, dissolves into blocky particles that travel to its new rect (same 190 ms), and rematerialises**. Particle paths are a pure function of index and time, computed once per frame. |
 | **Gear change** | The old digit rises out with a red/amber split, and the new digit rises in (120 ms). |
-| **Splash (6.1 s)** | "dutta" in a heavy slanted white face: ~1,400 particles in nine hues (reds, oranges, yellows, greys) swirl in from far past every edge (the swirl unwinds as each lands) and turn white once landed, while the backlight ramps up from the first frame (3.6 s; assembly 3.4 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. |
+| **Splash (6.1 s)** | "dutta" in a heavy slanted white face: ~1,400 particles in nine hues swirl in from far past every edge (hues: red, oranges, amber, yellow, gold, mid grey, light grey; no purples) (the swirl unwinds as each lands) and turn white once landed, while the backlight ramps up from the first frame (3.6 s; assembly 3.4 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. |
 
 ### Rendering
 - The screen is drawn through one 320×40 strip sprite.
@@ -81,19 +81,22 @@ DYNAMIC is the daily view: as calm, informative and useful as possible. The othe
 | **RECORD** | Recorder card: REC/READY and the run clock, then top and average speed, distance, peak bhp, peak cornering g, 0–100, peak accel and brake g. Live while recording; shows the last run when idle. Plus G and GEAR. Runs are exported over USB (docs/RECORDING.md). |
 | **REMAP** | Not in the A cycle (v1.0.6): opened from SETTINGS → REMAP. Placeholder: a wireframe fuel map with a scanning column. "Live ECU maps over OBD — not yet, coming with the L swap." A from here goes to DYNAMIC. |
 
-**DYNAMIC layouts** (W 310 × H 210). **NOTES and the four-gauge TEMPS strip always sit on top, full width.**
+**DYNAMIC layouts** (W 318 × H 214, 1 px screen margin). **NOTES and the four-gauge TEMPS strip always sit on top, full width.**
 ```
 ranked (always; v1.0.6 removed the fixed bento)   NOTES hero (P8+, or 3+ at P5+)
-[NOTES 310×44]  (if any)                          NOTES 310×92
-TEMPS 310×58                                      TEMPS 310×58
+[NOTES 318×44]  (if any)                          NOTES 318×92
+TEMPS 318×58                                      TEMPS 318×58
 HERO 200 × rest | rank 2  (by score)              ECONOMY 150 | BHP | GEAR
-                | LIVE MILEAGE (pinned, 46 px)
+                | LIVE MILEAGE (pinned)
                 | GEAR
-(rank 2 and rank 3 above LIVE MILEAGE when TEMPS is the hero; none under a NOTES strip)
+(column cards all the same height; rank 2 and rank 3 above LIVE MILEAGE when TEMPS is the hero;
+ none under a NOTES strip)
 MORE (slide 2): first ranked-out card 200 wide | the rest + GEAR
 ```
 - **GEAR always lands in the bottom-right corner,** on both slides.
-- **With a NOTES strip,** the column holds only rank 2 + GEAR (there's no room for three), and rank 3 moves to MORE.
+- **With a NOTES strip,** the column holds only LIVE MILEAGE + GEAR, and the ranked cards move to MORE.
+- **LIVE MILEAGE is pinned** (v1.0.20): never ranked, never on MORE. Big orange km/L with a black outline, small `KM/L` over `x.x L/H` (fuel burn) labels, and a red graph of the last ~14 s scrolling behind (one column per 250 ms).
+- **GEAR** small cards use the big 38 px digit whenever the card is 40 px or taller.
 - **When TEMPS is the hero** (heat building), it shows its tall four-row form on the left instead of the strip.
 - **During a NOTES hero,** GRADE and G are dropped (they go to MORE); only what matters in an alert stays.
 
@@ -113,8 +116,12 @@ MORE (slide 2): first ranked-out card 200 wide | the rest + GEAR
   - A friction **ellipse** scaled per direction to the car's own limits (`kGLimLat` / `kGLimAccel` / `kGLimBrake` in `vehicle_profile.h`: measured peaks + 10 %, brake set by the owner). The red limit ellipse sits just past all four card edges at every size, so the dial shows how much of the available grip is in use; the numbers stay real g.
   - Bold ticks on an inner ellipse glow red toward the push; a red crosshair marks the current g, with a vector from the centre above `kGNoiseG` (0.05 g).
   - The dim red outline is your **grip envelope**: the peak per direction, fading over about 40 s.
-  - The reading is orange (red past the limit). The header carries a direction word (ACCEL / BRAKE / LEFT / RIGHT / STEADY); the hero adds the peak. The smallest slot shows one small label in a corner.
-  - Without ECU speed, all axes still show, but acceleration/braking G is not corrected for the slope; the header says `NC GRADE`.
+  - The reading is orange (red past the limit). The header reads just `G-FORCE` (`G` on the narrowest card; no direction word since v1.0.20); the hero adds the peak. The smallest slot shows one small label in a corner.
+  - Without ECU speed, all axes still show, but acceleration/braking G is not corrected for the slope; the header says `G-FORCE · NC GRADE` (`NC` on smaller cards).
+  - No software smoothing: the MPU's 5 Hz hardware low-pass (~0.1 s, ~33 ms delay) is the only filter, read at 100 Hz.
+- **TEMPS:**
+  - The strip has four columns in this order: ECT, IAT, VOLT, CABIN.
+  - Each column shows its value; ECT, IAT and VOLT have a segment bar under it, while CABIN has no bar and shows the humidity as `RH 45%` in orange there instead (only with a BME280; blank on a BMP280).
 - **NOTES:**
   - Lists the active, unacknowledged notes at priority 4 or higher, highest first, each with its colour tick. An acknowledged P9 stays listed, dimmed.
   - Appears only when there is something to note, as a full-width strip on top (two rows visible; it scrolls if there are more).
@@ -123,20 +130,20 @@ MORE (slide 2): first ranked-out card 200 wide | the rest + GEAR
   - While NOTES is shown, the info dock just says `B · ACKNOWLEDGE TOP NOTE`, so nothing is duplicated. P3 and below (WARMING UP) stay in the dock.
 
 ### DYNAMIC: smart ranking (always on)
-Every DYNAMIC card has a live importance score (0–1), smoothed over ~1 s. The top card is the **hero**, the next two fill the right-hand column, sized by their scores, and everything else moves to slide 2 (**MORE**, one A press from DYNAMIC). NOTES pre-empts the ranking for P8+ alerts, as above.
+Every DYNAMIC card has a live importance score (0–1), smoothed over ~1 s. The top card is the **hero**, the next one (two when TEMPS is the hero, none under a NOTES strip) goes in the right-hand column above LIVE MILEAGE and GEAR, all at equal heights, and everything else moves to slide 2 (**MORE**, one A press from DYNAMIC). NOTES pre-empts the ranking for P8+ alerts, as above.
 
 | Card | Score | Is the hero when |
 |---|---|---|
 | G | 0.25 + 0.75 × max(twisty, push) | cornering, launching, braking hard |
 | GRADE | 0.20 + 0.80 × hill | on a slope of 4–8 % or more |
-| ECONOMY | not ranked (v1.0.20) | always on slide 1, pinned as a small card right above GEAR: big orange km/L, black outline, over a flowing ~14 s graph |
+| ECONOMY (LIVE MILEAGE) | not ranked (v1.0.20) | never; always on slide 1, pinned right above GEAR |
 | BHP | 0.15 + 0.45 × push | rarely; it joins the column while pushing |
 | TEMPS | 0.30 + 0.70 × thermal; hero only once thermal > 0.6 | heat building (**wins ties**) |
 
 - **Push** (Insights) = the strongest of: throttle 55–85 % (discounted on slopes, where throttle is just the hill), rpm 4200–5400, accel/brake g 0.18–0.35 (grade removed), cornering g 0.25–0.45. It rises in ~0.4 s and decays over ~5 s, so it holds through shifts and braking zones.
 - **Twisty** = sustained |lat g| plus frequent left/right flips, above 15 km/h. **Hill** = |grade| above 4–8 %. **Thermal** = ECT near the warning level, hot intake air, or a thermostat suspicion.
 - **No thrash:** a card already on screen gets a bonus (+0.12 as hero, +0.08 in the column), and two column cards only trade places when the lower one leads by 0.15. Every change still goes through the arbiter (600 ms settle, 2.5 s dwell).
-- **No ECU (or no IMU):** cards with no data score 0. Without the ECU, G is the hero and GRADE fills the column (grade itself is held flat, since there's no speed to separate hills from acceleration); ECONOMY and BHP drop to MORE, and GEAR shrinks.
+- **No ECU (or no IMU):** cards with no data score 0. Without the ECU, G is the hero and GRADE fills the column (grade itself is held flat, since there's no speed to separate hills from acceleration); BHP drops to MORE; LIVE MILEAGE and GEAR stay pinned (dimmed, since there is no ECU data).
 
 ### Gear
 - Gear is the best fit of rpm ÷ speed against `kGearRpmPerKmh`, within ±8 %.
@@ -269,7 +276,7 @@ The aim: **user actions are instant, urgent information is instant, and everythi
 
 ### States
 ```
-POWER ON ─► SPLASH (4.5 s; any button skips it) ─► GAUGE
+POWER ON ─► SPLASH (6.1 s; any button skips it) ─► GAUGE
 GAUGE = page (DYNAMIC | MORE | ENGINE | RECORD | REMAP) × layout (hero:X, ± NOTES) × SETTINGS (closed | open)
 POWER = LIT (AUTO START on) | DARK ◄─► PEEK 30 s (any press) | P9 LIT (while the P9 lasts)
 DATA  = WAITING (never had ECU) ─► LIVE ◄─► LOST (had it, stopped)

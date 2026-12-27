@@ -2,7 +2,7 @@
 
 A single place to pick this project up cold: what it is, where everything lives, how to build, flash
 and test it, what was decided and why, and the facts about the car and the hardware.
-State as of **firmware v1.0.19** (December 2026). README.md is the public overview; this file is the
+State as of **firmware v1.0.20** (December 2026). README.md is the public overview; this file is the
 working context.
 
 ---
@@ -133,20 +133,25 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   literals; scalar array brace init is fine. Unknown namespaces are stubbed unless listed in
   `KNOWN_OBJS` (e.g. `lcd`). It keeps both branches of `#if`.
 - Sources: **Feature tour** (`Sim.startTour()`, ~30 s loop: boot, pull to 3rd, two combined-G turns, descent, coolant 108 C; `TOUR_PRESS` can script button presses), the Demo.cpp
-  drive with scenario jumps, manual sliders, fault injection. `Sim.led` arrays are reused per frame:
+  drive with scenario jumps, manual sliders (lat/long G to +/-3 G, enough to reach the cooked dialog), fault injection. `Sim.led` arrays are reused per frame:
   copy them (`.slice()`) when sampling in tests.
 - Hosted copy: claude.ai artifact `dae3b4a3-4df1-4550-a7e7-aa11f63a9a6d`
   (https://claude.ai/artifact/KJvvDY9fJ7FfMgx4jT57pj); the live version id is in `sim/artifact.json`.
 
 ## 8. Firmware behaviour (where to look)
 - **Boot** (`Ui.cpp` splash, `theme::kSplash*`): "dutta" assembles from ~1,400 particles in nine
-  hues (reds, oranges, yellows, greys) that swirl in (the path turns about the word's centre and unwinds as each lands) and go white
-  once landed, while the backlight fades in (3.6 s, gamma 1.4; assembly 3.4 s); holds 2 s with a red scan line wiping 1.5x the
+  hues (red, oranges, amber, yellow, gold, mid grey, light grey; no purples) that swirl in (the path turns about the word's centre and unwinds as each lands) and go white
+  once landed, while the backlight fades in from the first frame (3.6 s, gamma 1.4; assembly 3.4 s); holds 2 s with a red scan line wiping 1.5x the
   word's height; dives between the t's into the cluster (6.1 s). LED bar runs in step.
   Splash clock starts at the first drawn frame. Integer-only renderer (~0.7 ms draw per 40-row strip).
 - **Pages**: A cycles DYNAMIC → MORE → ENGINE → RECORD; A hold = home; A+B = SETTINGS.
   DYNAMIC is smart-ranked (always on): cards score importance, top = hero, next one = column (two when
-  TEMPS is the hero), rest go to MORE; LIVE MILEAGE is not ranked, it is pinned small (46 px) above GEAR; layout changes fly as blocky particles. No-data cards score zero.
+  TEMPS is the hero, none under a NOTES strip), rest go to MORE. Right column (`layoutAll`): ranked
+  cards, then LIVE MILEAGE, then GEAR, all equal heights. LIVE MILEAGE is pinned (never ranked, never
+  on MORE): big orange outlined km/l, small "KM/L" over "x.x L/H", red scrolling graph behind. GEAR
+  small cards use the big digit when >= 40 px tall. TEMPS strip columns: ECT, IAT, VOLT, CABIN; CABIN
+  has no bar, just "RH 45%" in orange under its temperature (BME280 only; blank on this car's BMP280). Screen margin
+  `theme::kMargin` 1 px (gaps stay 5 px). Layout changes fly as blocky particles. No-data cards score zero.
 - **Rev bar** (`RevLed.cpp`, constants in `vehicle_profile.h`): runs on predicted rpm (rpm + least-squares
   rpm/s over the last 4 OBD readings × `kShiftLeadMs` 250 ms, rising only). LEDs 1-7 step on 3000 →
   shift point, fixed colours (3 green, 2 yellow, 2 orange); at the shift point (6200 warm) all 8 solid
@@ -155,7 +160,9 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   and the bar scales with it. Design notes from motorsport practice (MoTeC/Cosworth/BMW M/F1): the
   cue is a hard change, not a blend. LED 8 blue when cold. Calm
   mode after 5 min under 3000. P9 alert = whole bar breathes red.
-- **G card**: no smoothing, 0.04 g noise floor (G CUTOFF setting), limit ellipse from
+- **G card**: header just "G-FORCE" (no direction word; "NC GRADE" added when not grade-corrected).
+  No software smoothing: the MPU's 5 Hz hardware DLPF (~0.1 s, ~33 ms delay; `Sensors.cpp`) is the
+  filter, read at 100 Hz. 0.04 g noise floor (G CUTOFF setting), limit ellipse from
   `kGPeakLat/kGPeakAccel/kGLimBrake` + margin, red rings near the limit. Without ECU speed, accel/brake
   G is not slope-corrected ("NC GRADE"). >2 g opens HOW COOKED ARE YOU? (1-5: 1 CAN DRIVE AWAY, 3 CAN DRIVE, 5
   CAN'T; starts at 1; B up, B hold down, both wrap; A submits; `shell askHowCookedAreYou1to5()`).
