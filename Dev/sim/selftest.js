@@ -148,7 +148,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   log.push('reliability: Insights after NaN/inf -> grade ' + I().gradePct.toFixed(2) + '%');
 
   // 5g) SETTINGS: A+B opens, A moves, B steps BRIGHTNESS, A+B closes, idle closes after 20 s, cards fly back
-  Sim.setup(); step(6000);
+  Sim.setup(); step(7000);
   both(900);
   if (!Sim.FW.shell.settingsOpen()) fail('A+B did not open SETTINGS');
   tap('aDown'); tap('aDown'); tap('aDown');
@@ -178,19 +178,25 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   Sim.h.faults = new Set();
   log.push('reliability: P9 unacked + A -> stays DYNAMIC');
 
-  // 5j) ranking: pushing takes ECONOMY off slide 1 (it lands on MORE); a climb makes GRADE the hero
+  // 5j) ranking: LIVE MILEAGE is pinned small above GEAR (never ranked); a climb makes GRADE the hero
   Sim.setup(); step(30000); Sim.jump('launch'); step(8000);
   const Uv = Sim.FW.ui.__vars;
-  const onSlide1 = (w) => Uv.s_heroW === w || [...Array(Uv.s_colN).keys()].some((j) => Uv.s_colW[j] === w);
-  if (onSlide1(W_FUEL)) fail('ECONOMY still on slide 1 during a full-throttle launch');
   if (Uv.s_heroW !== W_GFORCE) fail('launch hero is ' + name(__enum_Widget, Uv.s_heroW) + ', expected G');
+  { const bf = [...Array(Uv.s_brickCount).keys()].map((j) => Uv.s_bricks[j]);
+    const f = bf.find((b) => b.widget === W_FUEL), g = bf.find((b) => b.widget === W_GEAR);
+    if (!f || !g) fail('LIVE MILEAGE or GEAR missing from slide 1');
+    else {
+      if (f.th < 40 || f.th >= 56) fail('LIVE MILEAGE card is ' + f.th + ' px tall, expected small (40-55)');
+      const col = bf.filter((b) => Math.abs(b.tx - g.tx) < 0.5);   // right column: all one height
+      if (col.some((b) => Math.abs(b.th - g.th) > 0.5)) fail('right column heights differ: ' + col.map((b) => Math.round(b.th)).join('/'));
+      if (Math.abs(f.tx - g.tx) > 0.5 || f.ty + f.th > g.ty + 0.5 || g.ty - (f.ty + f.th) > 6) fail('LIVE MILEAGE is not right above GEAR');
+    } }
   press('aDown', 120); step(800);
-  const moreHasFuel = Sim.FW.ui.preset() === PRESET_MORE && [...Array(Uv.s_moreN).keys()].some((j) => Uv.s_moreW[j] === W_FUEL);
-  if (!moreHasFuel) fail('ECONOMY not on the MORE slide while pushing');
+  if ([...Array(Uv.s_moreN).keys()].some((j) => Uv.s_moreW[j] === W_FUEL)) fail('LIVE MILEAGE ranked onto MORE');
   hold('aDown'); step(500);   // A hold: back to DYNAMIC
   Sim.jump('climb'); step(9000);
   if (Uv.s_heroW !== W_INCLINE) fail('climb hero is ' + name(__enum_Widget, Uv.s_heroW) + ', expected GRADE');
-  log.push('reliability: ranking -> launch hero G, economy on MORE; climb hero GRADE');
+  log.push('reliability: ranking -> launch hero G, LIVE MILEAGE pinned above GEAR; climb hero GRADE');
 
   // 6) v1.0.6 OS ──────────────────────────────────────────────────────────────
   const SH = () => Sim.FW.shell, ST = () => Sim.FW.settings;
@@ -215,7 +221,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     log.push('settings: ' + S_COUNT + ' keys (' + [...keys].join(' ') + '), ranges + clamps ok'); }
 
   // 6b) store: five brightness changes inside 1 s -> exactly one commit, 1.5 s after the last
-  { Sim.h.store = {}; Sim.setup(); step(6000);
+  { Sim.h.store = {}; Sim.setup(); step(7000);
     const c0 = Sim.h.commits;
     for (let k = 0; k < 5; k++) { ST().step(S_BRIGHT, k % 2 ? 1 : -1, millis()); step(180); }
     const early = Sim.h.commits - c0;
@@ -246,7 +252,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   const EVS = [EV_A_SHORT, EV_A_LONG, EV_B_SHORT, EV_B_LONG, EV_BOTH];
   { let rows = 0;
     for (const [pg, rec, note, p9, ...want] of MAP) {
-      Sim.h.faults = new Set(); Sim.setup(); manual(); step(6000); quiet();
+      Sim.h.faults = new Set(); Sim.setup(); manual(); step(7000); quiet();   // past the 6.1 s splash
       if (p9) { Sim.h.faults = new Set(['ect112']); step(2500); }
       else if (note) { Sim.h.faults = new Set(['dtc2']); step(1500); }
       if (rec) { hold('bDown'); step(300); }
@@ -262,7 +268,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     }
     Sim.h.faults = new Set();
     // settings context: rows of every kind
-    Sim.setup(); manual(); step(6000); both(900);
+    Sim.setup(); manual(); step(7000); both(900);
     const want = [[EV_A_SHORT, 'ACT_S_NEXT'], [EV_A_LONG, 'ACT_S_BACK'], [EV_B_SHORT, 'ACT_S_RUN'], [EV_B_LONG, 'ACT_NONE'], [EV_BOTH, 'ACT_S_CLOSE']];
     want.forEach(([ev, w]) => { if (act(SH().resolve(ev)) !== w) fail('map SETTINGS top ' + name(__enum_InputEvent, ev) + ' -> ' + act(SH().resolve(ev))); });
     log.push('button map: ' + rows + ' contexts x 5 gestures match the table; legend words = resolver words'); }
@@ -325,7 +331,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     if (Math.abs(aStd - 43.8) > 0.5 || ST().value(S_SLP) !== 0) fail('RESET -> ' + aStd.toFixed(2) + ' m, slp ' + ST().value(S_SLP));
     // refused: a reading that would need a reference outside 870-1085 hPa
     tap('aDown');                                            // RESET TO STANDARD -> (wraps) I'M HOME
-    manual({ baroKpa: 60 }); step(6000);
+    manual({ baroKpa: 60 }); step(7000);
     tap('bDown'); step(300);
     if (ST().value(S_SLP) !== 0) fail("I'M HOME stored a reference from a 600 hPa reading");
     both(900);
@@ -334,7 +340,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
 
   // 6g) AUTO START GAUGE: off via SETTINGS (arm + hold), dark 30 s after closing, no pushes / LEDs while dark,
   //     data keeps flowing, dark power-on (no splash, no sweep), a press wakes without acting, P9 lights it
-  { Sim.h.store = {}; Sim.setup(); step(6000); Sim.jump('cruise'); step(3000);
+  { Sim.h.store = {}; Sim.setup(); step(7000); Sim.jump('cruise'); step(3000);
     // via the screen: stop the car first (SYSTEM isn't on QUICK's list... AUTO START is; use the full list parked)
     manual(); step(2500);
     both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown');   // SYSTEM
@@ -450,19 +456,32 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     for (let i = 0; i < V.s_brickCount; i++) if (V.s_bricks[i].moving) moving++;
     if (n <= 0 || n > 900 || moving) fail('layout particles: ' + n + ' mid-flight, ' + moving + ' cards still moving after 1.5 s');
     log.push('layout particles: ' + n + ' blocks mid-flight, all cards settled'); }
-  // 6k) rev bar: all 8 LEDs, each fully on or off, one shared colour green -> yellow -> red, flash at shift
+  // 6k) rev bar: 7 fixed-colour stages, all 8 solid red at full brightness at the shift point,
+  //     red/blue when late, and a lead on fast-rising rpm
   { Sim.setup(); manual({ coolantC: 88 }); step(9000);
-    const at = (rpm) => { Sim.h.manual.rpm = rpm; Sim.h.manual.speedKmh = 60; step(400);
-      const on = Sim.led.filter(c => c[0] + c[1] + c[2] > 20);
-      const full = on.length ? Math.max(...Sim.led.map(c => c[0] + c[1] + c[2])) : 0;
-      const dim = on.filter(c => c[0] + c[1] + c[2] < full * 0.8).length;
-      return { n: on.length, dim, c: on.length ? on[0].slice() : [0, 0, 0] }; };
-    const r2 = at(2500), r4 = at(4000), r52 = at(4800), r58 = at(5800);
-    let flashOff = false; for (let k = 0; k < 8; k++) { Sim.h.manual.rpm = 6300; step(37); if (Sim.led.every(c => c[0] + c[1] + c[2] < 20)) flashOff = true; }
-    const greenAt4 = r4.c[1] > r4.c[0] * 2, blendAt52 = r52.c[0] > 20 && r52.c[1] > 20, redAt58 = r58.c[0] > r58.c[1] * 2;
-    if (r2.n !== 0 || r4.n < 2 || r4.n > 3 || r58.n < 7 || r4.dim || r52.dim || !greenAt4 || !blendAt52 || !redAt58 || !flashOff)
-      fail('rev bar [mode ' + name(__enum_LedMode, Sim.FW.revled.mode()) + ' shift ' + I().shiftRpm + ' test ' + Sim.FW.revled.__vars.s_testUntil + ' now ' + millis() + ' col ' + Sim.FW.revled.__vars.s_barCol + ']: 2500 ' + r2.n + ' lit, 4000 ' + r4.n + ' (' + r4.c + '), 4800 (' + r52.c + '), 5800 ' + r58.n + ' (' + r58.c + '), dim ' + r4.dim + '/' + r52.dim + ', flash off seen ' + flashOff);
-    log.push('rev bar: 0 / ' + r4.n + ' / ' + r52.n + ' / ' + r58.n + ' LEDs at 2.5k / 4k / 4.8k / 5.8k, green -> ' + r52.c + ' -> red, flashes at shift'); }
+    const sum = (c) => c[0] + c[1] + c[2];
+    const at = (rpm, ms) => { Sim.h.manual.rpm = rpm; Sim.h.manual.speedKmh = 60; step(ms || 400);
+      const on = Sim.led.filter(c => sum(c) > 20);
+      return { n: on.length, leds: Sim.led.map(c => c.slice()), max: Math.max(...Sim.led.map(sum)) }; };
+    const r2 = at(2500), r4 = at(4000), r48 = at(4800), r58 = at(5800);
+    const green = (c) => c[1] > c[0] * 2, yellow = (c) => c[0] > 40 && c[1] > c[0] * 0.3, orange = (c) => c[0] > 40 && c[1] < c[0] * 0.3 && c[1] > 0;
+    const errs6k = [];
+    if (r2.n !== 0) errs6k.push('2500: ' + r2.n + ' lit');
+    if (r4.n !== 3 || !r4.leds.slice(0, 3).every(green)) errs6k.push('4000: ' + r4.n + ' lit, want 3 green');
+    if (r48.n < 4 || r48.n > 5 || !green(r48.leds[0]) || !yellow(r48.leds[3]))   // a step jump may lead one LED errs6k.push('4800: ' + r48.n + ' lit, LED4 ' + r48.leds[3]);
+    if (r58.n !== 7 || !orange(r58.leds[6]) || sum(r58.leds[7]) > 20) errs6k.push('5800: ' + r58.n + ' lit, LED7 ' + r58.leds[6]);
+    const rS = at(6250, 120);
+    if (rS.n !== 8 || !rS.leds.every(c => c[0] > 200 && c[1] < 10 && c[2] < 10) || rS.max <= r58.max) errs6k.push('shift: ' + rS.n + ' lit ' + rS.leds[0] + ' max ' + rS.max + ' vs ' + r58.max);
+    let blue = false; for (let k = 0; k < 20; k++) { step(33); if (Sim.led.every(c => c[2] > 150 && c[0] < 20)) blue = true; }
+    if (!blue) errs6k.push('no red/blue late flash');
+    at(4500, 600);                                            // shifted: red clears
+    if (Sim.led.some(c => sum(c) > 20 && c[0] > 200 && c[1] < 10) && Sim.led.filter(c => sum(c) > 20).length === 8) errs6k.push('red stuck after the shift');
+    // lead: rpm climbing at ~2000 rpm/s turns red before the actual rpm reaches 6200
+    let redAt = 0; Sim.h.manual.rpm = 4500; step(500);
+    for (let r = 4500; r < 6400 && !redAt; r += 40) { Sim.h.manual.rpm = r; step(20); if (Sim.led.filter(c => sum(c) > 20 && c[0] > 200 && c[1] < 10).length === 8) redAt = r; }
+    if (!redAt || redAt > 6100 || redAt < 5500) errs6k.push('lead: red at ' + redAt + ' rpm while climbing 2000 rpm/s');
+    if (errs6k.length) fail('rev bar: ' + errs6k.join('; '));
+    log.push('rev bar: 0/3/4/7 LEDs at 2.5k/4k/4.8k/5.8k (green, yellow, orange), all red full at shift, red/blue late, climbing: red at ' + redAt + ' rpm'); }
   // 6n) STORAGE page; deleting one run, picked runs, all runs
   { Sim.h.simRuns = undefined; Sim.setup(); manual(); step(6000);
     both(900); tap('aDown'); tap('aDown'); tap('bDown'); tap('bDown'); step(200);   // RECORDING > STORAGE

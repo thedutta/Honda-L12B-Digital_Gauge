@@ -135,7 +135,7 @@
   const SL = [['rpm', 0, 7200, 10], ['speedKmh', 0, 180, 1], ['throttlePct', 0, 100, 1], ['loadPct', 0, 100, 1], ['mapKpa', 15, 110, 1],
     ['coolantC', -10, 125, 1], ['iatC', -10, 80, 1], ['timingAdv', -10, 45, 0.5], ['stftPct', -25, 25, 0.5], ['ltftPct', -25, 25, 0.5],
     ['batteryV', 9, 16, 0.05], ['o2UpV', 0, 1, 0.01], ['o2DownV', 0, 1, 0.01], ['fuelSys', 0, 16, 1], ['dtcCount', 0, 9, 1],
-    ['latG', -1.2, 1.2, 0.01], ['longG', -1.2, 1.2, 0.01], ['yawDps', -60, 60, 1], ['cabinC', -5, 60, 1], ['baroKpa', 70, 105, 0.1], ['humidityPct', 0, 100, 1]];
+    ['latG', -3, 3, 0.01], ['longG', -3, 3, 0.01], ['yawDps', -60, 60, 1], ['cabinC', -5, 60, 1], ['baroKpa', 70, 105, 0.1], ['humidityPct', 0, 100, 1]];
   const m = Sim.h.manual;
   $('sliders').innerHTML = SL.map(([k, a, b, s]) => `<label class="sl"><span>${k}</span><input type="range" id="s_${k}" min="${a}" max="${b}" step="${s}" value="${m[k]}"><output id="o_${k}">${m[k]}</output></label>`).join('')
     + '<label class="chk"><input type="checkbox" id="s_mil"> mil</label><label class="chk"><input type="checkbox" id="s_canOk" checked> canOk</label>'

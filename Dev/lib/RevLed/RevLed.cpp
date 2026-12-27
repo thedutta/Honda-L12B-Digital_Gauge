@@ -82,43 +82,83 @@ void setDark(bool d) { s_dark = d; }
 bool dark() { return s_dark; }
 bool calm() { return s_calm; }
 
-// The rev bar: LEDs fully on or off, one step each from kLedBarFromRpm to the shift point;
-// every lit LED shares its zone's colour (LEDs 1-3 green, 4-6 yellow, 7-8 red); all 8 flash
-// red at 8 Hz from the shift point. Returns whether LED8 is lit.
+// The rev bar (see vehicle_profile.h): LEDs 1-7 step on to the shift point, each a fixed colour
+// (1-3 green, 4-5 yellow, 6-7 orange); at the shift point all 8 go solid red at full brightness;
+// late, they flash red/blue. `rpm` here is the predicted rpm. Returns whether LED8 is lit.
+static const uint8_t kStage[7][3] = { {0, 255, 40}, {0, 255, 40}, {0, 255, 40},
+                                      {255, 150, 0}, {255, 150, 0}, {255, 60, 0}, {255, 25, 0} };
+static const uint8_t kLateBlue[3] = {0, 0, 255};
+enum { SH_NONE = 0, SH_RED, SH_LATE };
 static int s_barN = 0;   // LEDs lit last frame (hysteresis)
-static uint8_t s_barCol[3];   // the bar's shared colour this frame
-static void barColour(const uint8_t* a, const uint8_t* b, float t) {
-    t = clamp01(t);
-    for (int c = 0; c < 3; c++) s_barCol[c] = (uint8_t)(a[c] + (b[c] - a[c]) * t + 0.5f);
-}
 static int barCount(float r, float from, float step) { return r < from ? 0 : (int)((r - from) / step) + 1; }
-static bool bar(float rpm, float shiftRpm, uint32_t now, bool hyst) {
+static bool bar(float rpm, float shiftRpm, int shift, uint32_t now, bool hyst) {
     const int n = WS2812_COUNT;
-    float from = (float)vehicle::kLedBarFromRpm;
-    float step = (shiftRpm - from) / n;
+    if (shift != SH_NONE) {                                  // shift now: the whole bar, full brightness
+        if (hyst) s_cap = 1.0f;                              // driving: full brightness (the boot blip keeps the setting)
+        s_barN = n;
+        uint32_t periodMs = (uint32_t)(1000.0f / vehicle::kShiftFlashHz + 0.5f);
+        bool second = (now % periodMs) >= periodMs / 2;
+        for (int i = 0; i < n; i++) put(i, shift == SH_LATE && second ? kLateBlue : kRed, 1.0f);
+        return true;
+    }
+    float from = vehicle::kLedBarFromRpm * shiftRpm / (float)vehicle::kShiftFlashRpm;   // cold: scales with S
+    float step = (shiftRpm - from) / (n - 1);
     if (step < 50.0f) step = 50.0f;
     int up = barCount(rpm, from, step), dn = barCount(rpm + vehicle::kLedBarHystRpm, from, step);
     if (!hyst) s_barN = up;
     else if (up > s_barN) s_barN = up;
     else if (dn < s_barN) s_barN = dn;
-    if (s_barN > n) s_barN = n;
+    if (s_barN > n - 1) s_barN = n - 1;                      // LED8 only ever lights as part of "shift"
+    for (int i = 0; i < n - 1; i++) put(i, kStage[i], i < s_barN ? (i < 3 ? 0.75f : 1.0f) : 0.0f);
+    put(n - 1, kRed, 0.0f);
+    return false;
+}
 
-    // zones by LED: 1-3 green, 4-6 yellow, 7-8 red; blend in over the half step before each zone
-    float yAt = from + vehicle::kLedGreenLeds * step;
-    float rAt = from + (vehicle::kLedGreenLeds + vehicle::kLedYellowLeds) * step;
-    float bw  = vehicle::kLedBlendSteps * step;
-    if (rpm <= yAt - bw)      barColour(kGreen, kGreen, 0.0f);
-    else if (rpm < yAt)       barColour(kGreen, kYellow, (rpm - (yAt - bw)) / bw);
-    else if (rpm <= rAt - bw) barColour(kYellow, kYellow, 0.0f);
-    else                      barColour(kYellow, kRed, (rpm - (rAt - bw)) / bw);
-
-    uint32_t periodMs = (uint32_t)(1000.0f / vehicle::kShiftFlashHz);
-    bool flash = rpm >= shiftRpm, flashOn = (now % periodMs) < periodMs / 2;
-    for (int i = 0; i < n; i++) {
-        bool on = flash ? flashOn : i < s_barN;
-        put(i, flash ? kRed : s_barCol, on ? 1.0f : 0.0f);
+// rpm/s from the last few OBD readings (least squares), rising only, for the bar's lead
+static const int kRateN = 4;
+static float    s_rRpm[kRateN];
+static uint32_t s_rMs[kRateN];
+static int      s_rHead = 0, s_rCount = 0;
+static float    s_rLast = -1.0f;
+static float rpmRate(float rpm, uint32_t now) {
+    if (rpm != s_rLast) {                                    // a new reading (the bar runs faster than OBD)
+        s_rLast = rpm;
+        s_rRpm[s_rHead] = rpm; s_rMs[s_rHead] = now;
+        s_rHead = (s_rHead + 1) % kRateN;
+        if (s_rCount < kRateN) s_rCount++;
     }
-    return flash ? flashOn : s_barN >= n;
+    if (s_rCount < 3) return 0.0f;
+    int newest = (s_rHead - 1 + kRateN) % kRateN;
+    if (now - s_rMs[newest] > 150) return 0.0f;              // stale: no lead
+    float mt = 0.0f, mr = 0.0f;
+    for (int k = 0; k < s_rCount; k++) { mt += (float)(int32_t)(s_rMs[k] - s_rMs[newest]); mr += s_rRpm[k]; }
+    mt /= s_rCount; mr /= s_rCount;
+    float num = 0.0f, den = 0.0f;
+    for (int k = 0; k < s_rCount; k++) {
+        float dt = (float)(int32_t)(s_rMs[k] - s_rMs[newest]) - mt;
+        num += dt * (s_rRpm[k] - mr); den += dt * dt;
+    }
+    if (den < 1.0f) return 0.0f;
+    float r = num / den * 1000.0f;                           // rpm per second
+    if (!(r >= 300.0f)) return 0.0f;                         // falling, flat, noise or NaN: never lead
+    return r > 5000.0f ? 5000.0f : r;
+}
+
+// shift state: red from predicted S, held >= kShiftHoldMs, cleared at once by a shift
+static int      s_shift = SH_NONE;
+static uint32_t s_redMs = 0;
+static float    s_redPeak = 0.0f;
+static int shiftState(float rpm, float pred, float S, uint32_t now) {
+    bool want = pred >= S;
+    if (want && s_shift == SH_NONE) { s_shift = SH_RED; s_redMs = now; s_redPeak = rpm; }
+    if (s_shift != SH_NONE) {
+        if (rpm > s_redPeak) s_redPeak = rpm;
+        bool shifted = rpm < s_redPeak - vehicle::kShiftDropRpm;
+        bool fell = !want && pred < S - vehicle::kLedBarHystRpm && now - s_redMs >= (uint32_t)vehicle::kShiftHoldMs;
+        if (shifted || fell) s_shift = SH_NONE;
+        else if (rpm >= S + vehicle::kShiftLateRpm || now - s_redMs > (uint32_t)vehicle::kShiftLateMs) s_shift = SH_LATE;
+    }
+    return s_shift;
 }
 
 // In step with the "dutta" splash (same start, same theme:: timings):
@@ -143,7 +183,7 @@ static bool startup(uint32_t now) {
         float e = t < tTop ? (float)(t - kRevStart) / (tTop - kRevStart) : (t < tDown ? 1.0f : 1.0f - (float)(t - tDown) / kRevDown);
         e = e * e * (3.0f - 2.0f * e);
         float rpm = vehicle::kLedBarFromRpm + e * (vehicle::kShiftFlashRpm + 200 - vehicle::kLedBarFromRpm);
-        bar(rpm, (float)vehicle::kShiftFlashRpm, now, false);
+        bar(rpm, (float)vehicle::kShiftFlashRpm, rpm >= vehicle::kShiftFlashRpm ? SH_RED : SH_NONE, now, false);
         return true;
     }
     if (t < tZoom) {                                         // calm white, held with the word
@@ -168,7 +208,8 @@ static float coldness(const TelemetryData& d) {
 }
 
 static void normalBar(const TelemetryData& d, const InsightState& ins, uint32_t now) {
-    bool lit8 = bar(d.rpm, ins.shiftRpm, now, true);
+    float pred = d.rpm + rpmRate(d.rpm, now) * (vehicle::kShiftLeadMs / 1000.0f);
+    bool lit8 = bar(pred, ins.shiftRpm, shiftState(d.rpm, pred, ins.shiftRpm, now), now, true);
     // cold: LED8 glows blue while the bar has not reached it
     float blue = coldness(d);
     if (ins.running && blue > 0.0f && !lit8) put(WS2812_COUNT - 1, kBlue, 0.6f * blue);
@@ -213,7 +254,6 @@ void compute(const TelemetryData& d, const InsightState& ins, uint32_t now, uint
     } else {
         s_mode = LED_NORMAL;
         normalBar(d, ins, now);
-        snap = d.rpm >= ins.shiftRpm;
     }
 
     // the rev bar is binary: every LED is on or off at once, no smoothing. Only the calm fade

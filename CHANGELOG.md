@@ -4,6 +4,34 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.20
+- Main page, right column: the ranked cards, LIVE MILEAGE and GEAR now share the column in equal heights
+  (no more score-weighted sizes; ALTITUDE and friends come out the same size as GEAR).
+- LIVE MILEAGE (pinned): labels read KM/L over the fuel burn in L/H; the scrolling graph behind it is red.
+- G-FORCE header: just "G-FORCE" (the STEADY / ACCEL / BRAKE / LEFT / RIGHT word is gone).
+- TEMPS strip: columns ECT, IAT, VOLT, CABIN; CABIN shows "RH 45%" in orange (BME280 only) instead of a bar.
+- Screen margin 5 px to 1 px: the cards use nearly the whole panel.
+- Sim: lat/long G sliders reach +/-3 G (to reach the cooked dialog).
+
+- Rev bar, reworked from motorsport practice (MoTeC, Cosworth, BMW M, F1): the cue is a hard change,
+  not a blend. It runs on predicted rpm (rpm + rpm/s x 0.25 s, from the last 4 OBD readings, rising
+  only) so it leads by reaction time + OBD lag. LEDs 1-7 step on 3000 -> shift point in fixed colours
+  (3 green, 2 yellow, 2 orange); at the shift point all 8 go solid red at FULL brightness (ignores LED
+  BRIGHTNESS); late (red > 0.4 s or rpm >= 6400) red/blue at 7.5 Hz. Red holds >= 150 ms and clears
+  on a 400 rpm drop (a shift).
+- LIVE MILEAGE is no longer ranked: it is pinned as a small 46 px card right above GEAR on
+  slide 1 (and the alert layout keeps its small one). Big orange km/L with a black outline
+  over a flowing graph of the last ~14 s (one column per 250 ms, scrolled smoothly).
+  The DYNAMIC column now fits one ranked card above it (two when TEMPS is the hero, none
+  under a NOTES strip).
+- GEAR, small card: the gear digit uses the 38 px font wherever the card is 40 px or taller.
+- IMU: the MPU's hardware low-pass is now 5 Hz on both gyro and accel (~0.1 s of smoothing,
+  ~33 ms delay), read at 100 Hz; still no software smoothing on the G card.
+- Boot: the backlight ramps from the first frame over 3.6 s (0.3 s sooner) with a gentler
+  curve so the first particles are visible; particles start 1.4x farther out and fly 1.4x
+  longer at the same speed (assembly 3.4 s, splash 6.1 s, LEDs follow); 9 particle hues:
+  red, oranges, amber, yellow, gold, mid grey, light grey.
+
 ## v1.0.19
 
 - Rev bar: no more stray green LEDs 2-3 above the lit ones. The NeoPixel library sent the LED data from

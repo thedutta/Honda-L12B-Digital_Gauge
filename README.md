@@ -8,7 +8,7 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 *The gauge installed on the A-pillar.*
 
-**Status: firmware v1.0.19**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
+**Status: firmware v1.0.20**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
 [CHANGELOG.md](CHANGELOG.md)).
 
 - [How it's built](#how-its-built)
@@ -62,10 +62,10 @@ screen. How the code is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 LED and button spec: [docs/UX_SPEC.md](docs/UX_SPEC.md).
 
 ### Boot
-The word "dutta" in a heavy slanted face assembles from ~1,400 particles in mixed oranges that swirl in
-from past the screen edges and turn white once they land, while the backlight ramps up with them (2.7 s).
+The word "dutta" in a heavy slanted face assembles from ~1,400 particles in reds, oranges, yellows and greys that
+swirl in from far past the screen edges and turn white once they land, while the backlight ramps up with them (3.4 s).
 It holds for 2 s with a red split shadow, a red scan line wiping across the middle and the odd glitch,
-then the view dives into the gap between the two t's and the gauge grows out of it (5.4 s in all; any
+then the view dives into the gap between the two t's and the gauge grows out of it (6.1 s in all; any
 button skips it). The LED bar runs in step:
 a rev blip as the particles fly in, a red flash as the word lands, calm white through the hold, then
 it splits from the centre with an orange edge on the dive.
@@ -93,8 +93,8 @@ A tap cycles **DYNAMIC → MORE → ENGINE → RECORD**; A hold goes home to DYN
   a few degrees read at a glance), with the barometric altitude on bigger sizes. It needs ECU speed,
   since a hill and acceleration look the same to an IMU alone.
 - **ALTITUDE:** barometric altitude, climb rate and a trend line; I'M HOME sets the reference.
-- **LIVE MILEAGE:** instant km/L (unsmoothed) from a speed-density fuel model (MAP, rpm, IAT, E20), plus the trip
-  average; ENGINE OFF / IGNITION ON when the ECU is up but the engine isn't turning.
+- **LIVE MILEAGE:** always on slide 1 as a small card right above GEAR: instant km/L (unsmoothed) in big
+  orange over a flowing graph of the last ~14 s, from a speed-density fuel model (MAP, rpm, IAT, E20); ENGINE OFF / IGNITION ON when the ECU is up but the engine isn't turning.
 - **BHP:** live power from calculated load × the L12B torque curve × rpm, as a 0–88 bhp slider.
 - **TEMPS:** coolant, intake, cabin and voltage.
 - **GEAR:** worked out from rpm ÷ speed against the gear ratios, hidden while the clutch is in.
@@ -105,10 +105,13 @@ A tap cycles **DYNAMIC → MORE → ENGINE → RECORD**; A hold goes home to DYN
 
 ### Rev LED bar
 - **Startup:** in step with the boot animation (above).
-- **Normal:** dark below 3000 rpm so commuting never lights it; all 8 LEDs step on from 3000 rpm
-  to the shift point (6200 rpm warm, lower when cold), 400 rpm each, fully on or off. LEDs 1–3 are
-  the green zone, 4–6 yellow, 7–8 red; all lit LEDs share the zone's colour, blending into the next.
-  From 6200 all 8 flash red at 8 Hz.
+- **Normal:** dark below 3000 rpm so commuting never lights it. The bar runs ~0.25 s ahead of the
+  rpm (predicted from how fast it is climbing), so it covers your reaction time and the OBD lag: in 1st
+  it leads by ~600 rpm, in 5th by ~90. LEDs 1–7 step on from 3000 rpm, each a fixed colour (1–3 green,
+  4–5 yellow, 6–7 orange: the early warning), fully on or off. At the shift point (6200 rpm warm,
+  lower when cold) all 8 go **solid red at full brightness**, whatever LED BRIGHTNESS is set to. Still
+  not shifted 0.4 s later (or past 6400 rpm), they flash red/blue at 7.5 Hz. Red clears the moment the
+  rpm drops from a shift.
 - **Cold engine:** LED 8 glows blue while the coolant is cold, until the bar reaches it.
 - **Calm:** after 5 min under 3000 rpm the bar fades away until you floor it once.
 - **Alert:** a P9 note makes the whole bar breathe red.
@@ -193,8 +196,8 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.19_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.19_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.20_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.20_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings

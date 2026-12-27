@@ -21,8 +21,9 @@ The highest-priority mode that applies wins:
 
 **Normal mode:**
 - **Fill:** dark below 3000 rpm, so commuting never lights it. All 8 LEDs span 3000 rpm → the shift point, one step each (400 rpm warm: LED 1 at 3000, LED 8 at 5800). Every LED is **fully on or off**: no brightness steps. A LED turns off only 60 rpm below its step, so it never flickers.
-- **Zones:** LEDs 1–3 green (3000–4200), 4–6 yellow (4200–5400), 7–8 red (5400–6200). Every lit LED shares the current zone's colour, blending smoothly into the next zone over the half step before it. If LED 8 is lit, the bar is fully red.
-- **Shift:** from the shift point, **6200 rpm** warm, all 8 **flash red at 8 Hz** (redline 6500). When the engine is cold the shift point drops toward 4000 rpm (40 °C counts as cold, 80 °C as warm) and the whole bar shrinks with it (`vehicle_profile.h`: `kShiftFlashRpm`, `kLedGreenLeds`, `kLedYellowLeds`).
+- **Lead:** the bar runs on predicted rpm, rpm + rpm/s × 0.25 s (reaction time + OBD lag), so it lights earlier the faster the revs climb (~600 rpm early in 1st, ~90 in 5th).
+- **Stages:** LEDs 1–7 step on from 3000 rpm to the shift point, each a fixed colour: 1–3 green, 4–5 yellow, 6–7 orange. No blending: the change itself is the cue.
+- **Shift:** at the shift point, **6200 rpm** warm, all 8 go **solid red at full brightness** (regardless of LED BRIGHTNESS), held at least 150 ms and cleared at once when the rpm drops 400 from its peak (you shifted). Late (red held over 400 ms, or past 6400 rpm), all 8 flash red/blue at 7.5 Hz (redline 6500). When the engine is cold the shift point drops toward 4000 rpm (40 °C counts as cold, 80 °C as warm) and the whole bar shrinks with it (`vehicle_profile.h`: `kShiftFlashRpm`, `kShiftLeadMs`, `kShiftLateMs`).
 - **Cold overlay:** LED 8 is blue (20, 110, 255) while coolant is below 60 °C, and fades out by 75 °C, whenever the bar has not reached LED 8. This also shows in calm mode.
 
 ## Screen
@@ -63,7 +64,7 @@ Everything except the splash runs at **half the reel's timings**.
 | **Exit** | Cards that leave **glitch out** over 75 ms: maroon fill, with the outline and label split into red and amber. |
 | **Kept cards** | When a card exists both before and after a change (a ranking change, NOTES appearing or growing), it **blanks in place, dissolves into blocky particles that travel to its new rect (same 190 ms), and rematerialises**. Particle paths are a pure function of index and time, computed once per frame. |
 | **Gear change** | The old digit rises out with a red/amber split, and the new digit rises in (120 ms). |
-| **Splash (5.4 s)** | "dutta" in a heavy slanted white face: ~1,400 particles in four oranges swirl in from past every edge (the swirl unwinds as each lands) and turn white once landed, while the backlight ramps up (2.7 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. |
+| **Splash (6.1 s)** | "dutta" in a heavy slanted white face: ~1,400 particles in nine hues (reds, oranges, yellows, greys) swirl in from far past every edge (the swirl unwinds as each lands) and turn white once landed, while the backlight ramps up from the first frame (3.6 s; assembly 3.4 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. |
 
 ### Rendering
 - The screen is drawn through one 320×40 strip sprite.
@@ -86,8 +87,9 @@ ranked (always; v1.0.6 removed the fixed bento)   NOTES hero (P8+, or 3+ at P5+)
 [NOTES 310×44]  (if any)                          NOTES 310×92
 TEMPS 310×58                                      TEMPS 310×58
 HERO 200 × rest | rank 2  (by score)              ECONOMY 150 | BHP | GEAR
-                | rank 3
+                | LIVE MILEAGE (pinned, 46 px)
                 | GEAR
+(rank 2 and rank 3 above LIVE MILEAGE when TEMPS is the hero; none under a NOTES strip)
 MORE (slide 2): first ranked-out card 200 wide | the rest + GEAR
 ```
 - **GEAR always lands in the bottom-right corner,** on both slides.
@@ -127,7 +129,7 @@ Every DYNAMIC card has a live importance score (0–1), smoothed over ~1 s. The 
 |---|---|---|
 | G | 0.25 + 0.75 × max(twisty, push) | cornering, launching, braking hard |
 | GRADE | 0.20 + 0.80 × hill | on a slope of 4–8 % or more |
-| ECONOMY | 0.45 × (1 − push) + 0.5 × economy-message | cruising / commuting (drops to MORE while pushing) |
+| ECONOMY | not ranked (v1.0.20) | always on slide 1, pinned as a small card right above GEAR: big orange km/L, black outline, over a flowing ~14 s graph |
 | BHP | 0.15 + 0.45 × push | rarely; it joins the column while pushing |
 | TEMPS | 0.30 + 0.70 × thermal; hero only once thermal > 0.6 | heat building (**wins ties**) |
 

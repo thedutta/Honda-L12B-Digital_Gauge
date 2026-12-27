@@ -64,7 +64,7 @@ constexpr uint16_t kSevCrit   = 0xF247;  // #F2483E  red
 // ── Geometry (320 × 240 landscape) ───────────────────────────────────────────
 constexpr int kScreenW   = 320;
 constexpr int kScreenH   = 240;
-constexpr int kMargin    = 5;
+constexpr int kMargin    = 1;
 constexpr int kGap       = 5;
 constexpr int kRadius    = 7;
 constexpr int kInfoBarH  = 20;
@@ -83,7 +83,7 @@ constexpr int kLitBlendMs    = 130;   // style crossfade (e.g. READY → REC)
 constexpr int kGearSwapMs    = 120;
 constexpr int kInfoSlideMs   = 100;
 constexpr int kPresetToastMs = 900;   // how long a toast stays (not an animation)
-constexpr int kSplashAsmMs   = 2700;  // "dutta": particles swirl in and assemble (backlight ramps)
+constexpr int kSplashAsmMs   = 3400;  // "dutta": particles swirl in and assemble (backlight ramps); 1.4x longer flights
 constexpr int kSplashHoldMs  = 2000;  //          word holds (red scan line)
 constexpr int kSplashZoomMs  = 700;   //          dive between the t's into the gauge
 constexpr int kSplashScanMs  = 1143;  //          one scan-line sweep (LEDs chase in step)

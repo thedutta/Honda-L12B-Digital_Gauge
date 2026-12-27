@@ -66,10 +66,11 @@ static bool     s_notesOn = false;    // applied: NOTES card in the layout
 // hero + the next ones in the column (sized by score) + GEAR; the rest go to MORE.
 // "wish" = what the ranking wants now; "applied" = what's on screen. The layout
 // arbiter moves wish → applied only after it settles (no thrash).
-static const int kPoolN = 5;
-static const uint8_t kPool[kPoolN] = { W_FUEL, W_INCLINE, W_GFORCE, W_POWER, W_ALT };
+// LIVE MILEAGE is not ranked: it is pinned, small, right above GEAR on slide 1
+static const int kPoolN = 4;
+static const uint8_t kPool[kPoolN] = { W_INCLINE, W_GFORCE, W_POWER, W_ALT };
 static float    s_score[W_COUNT];
-static uint8_t  s_wHero = W_FUEL, s_wCol[2], s_wMore[kPoolN];
+static uint8_t  s_wHero = W_GFORCE, s_wCol[2], s_wMore[kPoolN];
 static int      s_wColN = 0, s_wMoreN = 0;
 static uint8_t  s_colW[2], s_moreW[kPoolN];
 static int      s_colN = 0, s_moreN = 0;
@@ -381,7 +382,7 @@ static bool wantNotes();
 // the ranking → s_wHero / s_wCol / s_wMore. Cards on screen get a bonus (hysteresis).
 static void computeWish() {
     float best = -1.0f;
-    s_wHero = W_FUEL;
+    s_wHero = W_GFORCE;
     for (int i = 0; i <= kPoolN; i++) {
         uint8_t c = i < kPoolN ? kPool[i] : W_TEMPS;
         if (c == W_TEMPS && I.thermal < 0.6f) continue;      // TEMPS is the strip unless heat builds
@@ -400,8 +401,8 @@ static void computeWish() {
     }
     for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++)
         if (key[b] > key[a]) { float tk = key[a]; key[a] = key[b]; key[b] = tk; uint8_t to = order[a]; order[a] = order[b]; order[b] = to; }
-    // room: with a NOTES strip on top the column only fits one card above GEAR
-    int colMax = wantNotes() ? 1 : 2;
+    // room above LIVE MILEAGE + GEAR: none under a NOTES strip, two when TEMPS is the hero
+    int colMax = wantNotes() ? 0 : (s_wHero == W_TEMPS ? 2 : 1);
     s_wColN = 0; s_wMoreN = 0;
     for (int i = 0; i < n; i++) {
         bool noData = s_score[order[i]] < 0.05f && scoreTarget(order[i]) == 0.0f;   // dead card: MORE, not the column
@@ -442,6 +443,7 @@ static void wantList() {
             s_want[s_wantN] = W_TEMPS; s_wantN++;
             if (s_heroW != W_TEMPS) { s_want[s_wantN] = s_heroW; s_wantN++; }
             for (int i = 0; i < s_colN; i++) { s_want[s_wantN] = s_colW[i]; s_wantN++; }
+            s_want[s_wantN] = W_FUEL; s_wantN++;             // pinned small, right above GEAR
         }
         s_want[s_wantN] = W_GEAR; s_wantN++;                 // last: gear always lands bottom-right
     } else if (s_preset == PRESET_MORE) {                    // slide 2: what ranked out, then GEAR
@@ -462,8 +464,8 @@ static void setTarget(int i, float x, float y, float w, float h) {
 
 static void layoutAll() {
     const float L = theme::kMargin, T = theme::kMargin, G = theme::kGap;
-    const float W = theme::kScreenW - 2 * theme::kMargin;                         // 310
-    const float H = theme::kScreenH - theme::kInfoBarH - theme::kMargin - G;      // 210
+    const float W = theme::kScreenW - 2 * theme::kMargin;                         // 318
+    const float H = theme::kScreenH - theme::kInfoBarH - theme::kMargin - G;      // 214
     // DYNAMIC: NOTES and the four-gauge TEMPS strip sit on top, full width.
     int k = 0;
     for (int i = 0; i < s_brickCount; i++) {
@@ -474,7 +476,7 @@ static void layoutAll() {
             if (w == W_TEMPS) setTarget(i, L, T + 97, W, 58);
             if (w == W_FUEL)  setTarget(i, L, T + 160, 150, H - 160);
             if (w == W_POWER) setTarget(i, L + 155, T + 160, 75, H - 160);
-            if (w == W_GEAR)  setTarget(i, L + 235, T + 160, 75, H - 160);
+            if (w == W_GEAR)  setTarget(i, L + 235, T + 160, W - 235, H - 160);
         } else if (s_preset == PRESET_DYNAMIC) {
             //  [NOTES ──────────────] (44, if any)
             //  [TEMPS strip ────────] (58, unless TEMPS is the hero)
@@ -486,13 +488,12 @@ static void layoutAll() {
             else if (w == s_heroW)  setTarget(i, L, yh, 200, hh);
             else if (w == W_TEMPS)  setTarget(i, L, y0, W, 58);
             else {
-                int m = s_colN + 1;                           // column members incl. GEAR
-                float sum = 0.0f;
-                for (int c = 0; c < m; c++) sum += s_colWt[c];
-                float avail = hh - (m - 1) * G, cy = yh;
-                for (int c = 0; c < k; c++) cy += avail * s_colWt[c] / sum + G;
-                float ch = avail * s_colWt[k < m ? k : m - 1] / sum;
-                setTarget(i, L + 205, cy, W - 205, ch);
+                // column: ranked cards, LIVE MILEAGE, GEAR, all the same height
+                int m = s_colN + 2;
+                float sh = (hh - (m - 1) * G) / m;
+                int c = s_colN + (w == W_GEAR ? 1 : 0);       // LIVE MILEAGE, then GEAR, after the ranked cards
+                for (int j = 0; j < s_colN; j++) if (s_colW[j] == w) c = j;
+                setTarget(i, L + 205, yh + c * (sh + G), W - 205, sh);
                 k++;
             }
         } else if (s_preset == PRESET_MORE) {
@@ -647,8 +648,9 @@ static void wGear(int x, int y, int w, int h) {
     if (compact) txt("GEAR", x + theme::kPadX, y + h / 2, ML_DATUM, FONT_LABEL, s_cLab);
     else header(x, y, w, "GEAR",
                 s_gearShown != 0 ? s_cDim : theme::kDotOff);
-    const uint8_t* f = compact ? FONT_TITLE : (big ? FONT_GEAR : FONT_HERO);
-    int cx = compact ? x + w - 18 : x + w / 2 + (big ? 0 : 8);
+    bool tall = compact && h >= 40;                          // small card: the big digit where it fits
+    const uint8_t* f = compact ? (tall ? FONT_HERO : FONT_TITLE) : (big ? FONT_GEAR : FONT_HERO);
+    int cx = compact ? x + w - (tall ? 26 : 18) : x + w / 2 + (big ? 0 : 8);
     int cy = compact ? y + h / 2 : y + h / 2 + (big ? 2 : 7);
     float t = clamp01((s_now - s_gearSwapMs) / (float)theme::kGearSwapMs);
     float e = easeOutCubic(t);
@@ -680,6 +682,33 @@ static const char* lambdaShort() {
     switch (I.lambda) {
         case LAM_CLOSED: return "CL";     case LAM_OPEN_COLD: return "WARMUP"; case LAM_ENRICH: return "RICH";
         case LAM_FUELCUT: return "CUT";   case LAM_FAULT: return "FAULT";      default: return "--";
+    }
+}
+
+// LIVE MILEAGE history for the small card's flowing graph: one column per kFuelStepMs,
+// scrolled smoothly between samples. < 0 = no reading (engine off, no ECU).
+static void txtOutline(const char* s, int x, int y, uint8_t datum, const uint8_t* f, uint16_t c, int th);
+static const int kFuelHistN = 56, kFuelColW = 2;
+static const uint32_t kFuelStepMs = 250;
+static float    s_fuelHist[kFuelHistN];
+static int      s_fuelHead = 0;
+static uint32_t s_fuelMs = 0, s_fuelSeq = 0;
+static int fuelScroll() { return (int)(clamp01((s_now - s_fuelMs) / (float)kFuelStepMs) * kFuelColW); }
+static void fuelGraph(int x, int y, int w, int h) {
+    uint16_t gc = blend(s_cFill, theme::kSevCrit, 0.40f);
+    int x0 = x + 2, x1 = x + w - 2, yb = y + h - 2, top = y + 4;
+    int off = fuelScroll();
+    for (int k = 0; k < kFuelHistN; k++) {                   // k = 0: newest, sliding in at the right
+        float v = s_fuelHist[(s_fuelHead - 1 - k + 2 * kFuelHistN) % kFuelHistN];
+        int cr = x1 + kFuelColW - off - k * kFuelColW;
+        int cl = cr - kFuelColW;
+        if (cr <= x0) break;
+        if (v < 0.0f) continue;
+        if (cl < x0) cl = x0;
+        if (cr > x1) cr = x1;
+        if (cr <= cl) continue;
+        int bh = 1 + (int)(clamp01(v / 25.0f) * (yb - top - 1));
+        spr.fillRect(cl, Y(yb - bh), cr - cl, bh, col(gc));
     }
 }
 
@@ -715,9 +744,15 @@ static void wFuel(int x, int y, int w, int h) {
     bool cut = I.lambda == LAM_FUELCUT || s_v[V_KMPL] >= 99.0f;
     if (cut) snprintf(b, sizeof(b), "--");
     else     snprintf(b, sizeof(b), "%.1f", s_v[V_KMPL]);
-    if (h < 56) {
-        txt(b, x + theme::kPadX, y + h / 2 + 1, ML_DATUM, FONT_VALUE, s_cInk);
-        txt("KM/L", x + w - theme::kPadX, y + h / 2, MR_DATUM, FONT_LABEL, s_cLab);
+    if (h < 56) {                                            // the pinned card: graph behind, big orange number
+        fuelGraph(x, y, w, h);
+        int room = w - 2 * theme::kPadX;
+        const uint8_t* nf = txtW(b, FONT_HERO) + 6 + txtW("KM/L", FONT_LABEL) <= room ? FONT_HERO : FONT_TITLE;
+        char lb[16];                                         // KM/L over the fuel burn per hour
+        snprintf(lb, sizeof(lb), "%.1f L/H", s_v[V_LPH]);
+        txtOutline("KM/L", x + theme::kPadX, y + h / 2 - 1, BL_DATUM, FONT_LABEL, s_cLab, 1);
+        txtOutline(lb, x + theme::kPadX, y + h / 2 + 1, TL_DATUM, FONT_LABEL, s_cLab, 1);
+        txtOutline(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, nf, theme::kOrange, 2);
         return;
     }
     bool hero = h > 120;
@@ -849,12 +884,6 @@ static void gDial(int cx, int cy, float ts, bool big) {
                          big ? 2.5f : 2.0f, col(c), fillAt(cy));
     }
     gDot(cx, cy, big);
-}
-static const char* gWord() {
-    float lat = s_v[V_LAT], lon = s_v[V_LONG];
-    if (sqrtf(lat * lat + lon * lon) < 0.08f) return "STEADY";
-    if (fabsf(lon) >= fabsf(lat)) return lon > 0 ? "ACCEL" : "BRAKE";
-    return lat > 0 ? "RIGHT" : "LEFT";
 }
 static float gateStep(float e0, float e1, float x) { float t = clamp01((x - e0) / (e1 - e0)); return t * t * (3.0f - 2.0f * t); }
 // Limit warning: wide red rings, concentric on the dial centre (same oval as the limit
@@ -998,11 +1027,8 @@ static void wGForce(int x, int y, int w, int h) {
         gDot(x + w / 2, y + h / 2, false);
         return;
     }
-    if (s_gLatOnly)    snprintf(b, sizeof(b), hero ? "G-FORCE " DOT " %s " DOT " NC GRADE" : (w >= 90 ? "G " DOT " NC GRADE" : "G NC"), gWord());
-    else if (hero)     snprintf(b, sizeof(b), "G-FORCE " DOT " %s", gWord());
-    else if (w >= 90)  snprintf(b, sizeof(b), "G " DOT " %s", gWord());
-    else               snprintf(b, sizeof(b), "G");
-    if (s_gLatOnly && hero && txtW(b, FONT_LABEL) > w - 2 * theme::kPadX - 8) snprintf(b, sizeof(b), "G " DOT " %s " DOT " NC GRADE", gWord());
+    if (s_gLatOnly) snprintf(b, sizeof(b), hero ? "G-FORCE " DOT " NC GRADE" : (w >= 90 ? "G-FORCE " DOT " NC" : "G NC"));
+    else            snprintf(b, sizeof(b), w >= 70 ? "G-FORCE" : "G");
     header(x, y, w, b, dot);
     // the reading, big and orange (red past your limit), bottom-left:
     // large card 38 px, medium 21 px; the crosshair is drawn over it last
@@ -1256,16 +1282,20 @@ static void wTemps(int x, int y, int w, int h) {
     if (h < 120) {                                           // wide strip: four columns
         spr.fillCircle(x + w - 9, Y(y + 10), 2, col(dot));
         int cw = (w - 2 * theme::kPadX) / 4;
-        for (int r = 0; r < 4; r++) {
+        static const int kCol[4] = { 0, 1, 3, 2 };          // ECT, IAT, VOLT, CABIN
+        for (int c = 0; c < 4; c++) {
+            int r = kCol[c];
             tempRow(r);
-            int cx = x + theme::kPadX + r * cw;
+            int cx = x + theme::kPadX + c * cw;
             if (r == 3) snprintf(b, sizeof(b), "%.1f", s_trV);
             else        snprintf(b, sizeof(b), "%d" DEG, (int)s_trV);
-            if (r == 2 && D.hasHumidity && isfinite(D.humidityPct) && txtW(s_trLab, FONT_LABEL) > cw - 8)   // "CABIN · 55%" ran into VOLT
-            {   snprintf(s_cabLab, sizeof(s_cabLab), "CAB " DOT " %d%%", (int)lroundf(D.humidityPct)); s_trLab = s_cabLab; }
-            txt(s_trLab, cx, y + theme::kPadY, TL_DATUM, FONT_LABEL, s_cLab);
+            txt(r == 2 ? "CABIN" : s_trLab, cx, y + theme::kPadY, TL_DATUM, FONT_LABEL, s_cLab);
             txt(b, cx - 1, y + 42, BL_DATUM, FONT_TITLE, (s_trC == s_cSeg || s_trC == theme::kCold) ? s_cInk : s_trC);
-            segBar(cx, y + h - 13, 7, 5, 4, 2, (s_trV - s_trLo) / (s_trHi - s_trLo), s_trC);
+            if (r != 2) segBar(cx, y + h - 13, 7, 5, 4, 2, (s_trV - s_trLo) / (s_trHi - s_trLo), s_trC);
+            else if (D.hasHumidity && isfinite(D.humidityPct)) {   // humidity, never a made-up number
+                snprintf(b, sizeof(b), "RH %d%%", (int)lroundf(D.humidityPct));
+                txt(b, cx, y + h - 11, ML_DATUM, FONT_LABEL, theme::kOrange);
+            }
         }
         return;
     }
@@ -1582,7 +1612,7 @@ static uint32_t brickKey(int i) {
         case W_TEMPS:   k = mix(k, (int)s_v[V_ECT]); k = mix(k, (int)s_v[V_IAT]); k = mix(k, (int)s_v[V_CAB]);   // truncated, as drawn (%d of (int))
                         k = mix(k, D.hasHumidity ? (int32_t)lroundf(D.humidityPct) : -1);
                         k = mix(k, q(s_v[V_VOLT], 0.1f)); k = mix(k, (int)(I.warmth * 8.0f)); k = mix(k, I.warmth < 1.0f); k = mix(k, I.running); break;
-        case W_FUEL:    k = mix(k, engineOff()); k = mix(k, q(s_v[V_KMPL], 0.1f)); k = mix(k, q(s_v[V_TRIP], 0.1f)); k = mix(k, q(s_v[V_LPH], 0.1f));
+        case W_FUEL:    k = mix(k, engineOff()); k = mix(k, s_fuelSeq); k = mix(k, fuelScroll()); k = mix(k, q(s_v[V_KMPL], 0.1f)); k = mix(k, q(s_v[V_TRIP], 0.1f)); k = mix(k, q(s_v[V_LPH], 0.1f));
                         k = mix(k, I.lambda); k = mix(k, q(s_v[V_STFT], 2.5f)); k = mix(k, q(s_v[V_LTFT], 2.5f)); k = mix(k, I.kmplTrip > 0.0f);
                         if (bh > 120) { k = mix(k, (int)s_v[V_STFT]); k = mix(k, (int)s_v[V_LTFT]); k = mix(k, s_sparkSeq); } break;   // trims + bars: hero only
         case W_ENGINE:  k = mix(k, q(D.rpm, 25)); k = mix(k, (int)D.speedKmh); k = mix(k, (int)D.mapKpa); k = mix(k, (int)D.loadPct);
@@ -1820,7 +1850,7 @@ static uint8_t  s_qHue[kMaxP];                       // which orange (s_lutC row
 static int16_t  s_qRot[kMaxP];                       // swirl: turns left to unwind, 256 = a full turn
 static int16_t  s_lutSin[256];                       // sin, 1024 = 1
 static int16_t  s_lutE[257], s_lutBow[257];          // easeOutCubic and 4·e·(1-e), 0 … 1024
-static constexpr int kHues = 4;
+static constexpr int kHues = 9;
 static uint16_t s_lutC[kHues][33];                   // each orange, turning white over ~0.4 s after landing
 static int16_t  s_pX[kMaxP], s_pY[kMaxP];
 static uint8_t  s_pS[kMaxP];
@@ -1832,7 +1862,8 @@ static void splashInit() {
         s_lutE[k] = (int16_t)lroundf(e * 1024.0f);
         s_lutBow[k] = (int16_t)lroundf(4.0f * e * (1.0f - e) * 1024.0f);
     }
-    static const uint16_t hue[kHues] = { 0xFA80, theme::kOrange, 0xFD00, 0xFC40 };   // red-orange, orange, amber, tangerine
+    static const uint16_t hue[kHues] = { 0xF800, 0xFA80, theme::kOrange, 0xFC40, 0xFD00,      // red, red-orange, orange, tangerine, amber
+                                         0xFEA0, 0xFFE0, 0x9CF3, 0xC618 };                      // yellow, gold, mid grey, light grey
     for (int h = 0; h < kHues; h++)
         for (int k = 0; k <= 32; k++) { float w = k / 32.0f; s_lutC[h][k] = blend(hue[h], 0xFFFF, w * w * (3.0f - 2.0f * w)); }
     for (int k = 0; k < 256; k++) s_lutSin[k] = (int16_t)lroundf(sinf(k * 6.2831853f / 256.0f) * 1024.0f);
@@ -1844,14 +1875,14 @@ static void splashInit() {
                 if (!insideLetter(letter, x, y) || s_pN >= kMaxP) continue;
                 int i = s_pN++;
                 float tx = glyphSX(letter, x, y) - 1.0f, ty = glyphSY(y) - 1.0f;
-                float ang = hash01(i, 3) * 6.2832f, rad = 190.0f + hash01(i, 4) * 170.0f;
+                float ang = hash01(i, 3) * 6.2832f, rad = 266.0f + hash01(i, 4) * 238.0f;   // 1.4x farther out (v1.0.20)
                 float sx = theme::kScreenW * 0.5f + cosf(ang) * rad * 1.3f, sy = theme::kScreenH * 0.5f + sinf(ang) * rad;
                 float dx = tx - sx, dy = ty - sy, dl = sqrtf(dx * dx + dy * dy) + 1e-3f;
                 s_qTx[i] = (int16_t)lroundf(tx); s_qTy[i] = (int16_t)lroundf(ty);
                 s_qSx[i] = (int16_t)lroundf(sx); s_qSy[i] = (int16_t)lroundf(sy);
                 s_qNx[i] = (int16_t)lroundf(-dy / dl * 256.0f); s_qNy[i] = (int16_t)lroundf(dx / dl * 256.0f);   // unit normal ×256
-                s_qDel[i] = (uint16_t)(hash01(i, 1) * 1050.0f);                     // 1.5x the old 700 / 800-1100 ms
-                s_qDurInv[i] = (int32_t)(1048576 / (1200 + (int)(hash01(i, 2) * 450.0f)));
+                s_qDel[i] = (uint16_t)(hash01(i, 1) * 1050.0f);
+                s_qDurInv[i] = (int32_t)(1048576 / (1680 + (int)(hash01(i, 2) * 630.0f)));   // 1.4x longer flight: same speed
                 s_qHue[i] = (uint8_t)(hash01(i, 7) * kHues) % kHues;
                 s_qRot[i] = (int16_t)(110 + hash01(i, 8) * 90.0f);                  // 0.43-0.78 of a turn, all one way
                 s_qSw[i] = (int16_t)lroundf((hash01(i, 5) - 0.5f) * 140.0f);
@@ -1999,10 +2030,11 @@ static uint8_t dutyNow() {
 static void backlightBoot(uint32_t now) {
     if (s_blLive) return;
     if (!s_blFadeMs) s_blFadeMs = now ? now : 1;   // never 0, never in the future
-    // splash: starts 150 ms after the first frame and ramps over 3.75 s, past the particles' landing
-    float f = s_splash ? clamp01(((float)(now - s_blFadeMs) - 150.0f) / 3750.0f)
+    // splash: ramps from the first frame over 3.6 s (0.3 s sooner than v1.0.19), past the particles' landing.
+    // Gamma 1.4, not 2.2: the early particles were too dim to see.
+    float f = s_splash ? clamp01((float)(now - s_blFadeMs) / 3600.0f)
                        : clamp01((now - s_blFadeMs) / 250.0f);
-    backlight((uint8_t)(dutyNow() * powf(f, 2.2f) + 0.5f));                     // perceptual (gamma 2.2) ramp
+    backlight((uint8_t)(dutyNow() * powf(f, s_splash ? 1.4f : 2.2f) + 0.5f));
     if (f >= 1.0f) s_blLive = true;
 }
 // after a frame: finish the fade-in, then follow BRIGHTNESS (SETTINGS, console) and the peek dim
@@ -2886,7 +2918,7 @@ static void prePass() {
         s_gLatOnly = !I.gradeOk;
         float gm = sqrtf(gl * gl + gn * gn);
         // hard floor: under kGNoiseG it reads 0.00. No smoothing here: the G card follows the
-        // IMU frame by frame (the sensor's own 44 Hz low-pass is the only filter).
+        // IMU frame by frame (the sensor's own 5 Hz hardware low-pass, ~0.1 s, is the only filter).
         bool real = isfinite(gm) && gm >= settings::value(S_GCUT) * 0.01f;   // SETTINGS → CAR → G CUTOFF
         s_v[V_LAT]  = real && isfinite(gl) ? gl : 0.0f;
         s_v[V_LONG] = real && isfinite(gn) ? gn : 0.0f;
@@ -2927,6 +2959,12 @@ static void prePass() {
     }
     if (s_now - s_gMs >= 250) { s_gMs = s_now; s_gSeq++; }
 
+    if (s_now - s_fuelMs >= kFuelStepMs) {                   // LIVE MILEAGE graph sample
+        s_fuelMs = s_now;
+        s_fuelHist[s_fuelHead] = (!I.live || engineOff()) ? -1.0f : (s_v[V_KMPL] >= 99.0f ? 25.0f : s_v[V_KMPL]);
+        s_fuelHead = (s_fuelHead + 1) % kFuelHistN;
+        s_fuelSeq++;
+    }
     if (s_now - s_sparkMs >= (uint32_t)theme::kSparkSampleMs) {
         s_sparkMs = s_now;
         s_spark[W_FUEL][s_sparkHead]    = s_v[V_KMPL] >= 99.0f ? 25.0f : s_v[V_KMPL];

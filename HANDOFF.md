@@ -136,20 +136,24 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   drive with scenario jumps, manual sliders, fault injection. `Sim.led` arrays are reused per frame:
   copy them (`.slice()`) when sampling in tests.
 - Hosted copy: claude.ai artifact `dae3b4a3-4df1-4550-a7e7-aa11f63a9a6d`
-  (https://claude.ai/artifact/U2hvNsP4pJ3LEjEaMMSCZz); the live version id is in `sim/artifact.json`.
+  (https://claude.ai/artifact/KJvvDY9fJ7FfMgx4jT57pj); the live version id is in `sim/artifact.json`.
 
 ## 8. Firmware behaviour (where to look)
-- **Boot** (`Ui.cpp` splash, `theme::kSplash*`): "dutta" assembles from ~1,400 particles in four
-  oranges that swirl in (the path turns about the word's centre and unwinds as each lands) and go white
-  once landed, while the backlight fades in (2.7 s); holds 2 s with a red scan line wiping 1.5x the
-  word's height; dives between the t's into the cluster (5.4 s). LED bar runs in step.
+- **Boot** (`Ui.cpp` splash, `theme::kSplash*`): "dutta" assembles from ~1,400 particles in nine
+  hues (reds, oranges, yellows, greys) that swirl in (the path turns about the word's centre and unwinds as each lands) and go white
+  once landed, while the backlight fades in (3.6 s, gamma 1.4; assembly 3.4 s); holds 2 s with a red scan line wiping 1.5x the
+  word's height; dives between the t's into the cluster (6.1 s). LED bar runs in step.
   Splash clock starts at the first drawn frame. Integer-only renderer (~0.7 ms draw per 40-row strip).
 - **Pages**: A cycles DYNAMIC → MORE → ENGINE → RECORD; A hold = home; A+B = SETTINGS.
-  DYNAMIC is smart-ranked (always on): cards score importance, top = hero, next two = column, rest go
-  to MORE; layout changes fly as blocky particles. No-data cards score zero.
-- **Rev bar** (`RevLed.cpp`): 3000 → 6200 rpm over 8 LEDs (400 rpm each), each fully on/off; LEDs 1-3
-  green, 4-6 yellow, 7-8 red, shared zone colour with a half-step blend; all 8 flash red at 8 Hz from
-  6200 (cold engine: shift point drops toward 4000 and the bar shrinks). LED 8 blue when cold. Calm
+  DYNAMIC is smart-ranked (always on): cards score importance, top = hero, next one = column (two when
+  TEMPS is the hero), rest go to MORE; LIVE MILEAGE is not ranked, it is pinned small (46 px) above GEAR; layout changes fly as blocky particles. No-data cards score zero.
+- **Rev bar** (`RevLed.cpp`, constants in `vehicle_profile.h`): runs on predicted rpm (rpm + least-squares
+  rpm/s over the last 4 OBD readings × `kShiftLeadMs` 250 ms, rising only). LEDs 1-7 step on 3000 →
+  shift point, fixed colours (3 green, 2 yellow, 2 orange); at the shift point (6200 warm) all 8 solid
+  red at full brightness (cap 1.0, ignores LED BRIGHTNESS), held ≥150 ms, cleared by a 400 rpm drop
+  (a shift); red/blue 7.5 Hz flash when late (red >400 ms or rpm ≥ S+200). Cold: S drops toward 4000
+  and the bar scales with it. Design notes from motorsport practice (MoTeC/Cosworth/BMW M/F1): the
+  cue is a hard change, not a blend. LED 8 blue when cold. Calm
   mode after 5 min under 3000. P9 alert = whole bar breathes red.
 - **G card**: no smoothing, 0.04 g noise floor (G CUTOFF setting), limit ellipse from
   `kGPeakLat/kGPeakAccel/kGLimBrake` + margin, red rings near the limit. Without ECU speed, accel/brake

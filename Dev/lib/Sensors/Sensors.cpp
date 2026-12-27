@@ -77,10 +77,10 @@ static bool imuProbe() {
         uint8_t a = addrs[k];
         bool ok = wr(a, 0x6B, 0x01)                     // PWR_MGMT_1: wake, PLL on gyro X
                && wr(a, 0x19, 9)                        // SMPLRT_DIV: 1 kHz / 10 = 100 Hz
-               && wr(a, 0x1A, 0x03)                     // CONFIG: DLPF ~41 Hz (anti-alias for 100 Hz, ~6 ms delay)
+               && wr(a, 0x1A, 0x06)                     // CONFIG: hardware DLPF 5 Hz (~0.1 s smoothing, ~33 ms delay)
                && wr(a, 0x1B, 0x08)                     // GYRO_CONFIG: ±500 °/s
                && wr(a, 0x1C, 0x08);                    // ACCEL_CONFIG: ±4 g
-        if (ok && id != 0x68) wr(a, 0x1D, 0x03);        // 6500-class: separate accel DLPF ~44 Hz
+        if (ok && id != 0x68) wr(a, 0x1D, 0x06);        // 6500-class: separate accel DLPF 5 Hz (~0.1 s)
         if (!ok) continue;
         s_imuAddr = a; s_imuId = id;
         return true;
@@ -272,7 +272,7 @@ static void imuSample(uint32_t now, float speedAccelG, bool speedValid, bool sto
         Telemetry.writePitch(sinf(s_pitch), s_levelled);
     }
     if (isfinite(lon) && isfinite(lat) && isfinite(yaw)) {
-        // no software smoothing (latency): the DLPF above is the filter, the UI's 0.04 g floor eats idle shake
+        // no software smoothing: the sensor's 5 Hz hardware DLPF (~0.1 s) is the filter, read at 100 Hz
         s_fLat = lat; s_fLon = lon; s_fYaw = yaw;
         Telemetry.writeImu(s_fLat, s_fLon, s_fYaw);
     }

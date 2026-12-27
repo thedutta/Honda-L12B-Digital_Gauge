@@ -21,21 +21,25 @@ constexpr int   kFuelCutRpm     = 6800;
 constexpr float kDisplacementL  = 1.198f;
 
 // ── Rev bar (8 × WS2812, every LED fully on or off) ──────────────────────────
-// All 8 LEDs span kLedBarFromRpm → the shift point, one step each (warm: 3000 → 6200, 400 rpm
-// per LED). The LEDs are split into zones, and every lit LED shares the zone's colour:
-//   LEDs 1-3  green   (warm 3000-4200)
-//   LEDs 4-6  yellow  (warm 4200-5400)
-//   LEDs 7-8  red     (warm 5400-6200), then all 8 flash red at 8 Hz from the shift point
-// The colour blends into the next zone over the last kLedBlendSteps of a step before it.
-// A cold engine's earlier shift point shrinks the whole bar with it.
-constexpr int   kLedBarFromRpm       = 3000;   // LED1 lights here; dark below (commuting never lights it)
-constexpr int   kLedGreenLeds        = 3;
-constexpr int   kLedYellowLeds       = 3;      // the rest (2) are red
-constexpr float kLedBlendSteps       = 0.5f;   // half a LED step of smooth blend before each zone
-constexpr int   kLedBarHystRpm       = 60;     // a LED goes off only this far below its step (no flicker)
+// Motorsport-style (v1.0.20; MoTeC / Cosworth / BMW M / F1 conventions): the cue is a hard change,
+// never a blend. The bar runs on PREDICTED rpm (rpm + rpm/s x kShiftLeadMs) so it leads by the
+// driver's reaction time + the OBD lag; in 1st (fast revs) that is ~600 rpm early, in 5th ~90.
+//   LEDs 1-7  step on from kLedBarFromRpm to the shift point, each its own fixed colour:
+//             1-3 green, 4-5 yellow, 6-7 orange (the early warning)
+//   all 8     solid RED at FULL brightness (whatever LED BRIGHTNESS says) = shift now
+//   late      red/blue flash at kShiftFlashHz: actual rpm past S + kShiftLateRpm, or red held
+//             longer than kShiftLateMs
+// A cold engine's earlier shift point scales the whole bar with it (same lead, same meaning).
+constexpr int   kLedBarFromRpm       = 3000;   // LED1 lights here when warm; dark below (commuting never lights it)
+constexpr int   kLedBarHystRpm       = 100;    // a LED goes off only this far below its step (no flicker)
+constexpr int   kShiftLeadMs         = 250;    // ~200 ms reaction + ~50 ms OBD lag
+constexpr int   kShiftHoldMs         = 150;    // red stays at least this long once shown
+constexpr int   kShiftLateMs         = 400;    // red held this long and still not shifted: late flash
+constexpr int   kShiftLateRpm        = 200;    // ... or actual rpm this far past the shift point
+constexpr int   kShiftDropRpm        = 400;    // rpm falling this far from its peak = shifted: red clears at once
 constexpr int   kBestShiftRpm   = 6400;   // max-accel shift point. TODO(calibrate) from power curve
-constexpr int   kShiftFlashRpm  = 6200;   // warm shift point: all 8 flash red at 8 Hz from here (redline 6500)
-constexpr float kShiftFlashHz   = 8.0f;
+constexpr int   kShiftFlashRpm  = 6200;   // warm shift point S: all 8 solid red, full brightness (redline 6500)
+constexpr float kShiftFlashHz   = 7.5f;   // late flash: 7.5 Hz divides the 60 Hz LED frame evenly (4 on, 4 off)
 
 // Cold engine: shift flash comes in early, LED8 glows blue while far from temp.
 constexpr int   kColdShiftRpm     = 4000;   // flash point when stone cold
