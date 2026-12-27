@@ -177,13 +177,19 @@ static bool startup(uint32_t now) {
     const int tLand = theme::kSplashAsmMs, tZoom = tLand + theme::kSplashHoldMs, total = theme::kSplashMs;
     const int kRevStart = 225, kRedHold = 375, kRevDown = 675, kWhiteIn = 600;   // 1.5x slower with the swirl (v1.0.19)
     if (t >= total) return false;
+    // brightness follows the backlight's ramp (Ui: 150 ms dark, then duty x f^2.2 over 3.75 s). The LED
+    // level is perceived (L*), which is already about a gamma-2.2 curve, so f itself matches
+    float ramp = clamp01((t - 150) / 3750.0f);
+    s_cap *= ramp;
     if (t < kRevStart) return true;                          // dark for a moment
     const int tTop = tLand - kRedHold / 2, tDown = tTop + kRedHold, tWhite = tDown + kRevDown;
     if (t < tWhite) {                                        // the rev blip: up with the particles, red on landing, back down
         float e = t < tTop ? (float)(t - kRevStart) / (tTop - kRevStart) : (t < tDown ? 1.0f : 1.0f - (float)(t - tDown) / kRevDown);
         e = e * e * (3.0f - 2.0f * e);
         float rpm = vehicle::kLedBarFromRpm + e * (vehicle::kShiftFlashRpm + 200 - vehicle::kLedBarFromRpm);
-        bar(rpm, (float)vehicle::kShiftFlashRpm, rpm >= vehicle::kShiftFlashRpm ? SH_RED : SH_NONE, now, false);
+        bool red = rpm >= vehicle::kShiftFlashRpm;
+        if (red) s_cap = ramp;                              // redline: full brightness, like a real shift (still on the ramp)
+        bar(rpm, (float)vehicle::kShiftFlashRpm, red ? SH_RED : SH_NONE, now, false);
         return true;
     }
     if (t < tZoom) {                                         // calm white, held with the word

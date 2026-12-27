@@ -58,7 +58,7 @@ enum SetRow : uint8_t {
     ROW_RUNS = 0, ROW_ALT, ROW_REC, ROW_DISP, ROW_CAR, ROW_SYS, ROW_REMAP, ROW_EXIT,   // top level
     ROW_HOME, ROW_TRIM, ROW_STD,                                         // ALTITUDE
     ROW_STORAGE, ROW_LAP,                                                // RECORDING
-    ROW_BRIGHT, ROW_LEDB, ROW_HINTS,                                     // DISPLAY
+    ROW_BRIGHT, ROW_LEDB, ROW_HINTS, ROW_THEME,                          // DISPLAY
     ROW_LEVEL, ROW_GCUT, ROW_ELOAD, ROW_TRIP, ROW_CLRDTC,                // CAR
     ROW_ABOUT, ROW_QR, ROW_AUTOON, ROW_RESET,                            // SYSTEM
     ROW_COUNT

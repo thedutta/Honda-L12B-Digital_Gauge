@@ -60,8 +60,14 @@ bool busy() { return s_outPos < s_out.length() || s_binActive; }
 
 static void say(const String& line) { s_out += line; s_out += '\n'; }
 
+// While "bin" streams, give USB writes a real timeout. The 2 ms boot setting (main.cpp: never block
+// in the car) lets HWCDC decide the host is gone after one slow drain and silently drop the rest,
+// which cut downloads short. Back to 2 ms as soon as the transfer ends.
+static void binTimeout(bool on) { Serial.setTxTimeoutMs(on ? 250 : 2); }
+
 static void abortTransfer() {
     if (s_bin) s_bin.close();
+    if (s_binActive) binTimeout(false);
     s_binActive = false;
     s_chunkLen = s_chunkPos = 0;
     s_out = "";
@@ -175,6 +181,7 @@ static void cmdBin(uint16_t run) {
     s_crc = 0xFFFFFFFFu;
     s_chunkLen = s_chunkPos = 0;
     s_binActive = true;
+    binTimeout(true);
     say("BIN " + String(s_binRemain));
 }
 
@@ -313,6 +320,7 @@ static void pump(uint32_t nowMs) {
                 if (s_binRemain == 0) {               // done → trailer
                     s_bin.close();
                     s_binActive = false;
+                    binTimeout(false);
                     char b[24];
                     snprintf(b, sizeof(b), "END %08lx", (unsigned long)(s_crc ^ 0xFFFFFFFFu));
                     say(b);

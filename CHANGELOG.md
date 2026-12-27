@@ -4,6 +4,25 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.21
+- Boot: half the splash particles fly in white (the rest keep the reds / oranges / yellows / greys).
+- Boot LEDs: brightness ramps up with the backlight; at the top of the rev blip all 8 hit redline red at full
+  brightness (like a real shift), then drop back.
+- THEME (SETTINGS -> DISPLAY -> THEME, B steps, remembered): HONDA (default), MONOKAI, ONE DARK, GRUVBOX.
+  Dark palettes after the VS Code themes; they swap the reds, oranges / amber, greys and the dark tiles
+  (the black canvas, coral card and LEDs stay).
+- ECT: ice blue (#6ECFFF, every theme) when far too cold to push, below 40 C, fading to the normal colour by 65 C,
+  on the number and the bar.
+- Boot backlight: back to the v1.0.19 fade (150 ms dark, then 3.75 s, gamma 2.2); the v1.0.20 change is undone.
+- Boot particles: back to the v1.0.19 flight speed (start 190-360 px out, 1.2-1.65 s flights, 2.7 s assembly,
+  splash 5.4 s); the v1.0.20 longer flight looked slow on the car.
+- TEMPS strip: CABIN has its bar back (the v1.0.20 orange RH replaced it, but this car's BMP280 has no humidity);
+  on a BME280 the RH shows in orange beside the CABIN label.
+- HOW COOKED ARE YOU: the 1-5 row is laid out with a literal 5 (the sim had drawn no boxes and piled the
+  labels up); each label sits centred under its own box (1 CAN DRIVE / AWAY, 3 CAN / DRIVE, 5 CAN'T).
+- USB `bin` download: the console lifts the 2 ms USB TX timeout to 250 ms for the length of a transfer, so a
+  slow host drain no longer drops the rest of a run (downloads came back truncated with a bad CRC).
+
 ## v1.0.20
 - Main page, right column: the ranked cards, LIVE MILEAGE and GEAR now share the column in equal heights
   (no more score-weighted sizes; ALTITUDE and friends come out the same size as GEAR).

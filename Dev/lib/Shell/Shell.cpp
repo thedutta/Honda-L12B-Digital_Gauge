@@ -52,7 +52,7 @@ int rowCount(uint8_t sec) {
         case SEC_TOP:   return 8;
         case SEC_ALT:   return 3;
         case SEC_REC:   return 2;
-        case SEC_DISP:  return 3;
+        case SEC_DISP:  return 4;
         case SEC_CAR:   return 5;
         case SEC_SYS:   return 5;
         default:        return 0;
@@ -81,7 +81,7 @@ uint8_t rowKind(uint8_t r) {
     switch (r) {
         case ROW_ALT: case ROW_REC: case ROW_DISP: case ROW_CAR: case ROW_SYS: return RK_SECTION;
         case ROW_TRIM: case ROW_BRIGHT: case ROW_LEDB: case ROW_GCUT: return RK_STEP;
-        case ROW_HINTS: case ROW_AUTOON: return RK_CHOICE;
+        case ROW_HINTS: case ROW_THEME: case ROW_AUTOON: return RK_CHOICE;
         case ROW_STORAGE: case ROW_LAP: case ROW_ABOUT: case ROW_QR: return RK_INFO;
         default: return RK_ACTION;          // RECORDINGS, REMAP, EXIT, I'M HOME, RESET TO STANDARD, RE-LEARN LEVEL, RESET TRIP, RESET SETTINGS
     }
@@ -97,6 +97,7 @@ const char* rowTitle(uint8_t r) {
         case ROW_HOME: return "I'M HOME";       case ROW_TRIM: return "TRIM";       case ROW_STD: return "RESET TO STANDARD";
         case ROW_STORAGE: return "STORAGE";     case ROW_LAP: return "LAP MARK";
         case ROW_BRIGHT: return "BRIGHTNESS";   case ROW_LEDB: return "LED BRIGHTNESS"; case ROW_HINTS: return "BUTTON HINTS";
+        case ROW_THEME: return "THEME";
         case ROW_LEVEL: return "RE-LEARN LEVEL"; case ROW_GCUT: return "G CUTOFF"; case ROW_TRIP: return "RESET TRIP";
         case ROW_ELOAD: return "ELECTRICAL LOAD";
         case ROW_CLRDTC: return "CLEAR FAULT CODES";
@@ -110,7 +111,7 @@ const char* rowHint(uint8_t r) {
         case ROW_EXIT:    return "BACK TO THE GAUGE";
         case ROW_ALT:     return "HOME REFERENCE " DOT " TRIM " DOT " STANDARD";
         case ROW_REC:     return "B HOLD ON ANY PAGE STARTS / STOPS A RUN";
-        case ROW_DISP:    return "SCREEN, LEDS, BUTTON HINTS";
+        case ROW_DISP:    return "SCREEN, LEDS, HINTS, THEME";
         case ROW_CAR:     return "LEVEL " DOT " G CUTOFF " DOT " ELEC LOAD " DOT " TRIP " DOT " CODES";
         case ROW_SYS:     return "ABOUT " DOT " QR " DOT " STORAGE " DOT " AUTO START " DOT " RESET";
         case ROW_REMAP:   return "LIVE ECU MAPS " DOT " COMING WITH THE L SWAP";
@@ -122,6 +123,7 @@ const char* rowHint(uint8_t r) {
         case ROW_BRIGHT:  return "B BRIGHTER " DOT " HOLD B DIMMER";
         case ROW_LEDB:    return "SHIFT-LIGHT BAR LEVEL";
         case ROW_HINTS:   return "THE BUTTON CHIP, TOP RIGHT";
+        case ROW_THEME:   return "COLOURS " DOT " B NEXT";
         case ROW_LEVEL:   return "FLAT GROUND, STILL " DOT " LEVELS IN 2 S";
         case ROW_GCUT:    return "G BELOW THIS READS 0.00 " DOT " B UP " DOT " HOLD B DOWN";
         case ROW_ELOAD:   return "WHAT A LOAD COSTS AT IDLE " DOT " ENGINE ON, PARKED";
@@ -500,6 +502,7 @@ static void stepRow(uint8_t r, int dir, uint32_t now) {
         case ROW_LEDB:   settings::step(S_LEDB, dir, now); break;
         case ROW_GCUT:   settings::step(S_GCUT, dir, now); break;
         case ROW_HINTS:  settings::step(S_HINTS, dir, now); break;
+        case ROW_THEME:  settings::step(S_THEME, dir, now); break;
         case ROW_AUTOON: settings::setValue(S_AUTOON, 1, now); ui::toast("AUTO START " DOT " ON", now); break;
         default: break;
     }

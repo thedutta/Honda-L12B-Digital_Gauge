@@ -8,7 +8,7 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 *The gauge installed on the A-pillar.*
 
-**Status: firmware v1.0.20**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
+**Status: firmware v1.0.21**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
 [CHANGELOG.md](CHANGELOG.md)).
 
 - [How it's built](#how-its-built)
@@ -62,12 +62,12 @@ screen. How the code is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 LED and button spec: [docs/UX_SPEC.md](docs/UX_SPEC.md).
 
 ### Boot
-The word "dutta" in a heavy slanted face assembles from ~1,400 particles in reds, oranges, yellows and greys that
-swirl in from far past the screen edges and turn white once they land, while the backlight ramps up with them (3.4 s).
+The word "dutta" in a heavy slanted face assembles from ~1,400 particles (half white, the rest reds, oranges, yellows and greys) that
+swirl in from far past the screen edges and turn white once they land, while the backlight fades in (150 ms dark, then 3.75 s).
 It holds for 2 s with a red split shadow, a red scan line wiping across the middle and the odd glitch,
-then the view dives into the gap between the two t's and the gauge grows out of it (6.1 s in all; any
+then the view dives into the gap between the two t's and the gauge grows out of it (5.4 s in all; any
 button skips it). The LED bar runs in step:
-a rev blip as the particles fly in, solid red as the word lands, calm white through the hold, then
+a rev blip as the particles fly in, its brightness ramping with the backlight and hitting full-brightness redline at the top, solid red as the word lands, calm white through the hold, then
 it splits from the centre with an orange edge on the dive.
 
 ### Pages
@@ -151,7 +151,7 @@ distance, peak bhp, peak G and 0–100.
 | VIEW RECORDINGS | the run list, charts and deleting runs (above) |
 | ALTITUDE | I'M HOME, TRIM, RESET TO STANDARD |
 | RECORDING | STORAGE, LAP MARK |
-| DISPLAY | BRIGHTNESS, LED BRIGHTNESS, BUTTON HINTS |
+| DISPLAY | BRIGHTNESS, LED BRIGHTNESS, BUTTON HINTS, THEME (HONDA / MONOKAI / ONE DARK / GRUVBOX) |
 | CAR | RE-LEARN LEVEL, G CUTOFF, ELECTRICAL LOAD, RESET TRIP, CLEAR FAULT CODES |
 | SYSTEM | ABOUT, SOURCE QR, STORAGE, AUTO START GAUGE, RESET SETTINGS |
 | REMAP | placeholder page |
@@ -197,8 +197,8 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.20_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.20_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.21_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.21_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings

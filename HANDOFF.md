@@ -2,7 +2,7 @@
 
 A single place to pick this project up cold: what it is, where everything lives, how to build, flash
 and test it, what was decided and why, and the facts about the car and the hardware.
-State as of **firmware v1.0.20** (December 2026). README.md is the public overview; this file is the
+State as of **firmware v1.0.21** (December 2026). README.md is the public overview; this file is the
 working context.
 
 ---
@@ -139,10 +139,10 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   (https://claude.ai/artifact/KJvvDY9fJ7FfMgx4jT57pj); the live version id is in `sim/artifact.json`.
 
 ## 8. Firmware behaviour (where to look)
-- **Boot** (`Ui.cpp` splash, `theme::kSplash*`): "dutta" assembles from ~1,400 particles in nine
-  hues (red, oranges, amber, yellow, gold, mid grey, light grey; no purples) that swirl in (the path turns about the word's centre and unwinds as each lands) and go white
-  once landed, while the backlight fades in from the first frame (3.6 s, gamma 1.4; assembly 3.4 s); holds 2 s with a red scan line wiping 1.5x the
-  word's height; dives between the t's into the cluster (6.1 s). LED bar runs in step.
+- **Boot** (`Ui.cpp` splash, `theme::kSplash*`): "dutta" assembles from ~1,400 particles, half
+  white, the rest red, oranges, amber, yellow, gold, mid grey, light grey that swirl in (the path turns about the word's centre and unwinds as each lands) and go white
+  once landed, while the backlight fades in (150 ms dark, 3.75 s, gamma 2.2; assembly 2.7 s, v1.0.19 timings); holds 2 s with a red scan line wiping 1.5x the
+  word's height; dives between the t's into the cluster (5.4 s). LED bar runs in step, ramping with the backlight, full-brightness redline at the top.
   Splash clock starts at the first drawn frame. Integer-only renderer (~0.7 ms draw per 40-row strip).
 - **Pages**: A cycles DYNAMIC → MORE → ENGINE → RECORD; A hold = home; A+B = SETTINGS.
   DYNAMIC is smart-ranked (always on): cards score importance, top = hero, next one = column (two when
@@ -172,7 +172,8 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   batched writes. Top level: VIEW RECORDINGS · ALTITUDE · RECORDING · DISPLAY · CAR · SYSTEM · REMAP · EXIT.
   - ALTITUDE: I'M HOME, TRIM, RESET TO STANDARD.
   - RECORDING: STORAGE, LAP MARK.
-  - DISPLAY: BRIGHTNESS, LED BRIGHTNESS, BUTTON HINTS.
+  - DISPLAY: BRIGHTNESS, LED BRIGHTNESS, BUTTON HINTS, THEME (HONDA / MONOKAI / ONE DARK / GRUVBOX;
+    `applyTheme()` in Ui.cpp swaps the themed `inline` colours in theme.h).
   - CAR: RE-LEARN LEVEL, G CUTOFF, ELECTRICAL LOAD, RESET TRIP, CLEAR FAULT CODES (Mode 04, arm + hold B).
     ELECTRICAL LOAD (`shell` `EL_*` steps, `ui drawEload`): 6 s idle averages of ECU volts, rpm, load,
     MAP and fuel L/h with loads off, then on; an average is dropped if the car moves or the engine stops.

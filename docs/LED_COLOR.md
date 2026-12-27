@@ -17,7 +17,7 @@ Brightness: `out_c = round(Y(p) * S_c)`, where `Y(p)` is CIE L\* inverted (formu
 Keep `strip.setBrightness(255)` and do all dimming through this mapping.
 Lowest dim level that holds colour (perceived `p = 72`, about `(14,12,8)`): Δu'v' ≤ 0.006.
 
-**What the firmware uses** (`Dev/lib/RevLed/RevLed.cpp`, v1.0.20): L\* perceptual mapping, all
+**What the firmware uses** (`Dev/lib/RevLed/RevLed.cpp`, v1.0.21): L\* perceptual mapping, all
 dimming done in software (the WS2812 driver sends raw bytes). Every level is capped by SETTINGS →
 DISPLAY → LED BRIGHTNESS: LOW **0.30**, MID **0.45**, HIGH **0.60** = `LED_MAX_PERCEIVED`
 (`Dev/include/config.h`, the default; raised from 0.20 once the enclosure's light panel was fitted).

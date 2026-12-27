@@ -28,12 +28,14 @@ enum SettingId : uint8_t {
     S_SEENMAP,      // button-map version the driver has been shown (first-boot legend)
     S_COOKED,       // last answer to "how cooked are you" (1-5), 0 = never asked
     S_GCUT,         // G card noise floor, hundredths of a g: below it reads 0.00
+    S_THEME,        // colour theme: ThemeId
     S_COUNT
 };
 enum SetType : uint8_t { ST_INT = 0, ST_BOOL, ST_ENUM };
 enum SlpSource : uint8_t { SLP_STD = 0, SLP_HOME, SLP_TRIM, SLP_CONSOLE };
 enum HintMode : uint8_t { HINTS_AUTO = 0, HINTS_ALWAYS, HINTS_OFF };
 enum LedLevel : uint8_t { LEDB_LOW = 0, LEDB_MID, LEDB_HIGH };
+enum ThemeId : uint8_t { THEME_HONDA = 0, THEME_MONOKAI, THEME_ONEDARK, THEME_GRUVBOX, THEME_COUNT };
 
 constexpr int32_t kSlpMinPa = 87000;          // refuse a reference outside 870 … 1085 hPa
 constexpr int32_t kSlpMaxPa = 108500;

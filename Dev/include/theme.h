@@ -15,7 +15,9 @@
 //    content fades in; exits glitch (maroon + red/amber split); cards kept
 //    across a change blank, re-size as wireframes and rematerialise.
 //
-//  Colours are RGB565 with the hex beside them. Fonts are baked from
+//  Colours are RGB565 with the hex beside them. The ones declared `inline uint16_t` are
+//  themed: SETTINGS -> DISPLAY -> THEME swaps them at run time (Ui.cpp applyTheme).
+//  The values here are the HONDA theme. Fonts are baked from
 //  assets/fonts by tools/make_vlw.py into include/fonts/brio_fonts.h.
 // ─────────────────────────────────────────────────────────────────────────────
 #pragma once
@@ -25,21 +27,21 @@ namespace theme {
 
 // ── Canvas & tiles ────────────────────────────────────────────────────────────
 constexpr uint16_t kBg        = 0x0000;  // #000000  true black canvas (outside the cards)
-constexpr uint16_t kSurface   = 0x20C2;  // #201812  tile
-constexpr uint16_t kSurfaceHi = 0x2903;  // #28201A  hero tile (dark grey card)
-constexpr uint16_t kSurfaceLo = 0x1881;  // #18100A  ground under the level line
-constexpr uint16_t kWire      = 0x3985;  // #38302A  hairline borders, grids
-constexpr uint16_t kWireHi    = 0x6AEA;  // #6A5C50  wireframe while flying
-constexpr uint16_t kDotOff    = 0x3164;  // #302C20  empty dot / segment
+inline uint16_t    kSurface   = 0x20C2;  // #201812  tile
+inline uint16_t    kSurfaceHi = 0x2903;  // #28201A  hero tile (dark grey card)
+inline uint16_t    kSurfaceLo = 0x1881;  // #18100A  ground under the level line
+inline uint16_t    kWire      = 0x3985;  // #38302A  hairline borders, grids
+inline uint16_t    kWireHi    = 0x6AEA;  // #6A5C50  wireframe while flying
+inline uint16_t    kDotOff    = 0x3164;  // #302C20  empty dot / segment
 
 // ── Ink ──────────────────────────────────────────────────────────────────────
-constexpr uint16_t kAmber     = 0xF467;  // #F28C3C  values / numerals on dark tiles
-constexpr uint16_t kAmberDim  = 0x7A45;  // #7A4A2A  secondary values, micro-bars
-constexpr uint16_t kLabel     = 0x9C6F;  // #9C8C7C  tiny tracked labels (warm grey)
-constexpr uint16_t kRed       = 0xE985;  // #E8302A  hero visuals, level line, power
-constexpr uint16_t kRedHot    = 0xFA46;  // #FF4A36  leading edges, the g dot
-constexpr uint16_t kRedDim    = 0x8924;  // #8A2420  hero secondary
-constexpr uint16_t kRedDeep   = 0x48A2;  // #4A1412  gradient foot (level, power)
+inline uint16_t    kAmber     = 0xF467;  // #F28C3C  values / numerals on dark tiles
+inline uint16_t    kAmberDim  = 0x7A45;  // #7A4A2A  secondary values, micro-bars
+inline uint16_t    kLabel     = 0x9C6F;  // #9C8C7C  tiny tracked labels (warm grey)
+inline uint16_t    kRed       = 0xE985;  // #E8302A  hero visuals, level line, power
+inline uint16_t    kRedHot    = 0xFA46;  // #FF4A36  leading edges, the g dot
+inline uint16_t    kRedDim    = 0x8924;  // #8A2420  hero secondary
+inline uint16_t    kRedDeep   = 0x48A2;  // #4A1412  gradient foot (level, power)
 
 // ── Coral card (splash, recording) ────────────────────────────────────────────
 constexpr uint16_t kCoral      = 0xE40B; // #E5805F
@@ -48,18 +50,19 @@ constexpr uint16_t kCoralLabel = 0x79C5; // #7A3A28  labels on coral
 constexpr uint16_t kInk        = 0x18A2; // #1A1414  heavy text on coral
 
 // ── Accents ───────────────────────────────────────────────────────────────────
-constexpr uint16_t kOrange    = 0xEC08;  // #EE8344  segment bars, icon ticks
-constexpr uint16_t kCold      = 0x838B;  // #80705F  cold engine: ash grey (no blue)
+inline uint16_t    kOrange    = 0xEC08;  // #EE8344  segment bars, icon ticks
+constexpr uint16_t kIce       = 0x6E7F;  // #6ECFFF  cold coolant: the ECT reading (every theme)
+inline uint16_t    kCold      = 0x838B;  // #80705F  cold engine: ash grey (no blue)
 constexpr uint16_t kGhost     = 0x4904;  // #4A2026  maroon exit-glitch tint
 constexpr uint16_t kSplitR    = 0xEA8B;  // #E8505A  chromatic split, red channel
 constexpr uint16_t kSplitA    = 0xF507;  // #F2A03C  chromatic split, amber channel
 
 // ── Severity (info dock tick, notes card, tile status dot) ───────────────────
-constexpr uint16_t kSevInfo   = 0x9C6F;  // #9C8C7C  warm grey
+inline uint16_t    kSevInfo   = 0x9C6F;  // #9C8C7C  warm grey
 constexpr uint16_t kSevTip    = 0xDD4F;  // #D9A878  pale amber
-constexpr uint16_t kSevAdv    = 0xED89;  // #E8B04A  amber
-constexpr uint16_t kSevWarn   = 0xF3C7;  // #F07A3A  orange
-constexpr uint16_t kSevCrit   = 0xF247;  // #F2483E  red
+inline uint16_t    kSevAdv    = 0xED89;  // #E8B04A  amber
+inline uint16_t    kSevWarn   = 0xF3C7;  // #F07A3A  orange
+inline uint16_t    kSevCrit   = 0xF247;  // #F2483E  red
 
 // ── Geometry (320 × 240 landscape) ───────────────────────────────────────────
 constexpr int kScreenW   = 320;
@@ -83,7 +86,7 @@ constexpr int kLitBlendMs    = 130;   // style crossfade (e.g. READY → REC)
 constexpr int kGearSwapMs    = 120;
 constexpr int kInfoSlideMs   = 100;
 constexpr int kPresetToastMs = 900;   // how long a toast stays (not an animation)
-constexpr int kSplashAsmMs   = 3400;  // "dutta": particles swirl in and assemble (backlight ramps); 1.4x longer flights
+constexpr int kSplashAsmMs   = 2700;  // "dutta": particles swirl in and assemble (backlight ramps)
 constexpr int kSplashHoldMs  = 2000;  //          word holds (red scan line)
 constexpr int kSplashZoomMs  = 700;   //          dive between the t's into the gauge
 constexpr int kSplashScanMs  = 1143;  //          one scan-line sweep (LEDs chase in step)

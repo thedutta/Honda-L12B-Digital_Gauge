@@ -29,7 +29,7 @@ The highest-priority mode that applies wins:
 ## Screen
 
 ### Design language
-Structure, spacing and motion come from the reference reel (`Media/inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
+Structure, spacing and motion come from the reference reel (`Media/inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen, except ice blue `#6ECFFF` on ECT when the engine is far too cold to push (below 40 °C, fading to normal by 65 °C). SETTINGS → DISPLAY → THEME swaps the reds, oranges/amber, greys and dark tiles for MONOKAI, ONE DARK or GRUVBOX palettes (v1.0.21); HONDA is the default. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
 
 - **Canvas and cards:** warm black `#0D0C0C`, with warm charcoal cards `#28201A`. Cards have a hairline border, a 7 px radius and 5 px gaps; the screen margin is 1 px (v1.0.20, `kMargin`), so the cards use nearly the whole panel.
 - **Hero card:** a lighter dark-grey card `#302922` with **bold red visuals** `#E8302A`. It replaces the reel's lit tile.
@@ -64,7 +64,7 @@ Everything except the splash runs at **half the reel's timings**.
 | **Exit** | Cards that leave **glitch out** over 75 ms: maroon fill, with the outline and label split into red and amber. |
 | **Kept cards** | When a card exists both before and after a change (a ranking change, NOTES appearing or growing), it **blanks in place, dissolves into blocky particles that travel to its new rect (same 190 ms), and rematerialises**. Particle paths are a pure function of index and time, computed once per frame. |
 | **Gear change** | The old digit rises out with a red/amber split, and the new digit rises in (120 ms). |
-| **Splash (6.1 s)** | "dutta" in a heavy slanted white face: ~1,400 particles in nine hues swirl in from far past every edge (hues: red, oranges, amber, yellow, gold, mid grey, light grey; no purples) (the swirl unwinds as each lands) and turn white once landed, while the backlight ramps up from the first frame (3.6 s; assembly 3.4 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. |
+| **Splash (5.4 s)** | "dutta" in a heavy slanted white face: ~1,400 particles swirl in from far past every edge (half white; the rest red, oranges, amber, yellow, gold, mid grey, light grey) (the swirl unwinds as each lands) and turn white once landed, while the backlight fades in (150 ms dark, then 3.75 s; assembly 2.7 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. |
 
 ### Rendering
 - The screen is drawn through one 320×40 strip sprite.
@@ -121,7 +121,7 @@ MORE (slide 2): first ranked-out card 200 wide | the rest + GEAR
   - No software smoothing: the MPU's 5 Hz hardware low-pass (~0.1 s, ~33 ms delay) is the only filter, read at 100 Hz.
 - **TEMPS:**
   - The strip has four columns in this order: ECT, IAT, VOLT, CABIN.
-  - Each column shows its value; ECT, IAT and VOLT have a segment bar under it, while CABIN has no bar and shows the humidity as `RH 45%` in orange there instead (only with a BME280; blank on a BMP280).
+  - Each column shows its value; every column has a segment bar under it; with a BME280 the cabin humidity also shows as an orange `RH 45%` beside the CABIN label (this car's BMP280 has none).
 - **NOTES:**
   - Lists the active, unacknowledged notes at priority 4 or higher, highest first, each with its colour tick. An acknowledged P9 stays listed, dimmed.
   - Appears only when there is something to note, as a full-width strip on top (two rows visible; it scrolls if there are more).

@@ -24,13 +24,14 @@ const char* key(uint8_t id) {
         case S_SEENMAP: return "seenmap";
         case S_COOKED:  return "cooked";
         case S_GCUT:    return "gcut";
+        case S_THEME:   return "theme";
         default:        return "";
     }
 }
 uint8_t type(uint8_t id) {
     switch (id) {
         case S_AUTOON: return ST_BOOL;
-        case S_LEDB: case S_HINTS: return ST_ENUM;
+        case S_LEDB: case S_HINTS: case S_THEME: return ST_ENUM;
         default: return ST_INT;
     }
 }
@@ -64,6 +65,7 @@ int32_t hi(uint8_t id) {
         case S_SEENMAP: return 255;
         case S_COOKED:  return 5;
         case S_GCUT:    return 20;           // 0.20 g
+        case S_THEME:   return THEME_COUNT - 1;
         default:        return 0;
     }
 }
@@ -94,7 +96,7 @@ bool setValue(uint8_t id, int32_t v, uint32_t now) {
 
 void step(uint8_t id, int dir, uint32_t now) {
     int32_t v = value(id) + dir;
-    if (id == S_HINTS) { if (v > hi(id)) v = lo(id); if (v < lo(id)) v = hi(id); }
+    if (id == S_HINTS || id == S_THEME) { if (v > hi(id)) v = lo(id); if (v < lo(id)) v = hi(id); }
     if (v > hi(id)) v = hi(id);
     if (v < lo(id)) v = lo(id);
     setValue(id, v, now);
@@ -110,6 +112,7 @@ const char* valueText(uint8_t id) {
         case S_SLP:    snprintf(s_txt, sizeof(s_txt), "%.1f HPA", seaLevelKpa() * 10.0f); break;
         case S_HOMEDM: snprintf(s_txt, sizeof(s_txt), "%.1f M", v / 10.0f); break;
         case S_GCUT:   snprintf(s_txt, sizeof(s_txt), "%d.%02d G", (int)(v / 100), (int)(v % 100)); break;
+        case S_THEME:  snprintf(s_txt, sizeof(s_txt), "%s", v == THEME_MONOKAI ? "MONOKAI" : (v == THEME_ONEDARK ? "ONE DARK" : (v == THEME_GRUVBOX ? "GRUVBOX" : "HONDA"))); break;
         default:       snprintf(s_txt, sizeof(s_txt), "%d", (int)v); break;
     }
     return s_txt;

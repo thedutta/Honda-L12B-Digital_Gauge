@@ -1239,17 +1239,25 @@ static void wPower(int x, int y, int w, int h) {
 static uint16_t ectColor(float c) {
     if (c >= vehicle::kCoolantCritC) return theme::kSevCrit;
     if (c >= vehicle::kCoolantWarnC) return theme::kSevWarn;
-    if (c < vehicle::kColdBlueOffC)  return theme::kCold;
+    if (c < vehicle::kEctIceOffC) {                         // cold: ice blue, fading to normal by ~65 C
+        float t = clamp01((c - vehicle::kEctIceFullC) / (vehicle::kEctIceOffC - vehicle::kEctIceFullC));
+        return blend(theme::kIce, s_cSeg, t);
+    }
     return s_cSeg;
+}
+static uint16_t ectInk(float c) {                            // the number: warn colours hot, ice blue cold, else ink
+    if (c >= vehicle::kCoolantWarnC) return ectColor(c);
+    float t = clamp01((c - vehicle::kEctIceFullC) / (vehicle::kEctIceOffC - vehicle::kEctIceFullC));
+    return t < 1.0f ? blend(theme::kIce, s_cInk, t) : s_cInk;
 }
 
 // one temperature row: r = 0 ECT, 1 IAT, 2 CABIN, 3 VOLT (results in s_tr*)
 static const char* s_trLab = "ECT";
 static char     s_cabLab[24];                                 // "CABIN · 55%" when the sensor has humidity
 static float    s_trV = 0, s_trLo = 0, s_trHi = 1;
-static uint16_t s_trC = 0;
+static uint16_t s_trC = 0, s_trI = 0;   // bar colour, number colour
 static void tempRow(int r) {
-    s_trLab = "ECT"; s_trV = s_v[V_ECT]; s_trLo = 40; s_trHi = 120; s_trC = ectColor(s_trV);
+    s_trLab = "ECT"; s_trV = s_v[V_ECT]; s_trLo = 40; s_trHi = 120; s_trC = ectColor(s_trV); s_trI = ectInk(s_trV);
     if (r == 1) { s_trLab = "IAT";   s_trV = s_v[V_IAT];  s_trLo = 0;  s_trHi = 80; s_trC = s_trV > vehicle::kIatWarnC ? theme::kSevAdv : s_cSeg; }
     if (r == 2) { s_trLab = "CABIN"; s_trV = s_v[V_CAB];  s_trLo = 10; s_trHi = 60; s_trC = s_cSeg;
                   // relative humidity, tiny, next to the label: only a BME280 measures it
@@ -1260,6 +1268,7 @@ static void tempRow(int r) {
                   } }
     if (r == 3) { s_trLab = "VOLT";  s_trV = s_v[V_VOLT]; s_trLo = 11; s_trHi = 15;
                   s_trC = (s_trV < vehicle::kVoltLowRunning && I.running) || s_trV > vehicle::kVoltHigh ? theme::kSevWarn : s_cSeg; }
+    if (r != 0) s_trI = (s_trC == s_cSeg || s_trC == theme::kCold) ? s_cInk : s_trC;
 }
 
 static void wTemps(int x, int y, int w, int h) {
@@ -1269,13 +1278,13 @@ static void wTemps(int x, int y, int w, int h) {
     if (h < 56) {
         snprintf(b, sizeof(b), "%d" DEG, (int)ect);
         txt("ECT", x + theme::kPadX, y + h / 2, ML_DATUM, FONT_LABEL, s_cLab);
-        txt(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, FONT_VALUE, ect >= vehicle::kCoolantWarnC ? ectColor(ect) : s_cInk);
+        txt(b, x + w - theme::kPadX, y + h / 2 + 1, MR_DATUM, FONT_VALUE, ectInk(ect));
         return;
     }
     if (w < 100) {                                           // small: coolant only
         header(x, y, w, "ECT", dot);
         snprintf(b, sizeof(b), "%d" DEG, (int)ect);
-        txt(b, x + theme::kPadX - 1, y + h - 16, BL_DATUM, FONT_TITLE, ect >= vehicle::kCoolantWarnC ? ectColor(ect) : s_cInk);
+        txt(b, x + theme::kPadX - 1, y + h - 16, BL_DATUM, FONT_TITLE, ectInk(ect));
         segBar(x + theme::kPadX, y + h - 11, 8, 5, 3, 2, (ect - 40) / 80.0f, ectColor(ect));
         return;
     }
@@ -1290,11 +1299,11 @@ static void wTemps(int x, int y, int w, int h) {
             if (r == 3) snprintf(b, sizeof(b), "%.1f", s_trV);
             else        snprintf(b, sizeof(b), "%d" DEG, (int)s_trV);
             txt(r == 2 ? "CABIN" : s_trLab, cx, y + theme::kPadY, TL_DATUM, FONT_LABEL, s_cLab);
-            txt(b, cx - 1, y + 42, BL_DATUM, FONT_TITLE, (s_trC == s_cSeg || s_trC == theme::kCold) ? s_cInk : s_trC);
-            if (r != 2) segBar(cx, y + h - 13, 7, 5, 4, 2, (s_trV - s_trLo) / (s_trHi - s_trLo), s_trC);
-            else if (D.hasHumidity && isfinite(D.humidityPct)) {   // humidity, never a made-up number
-                snprintf(b, sizeof(b), "RH %d%%", (int)lroundf(D.humidityPct));
-                txt(b, cx, y + h - 11, ML_DATUM, FONT_LABEL, theme::kOrange);
+            txt(b, cx - 1, y + 42, BL_DATUM, FONT_TITLE, s_trI);
+            segBar(cx, y + h - 13, 7, 5, 4, 2, (s_trV - s_trLo) / (s_trHi - s_trLo), s_trC);
+            if (r == 2 && D.hasHumidity && isfinite(D.humidityPct)) {   // BME280 only: RH beside the label, never made up
+                snprintf(b, sizeof(b), "%d%%", (int)lroundf(D.humidityPct));
+                txt(b, cx + txtW("CABIN", FONT_LABEL) + 4, y + theme::kPadY, TL_DATUM, FONT_LABEL, theme::kOrange);
             }
         }
         return;
@@ -1308,7 +1317,7 @@ static void wTemps(int x, int y, int w, int h) {
         if (r == 3) snprintf(b, sizeof(b), "%.1f", s_trV);
         else        snprintf(b, sizeof(b), "%d" DEG, (int)s_trV);
         txt(s_trLab, x + theme::kPadX, ry, TL_DATUM, FONT_LABEL, s_cLab);
-        txt(b, x + w - theme::kPadX, ry - 3, TR_DATUM, FONT_TITLE, (s_trC == s_cSeg || s_trC == theme::kCold) ? s_cInk : s_trC);
+        txt(b, x + w - theme::kPadX, ry - 3, TR_DATUM, FONT_TITLE, s_trI);
         segBar(x + theme::kPadX, ry + 17, 16, 9, 5, 2, (s_trV - s_trLo) / (s_trHi - s_trLo), s_trC);
         ry += 31;
     }
@@ -1850,7 +1859,7 @@ static uint8_t  s_qHue[kMaxP];                       // which orange (s_lutC row
 static int16_t  s_qRot[kMaxP];                       // swirl: turns left to unwind, 256 = a full turn
 static int16_t  s_lutSin[256];                       // sin, 1024 = 1
 static int16_t  s_lutE[257], s_lutBow[257];          // easeOutCubic and 4·e·(1-e), 0 … 1024
-static constexpr int kHues = 9;
+static constexpr int kHues = 10;                  // 9 colours + white (half the particles)
 static uint16_t s_lutC[kHues][33];                   // each orange, turning white over ~0.4 s after landing
 static int16_t  s_pX[kMaxP], s_pY[kMaxP];
 static uint8_t  s_pS[kMaxP];
@@ -1863,7 +1872,7 @@ static void splashInit() {
         s_lutBow[k] = (int16_t)lroundf(4.0f * e * (1.0f - e) * 1024.0f);
     }
     static const uint16_t hue[kHues] = { 0xF800, 0xFA80, theme::kOrange, 0xFC40, 0xFD00,      // red, red-orange, orange, tangerine, amber
-                                         0xFEA0, 0xFFE0, 0x9CF3, 0xC618 };                      // yellow, gold, mid grey, light grey
+                                         0xFEA0, 0xFFE0, 0x9CF3, 0xC618, 0xFFFF };              // yellow, gold, mid grey, light grey, white
     for (int h = 0; h < kHues; h++)
         for (int k = 0; k <= 32; k++) { float w = k / 32.0f; s_lutC[h][k] = blend(hue[h], 0xFFFF, w * w * (3.0f - 2.0f * w)); }
     for (int k = 0; k < 256; k++) s_lutSin[k] = (int16_t)lroundf(sinf(k * 6.2831853f / 256.0f) * 1024.0f);
@@ -1875,15 +1884,16 @@ static void splashInit() {
                 if (!insideLetter(letter, x, y) || s_pN >= kMaxP) continue;
                 int i = s_pN++;
                 float tx = glyphSX(letter, x, y) - 1.0f, ty = glyphSY(y) - 1.0f;
-                float ang = hash01(i, 3) * 6.2832f, rad = 266.0f + hash01(i, 4) * 238.0f;   // 1.4x farther out (v1.0.20)
+                float ang = hash01(i, 3) * 6.2832f, rad = 190.0f + hash01(i, 4) * 170.0f;
                 float sx = theme::kScreenW * 0.5f + cosf(ang) * rad * 1.3f, sy = theme::kScreenH * 0.5f + sinf(ang) * rad;
                 float dx = tx - sx, dy = ty - sy, dl = sqrtf(dx * dx + dy * dy) + 1e-3f;
                 s_qTx[i] = (int16_t)lroundf(tx); s_qTy[i] = (int16_t)lroundf(ty);
                 s_qSx[i] = (int16_t)lroundf(sx); s_qSy[i] = (int16_t)lroundf(sy);
                 s_qNx[i] = (int16_t)lroundf(-dy / dl * 256.0f); s_qNy[i] = (int16_t)lroundf(dx / dl * 256.0f);   // unit normal ×256
                 s_qDel[i] = (uint16_t)(hash01(i, 1) * 1050.0f);
-                s_qDurInv[i] = (int32_t)(1048576 / (1680 + (int)(hash01(i, 2) * 630.0f)));   // 1.4x longer flight: same speed
-                s_qHue[i] = (uint8_t)(hash01(i, 7) * kHues) % kHues;
+                s_qDurInv[i] = (int32_t)(1048576 / (1200 + (int)(hash01(i, 2) * 450.0f)));   // the v1.0.19 flight (restored in v1.0.21)
+                s_qHue[i] = hash01(i, 9) < 0.5f ? kHues - 1                          // half fly in white
+                                                : (uint8_t)(hash01(i, 7) * (kHues - 1)) % (kHues - 1);
                 s_qRot[i] = (int16_t)(110 + hash01(i, 8) * 90.0f);                  // 0.43-0.78 of a turn, all one way
                 s_qSw[i] = (int16_t)lroundf((hash01(i, 5) - 0.5f) * 140.0f);
                 s_qWait[i] = hash01(i, 6) > 0.4f ? 0 : 1;
@@ -2030,11 +2040,11 @@ static uint8_t dutyNow() {
 static void backlightBoot(uint32_t now) {
     if (s_blLive) return;
     if (!s_blFadeMs) s_blFadeMs = now ? now : 1;   // never 0, never in the future
-    // splash: ramps from the first frame over 3.6 s (0.3 s sooner than v1.0.19), past the particles' landing.
-    // Gamma 1.4, not 2.2: the early particles were too dim to see.
-    float f = s_splash ? clamp01((float)(now - s_blFadeMs) / 3600.0f)
+    // splash: 150 ms dark, then a 3.75 s perceptual (gamma 2.2) ramp. The v1.0.19 timing, restored in
+    // v1.0.21: the v1.0.20 earlier/flatter ramp was judged from a video; on the car this one is right.
+    float f = s_splash ? clamp01(((float)(now - s_blFadeMs) - 150.0f) / 3750.0f)
                        : clamp01((now - s_blFadeMs) / 250.0f);
-    backlight((uint8_t)(dutyNow() * powf(f, s_splash ? 1.4f : 2.2f) + 0.5f));
+    backlight((uint8_t)(dutyNow() * powf(f, 2.2f) + 0.5f));                     // perceptual (gamma 2.2) ramp
     if (f >= 1.0f) s_blLive = true;
 }
 // after a frame: finish the fade-in, then follow BRIGHTNESS (SETTINGS, console) and the peek dim
@@ -2449,6 +2459,7 @@ static const char* rowValue(uint8_t r) {
         case ROW_BRIGHT: return settings::valueText(S_BRIGHT);
         case ROW_LEDB:   return settings::valueText(S_LEDB);
         case ROW_HINTS:  return settings::valueText(S_HINTS);
+        case ROW_THEME:  return settings::valueText(S_THEME);
         case ROW_AUTOON: return settings::valueText(S_AUTOON);
         case ROW_LEVEL:  snprintf(s_rowBuf, sizeof(s_rowBuf), "%s", S.imuId ? "HOLD STILL 2 S" : "IMU MISSING"); break;
         case ROW_GCUT:   return settings::valueText(S_GCUT);
@@ -2535,7 +2546,8 @@ static void drawCookedDialog() {
     cookedText("ARE YOU?", theme::kScreenW / 2, Yt + 48, MC_DATUM, FONT_TITLE, theme::kInk, theme::kCoral);
     cookedText("PEAK G OVER 2.0. RATE IT 1-5", theme::kScreenW / 2, Yt + 70, MC_DATUM, FONT_LABEL, theme::kCoralLabel, theme::kCoral);
     // 1 … 5, the picked one filled; 1, 3 and 5 labelled underneath
-    const int n = shell::kCookedMax, bw = 44, gap = 8, rowW = n * bw + (n - 1) * gap;
+    const int n = 5, bw = 44, gap = 8, rowW = n * bw + (n - 1) * gap;
+    // n is a literal 5 (= shell::kCookedMax): the sim does not carry header constants into Ui
     int x0 = (theme::kScreenW - rowW) / 2, y0 = Yt + 86;
     for (int i = 1; i <= n; i++) {
         int x = x0 + (i - 1) * (bw + gap);
@@ -2545,10 +2557,14 @@ static void drawCookedDialog() {
         snprintf(b, sizeof(b), "%d", i);
         cookedText(b, x + bw / 2, y0 + 15, MC_DATUM, FONT_VALUE, on ? theme::kCoral : theme::kInk, bg);
     }
-    const int ly = y0 + 42;
-    cookedText("CAN DRIVE AWAY", x0, ly, ML_DATUM, FONT_LABEL, theme::kInk, theme::kCoral);
-    cookedText("CAN DRIVE", x0 + 2 * (bw + gap) + bw / 2, ly, MC_DATUM, FONT_LABEL, theme::kInk, theme::kCoral);
-    cookedText("CAN'T", x0 + rowW, ly, MR_DATUM, FONT_LABEL, theme::kInk, theme::kCoral);
+    // each label centred under its own box, two short lines so neighbours never touch
+    const int ly = y0 + 40, lh = 11;
+    const int c1 = x0 + bw / 2, c3 = x0 + 2 * (bw + gap) + bw / 2, c5 = x0 + 4 * (bw + gap) + bw / 2;
+    cookedText("CAN DRIVE", c1, ly, MC_DATUM, FONT_LABEL, theme::kInk, theme::kCoral);
+    cookedText("AWAY", c1, ly + lh, MC_DATUM, FONT_LABEL, theme::kInk, theme::kCoral);
+    cookedText("CAN", c3, ly, MC_DATUM, FONT_LABEL, theme::kInk, theme::kCoral);
+    cookedText("DRIVE", c3, ly + lh, MC_DATUM, FONT_LABEL, theme::kInk, theme::kCoral);
+    cookedText("CAN'T", c5, ly, MC_DATUM, FONT_LABEL, theme::kInk, theme::kCoral);
     cookedText("B UP  " DOT "  HOLD B DOWN  " DOT "  A SUBMIT", theme::kScreenW / 2, Yt + H - 14, MC_DATUM, FONT_LABEL, theme::kInk, theme::kCoralDeep);
     drawLegend(1.0f);                                         // button hints: always on here
 }
@@ -3040,12 +3056,45 @@ static void splashStat(uint32_t now) {               // close out the previous f
     s_spRs = micros();
 }
 static void splashRenderDone() { if (s_spPh >= 0) s_spR[s_spPh] += micros() - s_spRs; }
+// -- THEMES (SETTINGS -> DISPLAY -> THEME) -----------------------------------
+// Dark, car-friendly palettes after VS Code themes. Only the themed theme:: colours change
+// (reds, oranges / amber, greys and the dark tiles); the black canvas, coral card and LEDs stay.
+// One call per theme, not a table of structs: the sim transpiler cannot do those.
+static int s_themeId = -1;
+static void themeSet(uint16_t red, uint16_t redHot, uint16_t redDim, uint16_t redDeep, uint16_t orange, uint16_t amber,
+                     uint16_t amberDim, uint16_t label, uint16_t surf, uint16_t surfHi, uint16_t surfLo, uint16_t wire,
+                     uint16_t wireHi, uint16_t dotOff, uint16_t crit, uint16_t warn, uint16_t adv, uint16_t info, uint16_t cold) {
+    theme::kRed = red; theme::kRedHot = redHot; theme::kRedDim = redDim; theme::kRedDeep = redDeep;
+    theme::kOrange = orange; theme::kAmber = amber; theme::kAmberDim = amberDim; theme::kLabel = label;
+    theme::kSurface = surf; theme::kSurfaceHi = surfHi; theme::kSurfaceLo = surfLo; theme::kWire = wire;
+    theme::kWireHi = wireHi; theme::kDotOff = dotOff; theme::kSevCrit = crit; theme::kSevWarn = warn;
+    theme::kSevAdv = adv; theme::kSevInfo = info; theme::kCold = cold;
+}
+static void applyTheme(int id) {
+    switch (id) {
+        case THEME_MONOKAI:   // Monokai: pink-red, orange, yellow on olive black
+            themeSet(0xF92E, 0xFA71, 0x88C8, 0x3864, 0xFCA3, 0xE6CE, 0x7387, 0x944E, 0x2103, 0x2964, 0x18C2, 0x39E6, 0x738B, 0x31A5, 0xF92E, 0xFCA3, 0xE6CE, 0x944E, 0x738B);
+            break;
+        case THEME_ONEDARK:   // One Dark: soft red, tan, gold on slate
+            themeSet(0xE36E, 0xFBD0, 0x79C8, 0x30C3, 0xD4CC, 0xE60F, 0x7B28, 0x7C31, 0x2125, 0x2987, 0x18C3, 0x3A09, 0x5B0E, 0x2987, 0xE36E, 0xD4CC, 0xE60F, 0x7C31, 0x5B0E);
+            break;
+        case THEME_GRUVBOX:   // Gruvbox dark: red, orange, yellow on warm brown-grey
+            themeSet(0xFA46, 0xFB4A, 0x9943, 0x38A2, 0xFC03, 0xFDE5, 0x8B43, 0xACD0, 0x2945, 0x3185, 0x1904, 0x39C6, 0x62EA, 0x39C6, 0xFA46, 0xFC03, 0xFDE5, 0xACD0, 0x7B6C);
+            break;
+        default:          // HONDA: red + amber on warm charcoal (the original)
+            themeSet(0xE985, 0xFA46, 0x8924, 0x48A2, 0xEC08, 0xF467, 0x7A45, 0x9C6F, 0x20C2, 0x2903, 0x1881, 0x3985, 0x6AEA, 0x3164, 0xF247, 0xF3C7, 0xED89, 0x9C6F, 0x838B);
+            break;
+    }
+    s_themeId = id;
+}
+
 void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
     s_abort = false;
     D = d; I = ins;
     s_dt = (now - s_lastNow) / 1000.0f;
     if (s_dt > 0.2f) s_dt = 0.2f;
     s_lastNow = now; s_now = now;
+    if (settings::value(S_THEME) != s_themeId) { applyTheme(settings::value(S_THEME)); s_forceFull = true; }
 
     // gauge power: shell decides (AUTO START GAUGE, peek, P9), the panel follows
     shell::tick(D, I, now);

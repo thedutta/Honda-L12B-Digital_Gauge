@@ -427,6 +427,16 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     if (!closed) fail('ELECTRICAL LOAD: A did not go back to SETTINGS');
     log.push('gears: 140.5 -> 1, 137 -> R, 49 -> 3 (best fit); electrical load: baseline, load on: ' + dV.toFixed(2) + ' V, +' + dL.toFixed(1) + ' % load, +' + dF.toFixed(2) + ' L/h, moving car refused'); }
 
+  // 6t) THEME: SETTINGS -> DISPLAY -> THEME swaps the themed colours at run time, and back
+  { Sim.h.store = {}; Sim.setup(); step(9000);
+    const red0 = theme.kRed, surf0 = theme.kSurface;
+    ST().setValue(S_THEME, THEME_GRUVBOX, millis()); step(200);
+    const gr = theme.kRed === 0xFA46 && theme.kSurface === 0x2945;
+    ST().setValue(S_THEME, THEME_HONDA, millis()); step(200);
+    const back = theme.kRed === red0 && theme.kSurface === surf0;
+    if (!gr || !back) fail('THEME: gruvbox ' + gr + ' (red ' + theme.kRed.toString(16) + '), back to honda ' + back);
+    log.push('theme: GRUVBOX applied, HONDA restored'); }
+
   // 6k) HOW COOKED ARE YOU: over 2 g it asks 1-5, starting at 1; B up, B hold down (both wrap), A submits
   { Sim.h.store = {}; Sim.setup(); manual({ latG: 0, longG: 0, yawDps: 0 }); step(9000); quiet();
     manual({ latG: 2.3, longG: 0, yawDps: 0 }); step(200); manual({ latG: 0, longG: 0, yawDps: 0 }); step(200);
