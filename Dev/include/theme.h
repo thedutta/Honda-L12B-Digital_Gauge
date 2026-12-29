@@ -91,6 +91,19 @@ constexpr int kSplashHoldMs  = 2000;  //          word holds (red scan line)
 constexpr int kSplashZoomMs  = 700;   //          dive between the t's into the gauge
 constexpr int kSplashScanMs  = 1143;  //          one scan-line sweep (LEDs chase in step)
 constexpr int kSplashMs      = kSplashAsmMs + kSplashHoldMs + kSplashZoomMs;
+// BOOT SCREEN DUTTA SYNC: in step with the head unit's boot (filmed 2026-12-30, power-on = ignition).
+// Filmed cold starts (IMG_2109, 2026-12-30, after the head unit's Android update): logo at 5.9 s, boot animation
+// (its logo fade) at 19.4 s, dive into Android at 32.7 s, all from the gauge's reset; the
+// animation opens on that same still word, fades it to black, then runs the particles. The gauge shows
+// the still word from its first frame, fades the backlight out at kSyncFadeAtMs and starts the particles
+// when the fade ends. Re-film and adjust kSyncFadeAtMs if the two drift apart.
+constexpr int kSyncFadeAtMs  = 19400; // ms since the gauge's reset (= power-on): the still word starts fading out
+constexpr int kSyncDiveAtMs  = 32700; // the dive starts (the head unit dives into Android here); the word + scan hold till then
+constexpr int kSyncInMs      = 900;   // the still word's backlight fade-in (gamma 2.2; TEST BOOT SCREEN)
+constexpr int kSyncStillAtMs = 5800;  // power-on: the still word waits for the head unit's logo (on at ~5.9 s)…
+constexpr int kSyncStillInMs = 300;   // …and comes up quickly with it (the logo just switches on)
+constexpr int kSyncFadeMs    = 400;   // the fade to black, both screens
+constexpr int kSyncTestMs    = 1500;  // TEST BOOT SCREEN: still word this long, then the fade
 constexpr int kSparkSampleMs = 400;   // micro sparkline sampling
 
 // ── Layout arbiter: urgent changes are instant, everything else settles ──────

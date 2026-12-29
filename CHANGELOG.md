@@ -4,6 +4,18 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.25
+- BOOT SCREEN DUTTA SYNC (SETTINGS -> SYSTEM -> BOOT SCREEN): in step with the car's Android head unit, which
+  now boots the same "dutta" (logo + boot animation built by `Media/headunit/bootanim/make_bootanim.py` from the
+  gauge's own glyphs, particles, split shadow, glitch and scan line). Timed from filmed cold starts: the still
+  word lights with the head unit's logo (5.8 s, 300 ms fade-in), both fade to black at 19.4 s, the particles run,
+  the word and scan line hold until the head unit dives into Android (32.7 s), then both zoom. The LED sweep holds
+  its calm white for the same stretch. A button fades straight to the cards (no particles, dive or LED sweep).
+  Timings: `kSyncStillAtMs`, `kSyncFadeAtMs`, `kSyncDiveAtMs` in `theme.h`.
+- DUTTA starts much sooner: the particle setup took 3.5 s of dark screen at power-on (a `sinf()` hash on a
+  chip with no FPU); an integer hash brings the first frame from ~4.2 s to ~1.4 s after power-on.
+- New note: LOW VOLTAGE, START ENGINE when the engine is off, the ignition on and the battery under 11.7 V.
+
 ## v1.0.24
 - BOOT SCREEN HONDA is the WELCOME TO / HONDA card from before "dutta" again (v1.0.10 font and layout), now
   white type on full black and only fading: 1.1 s in with the backlight, 1.8 s hold, 0.7 s out, then the cards light up in place over

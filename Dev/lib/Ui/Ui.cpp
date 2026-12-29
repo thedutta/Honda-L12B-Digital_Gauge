@@ -86,6 +86,12 @@ static uint32_t s_spT0 = 0, s_spR[3] = {0, 0, 0}, s_spRs = 0;   // render-only t
 static int      s_spPh = -1;
 static bool     s_bandBlack[6] = {false, false, false, false, false, false};   // dive: strip already black on screen
 static uint32_t s_splashMs = 0;
+static bool     s_syncPre = false;     // DUTTA SYNC: still word, then the fade, before the particle clock starts
+static bool     s_syncDrawn = false, s_syncInit = false;
+static uint32_t s_syncFadeAt = 0, s_syncShownMs = 0;
+static int      s_syncInMs = 900;
+static bool     s_syncRamp = false;
+static uint32_t s_syncSkipMs = 0;       // a button during DUTTA SYNC: dim the word out, then the cards fade in    // after the fade: the particle ramp starts from black, not 18 %
 static const uint8_t* s_font = nullptr;
 
 // smoothed display values
@@ -1775,6 +1781,7 @@ static uint32_t infoKey() {
 // for the slant. Particle targets are sampled from inside the pieces once, in startSplash; each
 // frame's positions are computed once (first band) and every band just draws them.
 static constexpr int kAsmMs = theme::kSplashAsmMs, kHoldMs = theme::kSplashHoldMs, kZoomMs = theme::kSplashZoomMs;
+static int s_holdMs = kHoldMs;   // DUTTA SYNC holds the word (and its scan line) until the head unit dives
 static constexpr float kSlant = 0.26f;                       // italic shear, units of x per unit of height
 static constexpr float kUnit  = 6.8f;                        // px per glyph unit (word ~270 x 68 px)
 static const int kSplashPiece[] = {   // letter, point count, offset into kSplashPts
@@ -1936,9 +1943,12 @@ static void splashFill(int slot, uint16_t c) {               // this strip's row
     }
 }
 
-static float hash01(int i, int k) {                          // stable pseudo-random 0..1 (same in the sim)
-    float v = sinf(i * 12.9898f + k * 78.233f) * 43758.5453f;
-    return v - floorf(v);
+static float hash01(int i, int k) {                          // stable pseudo-random 0..1 (bit-identical in the sim)
+    // integer xorshift: the old sinf() hash cost ~3.5 s of dark screen at power-on on the C3 (no FPU).
+    // Small multiplies, shifts, xors and masks only, so the sim's JS numbers give the same bits.
+    uint32_t h = (uint32_t)(i * 7919 + k * 104729 + 12345);
+    for (int r = 0; r < 3; r++) { h ^= (h << 13); h ^= (h >> 17) & 0x7FFF; h ^= (h << 5); }
+    return (float)(h & 0xFFFFFF) / 16777216.0f;
 }
 // particles: targets + flight parameters (startSplash), positions per frame (first band).
 // The C3 has no FPU, so the per-frame path is integer only: 10-bit progress, lookup tables for
@@ -2032,7 +2042,7 @@ static void splashParticles(int t) {                         // positions + colo
 }
 
 static float splashZoomScale() {
-    float zu = clamp01(((int)(s_now - s_splashMs) - (kAsmMs + kHoldMs)) / (float)kZoomMs);
+    float zu = clamp01(((int)(s_now - s_splashMs) - (kAsmMs + s_holdMs)) / (float)kZoomMs);
     return zu > 0.0f ? powf(30.0f, zu * zu) : 1.0f;
 }
 static bool splashWindowIn(int y0, int y1) {          // does the dive's window reach rows [y0, y1)?
@@ -2052,7 +2062,7 @@ static int      s_mkTop = 0, s_mkBot = 0;
 static void splashFrame(bool overlay) {
     int t = (int)(s_now - s_splashMs);
     s_sfT = t;
-    const int tHold = kAsmMs, tZoom = kAsmMs + kHoldMs;
+    const int tHold = kAsmMs, tZoom = kAsmMs + s_holdMs;
     if (!overlay && t < tHold + 200) splashParticles(t);
     float zx = glyphSX(s_zl, s_zx, s_zy), zy = glyphSY(s_zl, s_zy);   // zoom centre: between the t's / in HONDA's O
     float zu = clamp01((t - tZoom) / (float)kZoomMs);
@@ -2126,7 +2136,7 @@ static void drawSplash(bool overlay) {   // one strip; overlay: the dive, drawn 
                 spr.drawFastHLine(0, sy - s_bandY, theme::kScreenW, 0xF800);
         }
     }
-    if (!overlay && t > tHold && s_sfZs < 1.05f) {           // version, tiny, bottom-right
+    if (!overlay && !s_syncPre && t > tHold && s_sfZs < 1.05f) {   // version, tiny, bottom-right
         s_alpha = clamp01((t - tHold) / 400.0f);
         txt("V" FW_VERSION, theme::kScreenW - 10, theme::kScreenH - 8, BR_DATUM, FONT_LABEL, theme::kLabel);
         s_alpha = 1.0f;
@@ -2172,9 +2182,9 @@ static void backlightBoot(uint32_t now) {
     // full as the word lands (assembly). The old 150 ms + 3.75 s gamma-2.2 ramp sat near black for ~1.5 s.
     if (s_splash) {
         float g = clamp01((now - s_blFadeMs) / (float)kAsmMs);
-        float k = 0.18f + 0.82f * powf(g, 1.6f);
+        float k = s_syncRamp ? powf(g, 1.3f) : 0.18f + 0.82f * powf(g, 1.6f);   // SYNC: up from black, no step
         backlight((uint8_t)(dutyNow() * k + 0.5f));
-        if (g >= 1.0f) { s_blLive = true; s_blRampMs = 250; }
+        if (g >= 1.0f) { s_blLive = true; s_blRampMs = 250; s_syncRamp = false; }
         return;
     }
     float f = clamp01((now - s_blFadeMs) / (float)s_blRampMs);
@@ -3045,8 +3055,20 @@ static void endSplash() {
 }
 
 // BOOT SCREEN NONE: no splash; at the first frame the cards fly in while the backlight ramps up over 1 s
-static void bootBegin() {
+static void bootBegin(uint32_t fadeAt) {
     s_bootStyle = (uint8_t)settings::value(S_BOOTANIM);
+    s_holdMs = kHoldMs;
+    if (s_bootStyle == BOOT_SYNC) {                // the particles wait for the head unit; the still word shows at once
+        s_bootStyle = BOOT_DUTTA;                  // same word, same particles from here on
+        s_splash = true; s_splashMs = 0;
+        s_syncPre = true; s_syncDrawn = false; s_syncInit = false; s_syncFadeAt = fadeAt; s_syncSkipMs = 0;
+        // hold until the head unit's dive (power-on only: TEST BOOT SCREEN starts at an arbitrary time)
+        s_syncInMs = theme::kSyncInMs;
+        int hold = theme::kSyncDiveAtMs - (int)(fadeAt + theme::kSyncFadeMs) - kAsmMs;
+        if (fadeAt == (uint32_t)theme::kSyncFadeAtMs && hold > kHoldMs) s_holdMs = hold;
+        splashLayout(BOOT_DUTTA);                  // the glyphs only; splashInit runs behind the still word
+        return;
+    }
     if (s_bootStyle == BOOT_NONE) { s_bootPlain = true; s_blRampMs = 1800; return; }
     if (s_bootStyle == BOOT_HONDA) { s_card = true; s_cardMs = 0; s_cardKey = -1; s_blRampMs = kCardInMs; return; }
     s_splash = true; s_splashMs = 0;              // the clock starts at the first drawn frame (setup may still be busy)
@@ -3054,24 +3076,26 @@ static void bootBegin() {
 }
 void startSplash(uint32_t now) {
     if (!settings::value(S_AUTOON)) return;       // a dark boot has no splash
-    bootBegin();
+    bootBegin((uint32_t)theme::kSyncFadeAtMs);    // SYNC: millis() counts from power-on, as the head unit does
 }
 void testBoot(uint32_t now) {                     // SETTINGS -> SYSTEM -> TEST BOOT SCREEN (shell closed SETTINGS)
     s_testBoot = true; s_testBackMs = 0;
     s_shutMs = 0; s_setShown = false; s_cookShown = false;
     s_oldCount = 0; s_splashZoom = false;
     backlight(0); s_blLive = false; s_blFadeMs = 0;   // dark, then the boot's own fade-in
-    bootBegin();
+    bootBegin(now + theme::kSyncTestMs);
     revled::replayStartup(now, s_bootStyle == BOOT_DUTTA);
     s_forceFull = true;
 }
 bool inSplash(uint32_t now) {
     if (s_card) return !s_cardMs || (now - s_cardMs) < (uint32_t)kCardMs;
-    return s_splash && (!s_splashMs || (now - s_splashMs) < (uint32_t)theme::kSplashMs);
+    if (s_syncPre) return true;
+    return s_splash && (!s_splashMs || (now - s_splashMs) < (uint32_t)(kAsmMs + s_holdMs + kZoomMs));
 }
 void skipSplash(uint32_t now) {                   // any button
     if (s_card) { uint32_t t0 = now - kCardMs; s_cardMs = t0 ? t0 : 1; return; }
-    if (s_splash) { uint32_t t0 = now - theme::kSplashMs; s_splashMs = t0 ? t0 : 1; }
+    if (s_syncPre) { if (!s_syncSkipMs) s_syncSkipMs = now ? now : 1; return; }   // fade to the cards (no particles, no dive)
+    if (s_splash) { uint32_t t0 = now - (uint32_t)(kAsmMs + s_holdMs + kZoomMs); s_splashMs = t0 ? t0 : 1; }
 }
 bool busy() { return s_splash || s_card || s_bootPlain || s_testBoot || s_shutMs != 0; }
 
@@ -3237,7 +3261,7 @@ static void splashStat(uint32_t now) {               // close out the previous f
     s_spPh = -1;
     if (s_splash && s_splashMs) {
         uint32_t st = now - s_splashMs;
-        s_spPh = st < (uint32_t)kAsmMs ? 0 : (st < (uint32_t)(kAsmMs + kHoldMs) ? 1 : 2);
+        s_spPh = st < (uint32_t)kAsmMs ? 0 : (st < (uint32_t)(kAsmMs + s_holdMs) ? 1 : 2);
         s_spT0 = millis();
     }
     s_spRs = micros();
@@ -3415,14 +3439,55 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
         firstLegend(now);
         if (s_testBoot) s_testBackMs = now + 2200;
     }
+    if (s_syncPre) {                                   // DUTTA SYNC: the head unit's still logo, then its fade
+        if (!s_syncDrawn) {                            // one frame: a settled word, scan line parked, as on the logo
+            backlight(0);
+            s_now = now; s_splashMs = now - (uint32_t)(kAsmMs + 700);
+            splashFrame(false);
+            for (s_bandY = 0; s_bandY < theme::kScreenH; s_bandY += theme::kBandH) { drawSplash(false); lcd::pushBand(tft, spr, s_bandY); }
+            lcd::flush(tft);
+            s_splashMs = 0; s_syncDrawn = true; s_syncShownMs = now ? now : 1;
+            if (s_syncFadeAt == (uint32_t)theme::kSyncFadeAtMs && now < (uint32_t)theme::kSyncStillAtMs) {
+                s_syncShownMs = theme::kSyncStillAtMs;   // power-on: dark until the head unit's logo comes on
+                s_syncInMs = theme::kSyncStillInMs;
+            }
+            bootlog::stage(bootlog::B_FRAME1);
+            return;
+        }
+        // the still word: smooth fade-in, then hold; the fade-out starts from wherever the fade-in got to
+        float in = (int32_t)(now - s_syncShownMs) <= 0 ? 0.0f : clamp01((now - s_syncShownMs) / (float)s_syncInMs);
+        float lvl = powf(in, 2.2f);
+        if (s_syncSkipMs) {                            // button: the word dims out in 250 ms, then the cards fade in
+            float k = clamp01((now - s_syncSkipMs) / 250.0f);
+            if (k < 1.0f) { uint8_t d = (uint8_t)(dutyNow() * lvl * (1.0f - k) + 0.5f); if (d != s_blDuty) backlight(d); return; }
+            backlight(0);
+            s_syncPre = false; s_syncSkipMs = 0;
+            revled::replayStartup(now, false);         // no LED sweep either
+            s_blLive = true;                           // keep endSplash from snapping the backlight on…
+            endSplash();
+            s_blLive = false; s_blFadeMs = 0; s_blRampMs = 700;   // …then the cards fade in (gamma 2.2)
+            backlight(0);
+            return;
+        }
+        if ((int32_t)(now - s_syncFadeAt) >= 0) lvl *= 1.0f - clamp01((now - s_syncFadeAt) / (float)theme::kSyncFadeMs);
+        uint8_t d = (uint8_t)(dutyNow() * lvl + 0.5f);
+        if (d != s_blDuty) backlight(d);
+        // ~0.7 s of particle set-up: only once the fade-in is done (it would stall the ramp), hidden behind the word
+        if (in >= 1.0f && !s_syncInit) { splashInit(); s_syncInit = true; return; }
+        if ((int32_t)(now - s_syncFadeAt) < (int32_t)theme::kSyncFadeMs) return;
+        if (!s_syncInit) { splashInit(); s_syncInit = true; }   // a fade that came before the fade-in finished (skip)
+        backlight(0);
+        s_syncPre = false; s_blLive = false; s_blFadeMs = 0; s_syncRamp = true;   // dark: particles start, backlight ramps from black
+        s_forceFull = true;
+    }
     if (s_splash && !s_splashMs) {                     // first splash frame: start both clocks together
         s_splashMs = now ? now : 1; s_now = now;      // never 0 (0 = "not started"), never in the future
-        revled::syncStartup(s_splashMs);
+        revled::syncStartup(s_splashMs, s_holdMs);
         bootlog::stage(bootlog::B_FRAME1);
     }
     if (s_splash) {
         uint32_t st = now - s_splashMs;
-        if (inSplash(now) && st < (uint32_t)(kAsmMs + kHoldMs)) {
+        if (inSplash(now) && st < (uint32_t)(kAsmMs + s_holdMs)) {
             bool hold = st > (uint32_t)(kAsmMs + 450);    // word settled: only its strips (and the version) change
             splashFrame(false);
             for (s_bandY = 0; s_bandY < theme::kScreenH; s_bandY += theme::kBandH) {

@@ -336,6 +336,10 @@ static void updateMessages(const TelemetryData& d, uint32_t now) {
     rule(MSG_VOLT_LOW, live && s.running && s.runSeconds > 10.0f && d.batteryV >= vehicle::kVoltFailRunning &&
                        d.batteryV < vehicle::kVoltLowRunning, 5000, 6, t, now);
 
+    // engine off, ignition on, battery sagging: start the engine before it won't crank
+    rule(MSG_BATT_DRAIN, live && !s.running && d.batteryV > 1.0f && d.batteryV < vehicle::kVoltDrainOff, 5000, 8,
+                         "LOW VOLTAGE, START ENGINE", now);   // <= ~29 chars or the note is cut
+
     if (d.dtcCodes[0]) snprintf(t, sizeof(t), "DTC %s", d.dtcCodes);
     else               snprintf(t, sizeof(t), "%d DTC STORED", (int)d.dtcCount);
     rule(MSG_DTC, live && d.dtcCount > 0 && !d.mil, 500, 6, t, now);

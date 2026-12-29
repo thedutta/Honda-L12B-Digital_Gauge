@@ -63,7 +63,7 @@ void begin(uint32_t nowMs) {
     s_calm = false; s_mode = LED_STARTUP;
     s_waitSync = true;                         // the splash starts the sweep with its first frame
     s_dark = !settings::value(S_AUTOON);       // AUTO START GAUGE off: no sweep, dark from the first frame
-    s_noStartup = s_dark || settings::value(S_BOOTANIM) != BOOT_DUTTA;  // the sweep belongs to "dutta" only
+    s_noStartup = s_dark || (settings::value(S_BOOTANIM) != BOOT_DUTTA && settings::value(S_BOOTANIM) != BOOT_SYNC);  // the sweep belongs to "dutta"
     if (s_dark) s_mode = LED_DARK;
     for (int i = 0; i < WS2812_COUNT; i++) for (int c = 0; c < 3; c++) { s_cur[i][c] = 0; s_tgt[i][c] = 0; }
 }
@@ -77,7 +77,8 @@ void mark(int n) {
 }
 
 uint8_t mode() { return s_mode; }
-void syncStartup(uint32_t splashMs) { s_bootMs = splashMs; s_waitSync = false; }   // the splash drew its first frame
+static int s_holdMs = theme::kSplashHoldMs;   // the splash's word hold (DUTTA SYNC: until the head unit dives)
+void syncStartup(uint32_t splashMs, int holdMs) { s_bootMs = splashMs; s_waitSync = false; s_holdMs = holdMs; }   // the splash drew its first frame
 void replayStartup(uint32_t nowMs, bool sweep) {   // TEST BOOT SCREEN: the sweep again, waiting for the splash's first frame
     s_bootMs = nowMs; s_waitSync = sweep; s_noStartup = !sweep; s_calm = false;
 }
@@ -172,12 +173,12 @@ static const uint8_t kCalmWhite[3] = {255, 178, 92};   // warmer than kWarm: les
 static const uint8_t kSplitOrange[3] = {255, 100, 10};
 static bool startup(uint32_t now) {
     if (s_noStartup) return false;
-    if (s_waitSync) {                                        // dark until the splash's first frame (5 s fallback)
-        if (now - s_bootMs < 5000) return true;
+    if (s_waitSync) {                                        // dark until the particles start (fallback: DUTTA SYNC wait + 5 s)
+        if (now - s_bootMs < (uint32_t)(theme::kSyncFadeAtMs + theme::kSyncFadeMs + 5000)) return true;
         s_waitSync = false; s_bootMs = now;
     }
     int t = (int)(now - s_bootMs);
-    const int tLand = theme::kSplashAsmMs, tZoom = tLand + theme::kSplashHoldMs, total = theme::kSplashMs;
+    const int tLand = theme::kSplashAsmMs, tZoom = tLand + s_holdMs, total = tZoom + theme::kSplashZoomMs;
     const int kRevStart = 225, kRedHold = 375, kRevDown = 675, kWhiteIn = 600;   // 1.5x slower with the swirl (v1.0.19)
     if (t >= total) return false;
     // brightness follows the backlight's ramp (Ui: 150 ms dark, then duty x f^2.2 over 3.75 s). The LED

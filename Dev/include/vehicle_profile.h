@@ -135,6 +135,7 @@ constexpr float kVoltLowRunning   = 13.0f;
 constexpr float kVoltFailRunning  = 12.2f;   // below this while running: alternator not charging
 constexpr float kEctRiseMinC      = 90.0f;   // "rising fast" only once warm …
 constexpr float kEctRiseCPerS     = 0.5f;    // … and climbing ≥ 5 °C in 10 s (fan / coolant loss)
+constexpr float kVoltDrainOff     = 11.7f;   // below this with the engine OFF (ignition on): the battery is draining
 constexpr float kVoltHigh         = 15.0f;
 constexpr float kFuelTrimWarnPct  = 12.0f;   // |STFT+LTFT| (E20 shifts LTFT +3..+6)
 constexpr float kKnockTimingDeg   = 5.0f;    // advance below this under low-rpm load = retard

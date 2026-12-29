@@ -29,7 +29,7 @@ enum LedMode : uint8_t { LED_STARTUP = 0, LED_ALERT, LED_NOPUSH, LED_CALM, LED_N
 namespace revled {
 
 void begin(uint32_t nowMs);                     // starts the startup sweep (none when the gauge boots dark)
-void syncStartup(uint32_t splashMs);
+void syncStartup(uint32_t splashMs, int holdMs);   // the splash drew its first particle frame
 void replayStartup(uint32_t nowMs, bool sweep);   // TEST BOOT SCREEN: replay the sweep (sweep=false: none, BOOT SCREEN NONE)           // restart the startup sweep in step with the splash's first frame
 void setDark(bool dark);                        // gauge dark: every LED off (ui::render sets it each frame)
 bool dark();
