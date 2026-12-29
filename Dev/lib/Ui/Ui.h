@@ -90,6 +90,7 @@ namespace ui {
 void begin();
 void startSplash(uint32_t nowMs);
 bool inSplash(uint32_t nowMs);
+void testBoot(uint32_t nowMs);     // SETTINGS -> SYSTEM -> TEST BOOT SCREEN: replay the boot, back to SETTINGS 1 s after
 void skipSplash(uint32_t nowMs);               // any button press during the splash
 void interrupt();   // any task: abandon the frame being drawn (a button event is waiting); next frame is full
 void render(const TelemetryData& d, const InsightState& ins, uint32_t nowMs);

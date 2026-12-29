@@ -64,7 +64,7 @@ Everything except the splash runs at **half the reel's timings**.
 | **Exit** | Cards that leave **glitch out** over 75 ms: maroon fill, with the outline and label split into red and amber. |
 | **Kept cards** | When a card exists both before and after a change (a ranking change, NOTES appearing or growing), it **blanks in place, dissolves into blocky particles that travel to its new rect (same 190 ms), and rematerialises**. Particle paths are a pure function of index and time, computed once per frame. |
 | **Gear change** | The old digit rises out with a red/amber split, and the new digit rises in (120 ms). |
-| **Splash (5.4 s)** | "dutta" in a heavy slanted white face: ~1,400 particles swirl in from far past every edge (half white; the rest red, oranges, amber, yellow, gold, mid grey, light grey) (the swirl unwinds as each lands) and turn white once landed, while the backlight fades in (150 ms dark, then 3.75 s; assembly 2.7 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. |
+| **Splash (5.4 s)** | "dutta" in a heavy slanted white face: ~1,400 particles swirl in from far past every edge (half white; the rest red, oranges, amber, yellow, gold, mid grey, light grey) (the swirl unwinds as each lands) and turn white once landed, while the backlight fades in (150 ms dark, then 3.75 s; assembly 2.7 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. SETTINGS → SYSTEM → BOOT SCREEN: DUTTA (this), HONDA (WELCOME TO in small caps over a larger HONDA, same timings and effects, the dive through HONDA's O) or NONE (no splash, cards fly in, backlight 1 s ramp). |
 
 ### Rendering
 - The screen is drawn through one 320×40 strip sprite.
@@ -213,6 +213,9 @@ The reel's list style: numbered rows, the selected one coral, the legend chip in
 **A** next row · **A hold** back (EXIT at the top) · **A+B** close · **B** per row (the chip says
 what). Everything is available at any time (no parked-only rows, no QUICK list since v1.0.10), and it
 stays open until you close it, except that a new P9 closes it at once (toast `ALERT`). The list scrolls past six rows.
+It opens as a **shutter** (v1.0.23): the list, fully drawn, slides down from the top over the gauge in 280 ms
+(ease-out) with a red lip on its bottom edge, and on closing lifts back up (accelerating) to uncover the
+cards already in place. Only the changing rows are drawn each frame.
 Top level (v1.0.22): DISPLAY · CAR · RECORDING · ALTITUDE · SYSTEM · REMAP · EXIT SETTINGS. VIEW RECORDINGS is the first row of RECORDING.
 
 | Section | Row | B tap | B hold |
@@ -236,6 +239,8 @@ Top level (v1.0.22): DISPLAY · CAR · RECORDING · ALTITUDE · SYSTEM · REMAP 
 | **SYSTEM** | ABOUT | version + build date → ECU → sensors | |
 | | SOURCE QR | shows a QR code to the GitHub repo (any button goes back) | |
 | | STORAGE | the STORAGE page, same as under RECORDING | |
+| | BOOT SCREEN | DUTTA / HONDA (WELCOME TO over HONDA, same effect) / NONE (cards fly in, backlight ramps 1 s, no LED sweep) | back |
+| | TEST BOOT SCREEN | closes SETTINGS, plays the boot screen (with its LED sweep and backlight ramp), and brings SETTINGS back on this row 1 s after the gauge shows | |
 | | AUTO START GAUGE | ON→OFF: arm · OFF→ON: at once | confirm OFF |
 | | RESET SETTINGS | arm | confirm (keeps IMU cal, learned gears, OBD bitrate, runs) |
 | **REMAP** | | opens the REMAP page | |

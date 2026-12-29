@@ -65,7 +65,7 @@ enum SetRow : uint8_t {
     ROW_RUNS, ROW_AUTOREC, ROW_STORAGE, ROW_LAP,                         // RECORDING
     ROW_BRIGHT, ROW_LEDB, ROW_HINTS, ROW_THEME,                          // DISPLAY
     ROW_LEVEL, ROW_GCUT, ROW_ELOAD, ROW_TRIP, ROW_CLRDTC,                // CAR
-    ROW_ABOUT, ROW_QR, ROW_AUTOON, ROW_RESET,                            // SYSTEM
+    ROW_ABOUT, ROW_QR, ROW_BOOT, ROW_BOOTTEST, ROW_AUTOON, ROW_RESET,    // SYSTEM
     ROW_COUNT
 };
 enum ViewMode : uint8_t { VIEW_NONE = 0, VIEW_LIST, VIEW_RUN };
@@ -131,6 +131,7 @@ bool    cookedRatingJustSaved();           // the green tick is showing
 uint32_t cookedSavedMs();
 uint8_t section();
 int     rowCount(uint8_t sec);
+void    returnFromBootTest(uint32_t now);   // TEST BOOT SCREEN done: SETTINGS back on its row
 uint8_t rowAt(uint8_t sec, int i);
 int     selected();
 uint8_t selectedRow();

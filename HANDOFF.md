@@ -2,7 +2,7 @@
 
 A single place to pick this project up cold: what it is, where everything lives, how to build, flash
 and test it, what was decided and why, and the facts about the car and the hardware.
-State as of **firmware v1.0.22** (December 2026). README.md is the public overview; this file is the
+State as of **firmware v1.0.23** (December 2026). README.md is the public overview; this file is the
 working context.
 
 ---
@@ -144,6 +144,11 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   once landed, while the backlight fades in (150 ms dark, 3.75 s, gamma 2.2; assembly 2.7 s, v1.0.19 timings); holds 2 s with a red scan line wiping 1.5x the
   word's height; dives between the t's into the cluster (5.4 s). LED bar runs in step, ramping with the backlight, full-brightness redline at the top.
   Splash clock starts at the first drawn frame. Integer-only renderer (~0.7 ms draw per 40-row strip).
+  BOOT SCREEN (v1.0.23, `S_BOOTANIM`): `splashLayout()` lays out either "dutta" or WELCOME TO / HONDA (glyph
+  tables `kH*`, 14 letters / 49 convex pieces, per-letter origin + size) and sets the dive letter + window;
+  NONE skips the splash (`s_bootPlain`, 1 s backlight ramp, `revled` no sweep). TEST BOOT SCREEN = `ui::testBoot`
+  + `revled::replayStartup`; `shell::returnFromBootTest` reopens SETTINGS 1 s after. SETTINGS opens/closes as a
+  shutter (`drawShutter`: shifted `drawSettings` above the edge, only newly uncovered gauge rows below).
 - **Pages**: A cycles DYNAMIC → MORE → ENGINE → RECORD (on RECORD it first steps down START / SAVE LAST 10 MIN /
   SAVE LAST 20 MIN, B does one); A hold = home; B hold = SETTINGS; A+B = record start/stop (v1.0.22).
 - **AUTO RECORD loop + wraparound** (`lib/Recorder`, v1.0.22): /loop 2-min segments keep the last 20 min;

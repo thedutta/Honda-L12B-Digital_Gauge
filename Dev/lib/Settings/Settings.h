@@ -30,12 +30,14 @@ enum SettingId : uint8_t {
     S_GCUT,         // G card noise floor, hundredths of a g: below it reads 0.00
     S_THEME,        // colour theme: ThemeId
     S_AUTOREC,      // AUTO RECORD: 1 = always keep the last 20 min (the loop), 0 = off
+    S_BOOTANIM,     // BOOT SCREEN: BootAnim
     S_COUNT
 };
 enum SetType : uint8_t { ST_INT = 0, ST_BOOL, ST_ENUM };
 enum SlpSource : uint8_t { SLP_STD = 0, SLP_HOME, SLP_TRIM, SLP_CONSOLE };
 enum HintMode : uint8_t { HINTS_AUTO = 0, HINTS_ALWAYS, HINTS_OFF };
 enum LedLevel : uint8_t { LEDB_LOW = 0, LEDB_MID, LEDB_HIGH };
+enum BootAnim : uint8_t { BOOT_DUTTA = 0, BOOT_HONDA, BOOT_NONE, BOOT_COUNT };
 enum ThemeId : uint8_t { THEME_HONDA = 0, THEME_MONOKAI, THEME_ONEDARK, THEME_GRUVBOX, THEME_MIDNIGHT, THEME_DAY, THEME_COUNT };
 
 constexpr int32_t kSlpMinPa = 87000;          // refuse a reference outside 870 … 1085 hPa

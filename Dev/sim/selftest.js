@@ -353,7 +353,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     // via the screen: stop the car first (SYSTEM isn't on QUICK's list... AUTO START is; use the full list parked)
     manual(); step(2500);
     openSet(); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown');   // SYSTEM
-    tap('aDown'); tap('aDown'); tap('aDown');                            // (SOURCE QR, STORAGE) -> AUTO START GAUGE
+    for (let k = 0; k < 5; k++) tap('aDown');                             // (SOURCE QR, STORAGE, BOOT SCREEN, TEST) -> AUTO START GAUGE
     tap('bDown'); const armedOff = SH().armed() && ST().value(S_AUTOON) === 1;
     hold('bDown'); step(100);
     const storedAtOnce = Sim.h.store.autoon === 0;
@@ -399,7 +399,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     if (!after || SH().lit()) fail('after the P9: lit ' + after + ' then dark ' + !SH().lit());
     // peek -> SETTINGS -> AUTO START ON: stays on, and across a power cycle
     tap('bDown'); step(300);
-    openSet(); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown'); tap('aDown'); tap('aDown'); tap('aDown');   // SYSTEM, past SOURCE QR + STORAGE
+    openSet(); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown'); for (let k = 0; k < 5; k++) tap('aDown');   // SYSTEM, past SOURCE QR, STORAGE, BOOT SCREEN, TEST
     tap('bDown'); step(100);                                             // OFF -> ON: no confirm needed
     both(900); step(40000);
     const stays = SH().lit() && Sim.h.store.autoon === 1;
@@ -525,6 +525,28 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     if (!all) fail('DELETE ALL left ' + Sim.FW.ui.runListCount() + ' runs');
     log.push('storage: flash chart opens/closes; runs deleted one / picked (2) / all, with arm + undo');
     both(900); Sim.h.simRuns = undefined; }
+  // 6o) SETTINGS shutter (slides down / back up); BOOT SCREEN HONDA + TEST BOOT SCREEN; BOOT SCREEN NONE
+  { Sim.h.store = {}; Sim.setup(); manual(); step(9000);
+    Sim.io.bDown = true; step(700); const shutIn = U().s_shutMs !== 0 && U().s_shutDown;   // B hold fires at 600 ms
+    Sim.io.bDown = false; step(400); const shutDone = U().s_shutMs === 0 && SH().settingsOpen();
+    for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown');                // SYSTEM
+    for (let k = 0; k < 3; k++) tap('aDown'); tap('bDown'); step(100);     // BOOT SCREEN: DUTTA -> HONDA
+    const honda = ST().value(S_BOOTANIM) === BOOT_HONDA;
+    tap('aDown'); tap('bDown'); step(200);                                  // TEST BOOT SCREEN
+    const testing = !SH().settingsOpen() && U().s_splash && U().s_nLet === 14 && Sim.FW.revled.mode() === LED_STARTUP;
+    step(theme.kSplashMs + 600); const notYet = !SH().settingsOpen();
+    step(1200); const back = SH().settingsOpen() && SH().section() === SEC_SYS && SH().rowAt(SEC_SYS, SH().selected()) === ROW_BOOTTEST;
+    both(900); step(60); const shutOut = U().s_shutMs !== 0 && !U().s_shutDown; step(400);
+    Sim.setup(); step(200); const bootHonda = U().s_splash && U().s_nLet === 14;
+    Sim.h.store.bootanim = BOOT_NONE; Sim.setup(); step(100);
+    const plain = !U().s_splash && U().s_brickCount > 0 && !U().s_blLive;
+    step(1300); const lit = U().s_blLive;
+    if (!shutIn || !shutDone || !shutOut) fail('SETTINGS shutter: down ' + shutIn + ', done ' + shutDone + ', up ' + shutOut);
+    if (!honda || !testing || !notYet || !back) fail('TEST BOOT SCREEN: HONDA ' + honda + ', playing ' + testing + ', not back early ' + notYet + ', back on its row ' + back);
+    if (!bootHonda) fail('BOOT SCREEN HONDA not used at power-on');
+    if (!plain || !lit) fail('BOOT SCREEN NONE: cards at once ' + plain + ', backlight up in ~1 s ' + lit);
+    log.push('boot screens: shutter down/up; HONDA (14 letters) via TEST BOOT SCREEN, back on its row 1 s after; NONE ramps in 1 s');
+    Sim.h.store = {}; }
   // 6m) SYSTEM > SOURCE QR: B shows the repo QR, any button goes back to the list
   { Sim.setup(); manual(); step(6000);
     openSet(); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown'); tap('aDown');   // SYSTEM > SOURCE QR

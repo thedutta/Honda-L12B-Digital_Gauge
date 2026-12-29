@@ -4,6 +4,14 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.23
+- SETTINGS -> SYSTEM -> BOOT SCREEN: DUTTA (default), HONDA (WELCOME TO over a larger HONDA, same particles, scan line
+  and dive, through HONDA's O) or NONE (no splash or LED sweep; cards fly in as the backlight ramps up over 1 s).
+- SETTINGS -> SYSTEM -> TEST BOOT SCREEN: plays the chosen boot screen (LED sweep and backlight ramp included), then
+  brings SETTINGS back on that row 1 s after the gauge shows.
+- SETTINGS opens as a shutter sliding down from the top (red lip, 280 ms) and closes by lifting back up over the cards.
+- OTA updates: assessed and skipped (needs two app slots: about two thirds of the recording space).
+
 ## v1.0.22
 - Buttons: **B hold = SETTINGS**, **A+B = start / stop recording** (swapped; the legend shows the new map once).
 - RECORD page: an OPTIONS column with START (STOP) a run, SAVE LAST 10 MIN, SAVE LAST 20 MIN. A steps down

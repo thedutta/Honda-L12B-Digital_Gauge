@@ -8,7 +8,7 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 *The gauge installed on the A-pillar.*
 
-**Status: firmware v1.0.22**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
+**Status: firmware v1.0.23**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
 [CHANGELOG.md](CHANGELOG.md)).
 
 - [How it's built](#how-its-built)
@@ -62,6 +62,14 @@ screen. How the code is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 LED and button spec: [docs/UX_SPEC.md](docs/UX_SPEC.md).
 
 ### Boot
+SETTINGS → SYSTEM → BOOT SCREEN picks one of three (TEST BOOT SCREEN plays it, then brings SETTINGS back on
+its row 1 s after the gauge appears):
+
+- **DUTTA** (default), below.
+- **HONDA**: the same particles, scan line and dive, spelling WELCOME TO over a larger HONDA; the dive goes
+  through the counter of HONDA's O.
+- **NONE**: no splash and no LED sweep; the cards fly in while the backlight ramps up over 1 s.
+
 The word "dutta" in a heavy slanted face assembles from ~1,400 particles (half white, the rest reds, oranges, yellows and greys) that
 swirl in from far past the screen edges and turn white once they land, while the backlight fades in (150 ms dark, then 3.75 s).
 It holds for 2 s with a red split shadow, a red scan line wiping across the middle and the odd glitch,
@@ -161,7 +169,7 @@ SAVE LAST 20 MIN. A moves down the options (then on to the next page); B does th
 | CAR | RE-LEARN LEVEL, G CUTOFF, ELECTRICAL LOAD, RESET TRIP, CLEAR FAULT CODES |
 | RECORDING | VIEW RECORDINGS (the run list, charts and deleting runs, above), AUTO RECORD, STORAGE, LAP MARK |
 | ALTITUDE | I'M HOME, TRIM, RESET TO STANDARD |
-| SYSTEM | ABOUT, SOURCE QR, STORAGE, AUTO START GAUGE, RESET SETTINGS |
+| SYSTEM | ABOUT, SOURCE QR, STORAGE, BOOT SCREEN (DUTTA / HONDA / NONE), TEST BOOT SCREEN, AUTO START GAUGE, RESET SETTINGS |
 | REMAP | placeholder page |
 
 - **ELECTRICAL LOAD:** what one electrical load costs at idle. Parked with the engine idling, B averages
@@ -205,8 +213,8 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.22_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.22_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.23_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.23_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings

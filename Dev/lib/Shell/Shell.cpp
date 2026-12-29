@@ -55,7 +55,7 @@ int rowCount(uint8_t sec) {
         case SEC_REC:   return 4;
         case SEC_DISP:  return 4;
         case SEC_CAR:   return 5;
-        case SEC_SYS:   return 5;
+        case SEC_SYS:   return 7;
         default:        return 0;
     }
 }
@@ -66,9 +66,9 @@ uint8_t rowAt(uint8_t sec, int i) {
         case SEC_REC:   return (uint8_t)(ROW_RUNS + i);    // VIEW RECORDINGS · AUTO RECORD · STORAGE · LAP MARK
         case SEC_DISP:  return (uint8_t)(ROW_BRIGHT + i);
         case SEC_CAR:   return (uint8_t)(ROW_LEVEL + i);
-        case SEC_SYS: {                                  // ABOUT · SOURCE QR · STORAGE · AUTO START · RESET
-            static const uint8_t sys[5] = { ROW_ABOUT, ROW_QR, ROW_STORAGE, ROW_AUTOON, ROW_RESET };
-            return i >= 0 && i < 5 ? sys[i] : ROW_ABOUT; }
+        case SEC_SYS: {                                  // ABOUT · SOURCE QR · STORAGE · BOOT SCREEN · TEST · AUTO START · RESET
+            static const uint8_t sys[7] = { ROW_ABOUT, ROW_QR, ROW_STORAGE, ROW_BOOT, ROW_BOOTTEST, ROW_AUTOON, ROW_RESET };
+            return i >= 0 && i < 7 ? sys[i] : ROW_ABOUT; }
         default: return ROW_ALT;
     }
 }
@@ -82,7 +82,7 @@ uint8_t rowKind(uint8_t r) {
     switch (r) {
         case ROW_ALT: case ROW_REC: case ROW_DISP: case ROW_CAR: case ROW_SYS: return RK_SECTION;
         case ROW_TRIM: case ROW_BRIGHT: case ROW_LEDB: case ROW_GCUT: return RK_STEP;
-        case ROW_HINTS: case ROW_THEME: case ROW_AUTOON: case ROW_AUTOREC: return RK_CHOICE;
+        case ROW_HINTS: case ROW_THEME: case ROW_AUTOON: case ROW_AUTOREC: case ROW_BOOT: return RK_CHOICE;
         case ROW_STORAGE: case ROW_LAP: case ROW_ABOUT: case ROW_QR: return RK_INFO;
         default: return RK_ACTION;          // RECORDINGS, REMAP, EXIT, I'M HOME, RESET TO STANDARD, RE-LEARN LEVEL, RESET TRIP, RESET SETTINGS
     }
@@ -103,6 +103,7 @@ const char* rowTitle(uint8_t r) {
         case ROW_ELOAD: return "ELECTRICAL LOAD";
         case ROW_CLRDTC: return "CLEAR FAULT CODES";
         case ROW_ABOUT: return "ABOUT";         case ROW_QR: return "SOURCE QR";         case ROW_AUTOON: return "AUTO START GAUGE"; case ROW_RESET: return "RESET SETTINGS";
+        case ROW_BOOT:  return "BOOT SCREEN";   case ROW_BOOTTEST: return "TEST BOOT SCREEN";
         default: return "";
     }
 }
@@ -134,6 +135,8 @@ const char* rowHint(uint8_t r) {
         case ROW_ABOUT:   return "B FOR MORE";
         case ROW_QR:      return "B SHOWS A QR TO THE GITHUB REPO";
         case ROW_AUTOON:  return "OFF = DARK UNTIL A BUTTON " DOT " LOGGING RUNS ON";
+        case ROW_BOOT:    return "DUTTA " DOT " WELCOME TO HONDA " DOT " NONE";
+        case ROW_BOOTTEST: return "B PLAYS IT, BACK HERE 1 S AFTER";
         case ROW_RESET:   return "KEEPS IMU CAL + RUNS " DOT " TAP, THEN HOLD B";
         default:          return "";
     }
@@ -205,6 +208,14 @@ static void openSettings(uint32_t now) {
     s_armed = false;
     s_about = 0;
     s_inMs = now;
+}
+static bool s_bootTest = false;     // TEST BOOT SCREEN: come back to its row afterwards
+void returnFromBootTest(uint32_t now) {
+    if (!s_bootTest) return;
+    s_bootTest = false;
+    openSettings(now);
+    s_sec = SEC_SYS; s_topSel = ROW_SYS - ROW_DISP;
+    for (int i = 0; i < rowCount(SEC_SYS); i++) if (rowAt(SEC_SYS, i) == ROW_BOOTTEST) s_sel = i;
 }
 static void closeSettings(uint32_t now) {
     s_storage = false; s_viewArmed = false;
@@ -478,6 +489,7 @@ static uint8_t runRow(uint8_t r, uint32_t now) {
     switch (r) {
         case ROW_REMAP:  closeSettings(now); ui::showPage(PRESET_RETUNE, now); return FX_NONE;
         case ROW_EXIT:   closeSettings(now); return FX_NONE;
+        case ROW_BOOTTEST: closeSettings(now); s_bootTest = true; ui::testBoot(now); return FX_NONE;
         case ROW_RUNS:   s_view = VIEW_LIST; s_viewSel = 0; s_viewChart = 0; s_viewPick = 0; s_viewArmed = false; return FX_RUNS_LIST;
         case ROW_HOME:   altHome(now); return FX_NONE;
         case ROW_STD:
@@ -511,6 +523,7 @@ static void stepRow(uint8_t r, int dir, uint32_t now) {
         case ROW_GCUT:   settings::step(S_GCUT, dir, now); break;
         case ROW_HINTS:  settings::step(S_HINTS, dir, now); break;
         case ROW_THEME:  settings::step(S_THEME, dir, now); break;
+        case ROW_BOOT:   settings::step(S_BOOTANIM, dir, now); break;
         case ROW_AUTOON: settings::setValue(S_AUTOON, 1, now); ui::toast("AUTO START " DOT " ON", now); break;
         case ROW_AUTOREC:
             settings::setValue(S_AUTOREC, settings::value(S_AUTOREC) ? 0 : 1, now);

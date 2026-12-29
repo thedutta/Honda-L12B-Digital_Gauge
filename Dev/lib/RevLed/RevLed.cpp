@@ -62,8 +62,8 @@ void begin(uint32_t nowMs) {
     s_bootMs = nowMs; s_lastMs = nowMs; s_lastSpiritedMs = nowMs;
     s_calm = false; s_mode = LED_STARTUP;
     s_waitSync = true;                         // the splash starts the sweep with its first frame
-    s_noStartup = !settings::value(S_AUTOON);  // AUTO START GAUGE off: no sweep, dark from the first frame
-    s_dark = s_noStartup;
+    s_dark = !settings::value(S_AUTOON);       // AUTO START GAUGE off: no sweep, dark from the first frame
+    s_noStartup = s_dark || settings::value(S_BOOTANIM) == BOOT_NONE;   // BOOT SCREEN NONE: no sweep either
     if (s_dark) s_mode = LED_DARK;
     for (int i = 0; i < WS2812_COUNT; i++) for (int c = 0; c < 3; c++) { s_cur[i][c] = 0; s_tgt[i][c] = 0; }
 }
@@ -78,6 +78,9 @@ void mark(int n) {
 
 uint8_t mode() { return s_mode; }
 void syncStartup(uint32_t splashMs) { s_bootMs = splashMs; s_waitSync = false; }   // the splash drew its first frame
+void replayStartup(uint32_t nowMs, bool sweep) {   // TEST BOOT SCREEN: the sweep again, waiting for the splash's first frame
+    s_bootMs = nowMs; s_waitSync = sweep; s_noStartup = !sweep; s_calm = false;
+}
 void setDark(bool d) { s_dark = d; }
 bool dark() { return s_dark; }
 bool calm() { return s_calm; }
