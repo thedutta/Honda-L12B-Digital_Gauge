@@ -33,7 +33,7 @@ The highest-priority mode that applies wins:
 ## Screen
 
 ### Design language
-Structure, spacing and motion come from the reference reel (`Media/inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen, except ice blue `#6ECFFF` on ECT when the engine is far too cold to push (below 40 °C, fading to normal by 65 °C). SETTINGS → DISPLAY → THEME swaps the reds, oranges/amber, greys and dark tiles for MONOKAI, ONE DARK or GRUVBOX palettes (v1.0.21), MIDNIGHT (reds with dark-blue accents) or DAY (white cards, dark-orange text, a darker ice; v1.0.22); HONDA is the default. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
+Structure, spacing and motion come from the reference reel (`Media/inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen, except ice blue `#6ECFFF` on ECT when the engine is far too cold to push (below 40 °C, fading to normal by 65 °C). SETTINGS → DISPLAY → THEME swaps the reds, oranges/amber, greys and dark tiles for MONOKAI, ONE DARK or GRUVBOX palettes (v1.0.21), MIDNIGHT (reds with dark-blue accents, black cards; picking it sets the darkest backlight) or DAY (white cards, dark-orange text, a darker ice; v1.0.22); HONDA is the default. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
 
 <img src="../Media/sim/theme-midnight.png" width="200" alt="MIDNIGHT theme"> <img src="../Media/sim/theme-day.png" width="200" alt="DAY theme"> <img src="../Media/sim/theme-gruvbox.png" width="200" alt="GRUVBOX theme">
 
@@ -72,7 +72,7 @@ Everything except the splash runs at **half the reel's timings**.
 | **Exit** | Cards that leave **glitch out** over 75 ms: maroon fill, with the outline and label split into red and amber. |
 | **Kept cards** | When a card exists both before and after a change (a ranking change, NOTES appearing or growing), it **blanks in place, dissolves into blocky particles that travel to its new rect (same 190 ms), and rematerialises**. Particle paths are a pure function of index and time, computed once per frame. |
 | **Gear change** | The old digit rises out with a red/amber split, and the new digit rises in (120 ms). |
-| **Splash (5.4 s)** | "dutta" in a heavy slanted white face: ~1,400 particles swirl in from far past every edge (half white; the rest red, oranges, amber, yellow, gold, mid grey, light grey) (the swirl unwinds as each lands) and turn white once landed, while the backlight fades in (150 ms dark, then 3.75 s; assembly 2.7 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. SETTINGS → SYSTEM → BOOT SCREEN: DUTTA (this), HONDA (WELCOME TO in small caps over a larger HONDA, same timings and effects, the dive through HONDA's O) or NONE (no splash, cards fly in, backlight 1 s ramp). |
+| **Splash (5.4 s)** | "dutta" in a heavy slanted white face: ~1,400 particles swirl in from far past every edge (half white; the rest red, oranges, amber, yellow, gold, mid grey, light grey) (the swirl unwinds as each lands) and turn white once landed, while the backlight fades in (150 ms dark, then 3.75 s; assembly 2.7 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. SETTINGS → SYSTEM → BOOT SCREEN: DUTTA (this), HONDA (v1.0.24: the v1.0.10 WELCOME TO / HONDA card in white on full black, faded in 1.1 s with the backlight, held 1.8 s, faded out 0.7 s, then the cards light in place; no particles or LED sweep) or NONE (no splash, all cards fly in together as blocks over 1.2 s, backlight 1.8 s ramp). |
 
 <img src="../Media/sim/boot-dutta-mid.png" width="200" alt="dutta splash assembling"> <img src="../Media/sim/boot-dutta.png" width="200" alt="dutta splash landed"> <img src="../Media/sim/boot-honda.png" width="200" alt="WELCOME TO HONDA splash">
 
@@ -90,7 +90,7 @@ DYNAMIC is the daily view: as calm, informative and useful as possible. The othe
 |---|---|
 | **DYNAMIC** (default) | NOTES (only when something is of note) · TEMPS · ECONOMY · GRADE · G · BHP · GEAR. There is no rpm or speed, because the LED bar and the car's own cluster already show them. |
 | **ENGINE** | One 4×4 table of all values: RPM, KM/H, MAP, LOAD, TPS, TIMING, STFT, LTFT, O2 up/down, ECT, IAT, VOLTS, λ~, FUEL L/H, POWER BHP |
-| **RECORD** | Recorder card: REC/READY and the run clock, then top and average speed, distance, peak bhp, peak cornering g, 0–100, peak accel and brake g. Live while recording; shows the last run when idle. Plus G and GEAR. Runs are exported over USB (docs/RECORDING.md). |
+| **RECORD** | Recorder card: REC/READY and the run clock, then top and average speed, distance, peak bhp, peak cornering g, 0–100, peak accel and brake g. Live while recording; shows the last run when idle. Plus the OPTIONS card (START / SAVE LAST 10 / 20 MIN) and GEAR under it. Runs are exported over USB (docs/RECORDING.md). |
 | **REMAP** | Not in the A cycle (v1.0.6): opened from SETTINGS → REMAP. Placeholder: a wireframe fuel map with a scanning column. "Live ECU maps over OBD — not yet, coming with the L swap." A from here goes to DYNAMIC. |
 
 <img src="../Media/sim/page-dynamic.png" width="200" alt="DYNAMIC"> <img src="../Media/sim/page-more.png" width="200" alt="MORE"> <img src="../Media/sim/page-engine.png" width="200" alt="ENGINE"> <img src="../Media/sim/page-record.png" width="200" alt="RECORD">
@@ -227,8 +227,8 @@ NEXT, BACK/EXIT, OPEN, SET, +, −, +10, −10, HOLD, UNDO, MORE, PARK).
 ### SETTINGS (B hold)
 The reel's list style: numbered rows, the selected one coral, the legend chip in the header.
 **A** next row · **A hold** back (EXIT at the top) · **A+B** close · **B** per row (the chip says
-what). Everything is available at any time (no parked-only rows, no QUICK list since v1.0.10), and it
-stays open until you close it, except that a new P9 closes it at once (toast `ALERT`). The list scrolls past six rows.
+what). Everything is available at any time (no parked-only rows, no QUICK list since v1.0.10). While the car is moving it closes after
+8 s without a press (v1.0.24; not in a run chart, ELECTRICAL LOAD or an armed row; parked it stays), and a new P9 closes it at once (toast `ALERT`). The list scrolls past six rows.
 It opens as a **shutter** (v1.0.23): the list, fully drawn, slides down from the top over the gauge in 280 ms
 (ease-out) with a red lip on its bottom edge, and on closing lifts back up (accelerating) to uncover the
 cards already in place. Only the changing rows are drawn each frame.
@@ -254,13 +254,13 @@ Top level (v1.0.22): DISPLAY · CAR · RECORDING · ALTITUDE · SYSTEM · REMAP 
 | | THEME | HONDA / MONOKAI / ONE DARK / GRUVBOX / MIDNIGHT (reds + dark blue on black) / DAY (black canvas, white cards, dark-orange text) | back |
 | **CAR** | RE-LEARN LEVEL | re-levels at the next 2 s of stillness | |
 | | G CUTOFF | +0.01 g (0.00–0.20, default 0.04; the G card reads 0.00 below it) | −0.01 g |
-| | ELECTRICAL LOAD | opens the idle load test: B averages 6 s with all loads off, then (after you switch one load on) B averages 6 s again; the page shows ECU volts, idle rpm, load %, MAP and fuel L/h for both and the change. An average that sees the car move or the engine stop is dropped. On the result B measures another load; A goes back | new baseline |
+| | ELECTRICAL LOAD | opens the idle load test: B averages 6 s with all loads off, then (after you switch one load on) B averages 6 s again; the page shows ECU volts, idle rpm, load %, MAP and fuel L/h for both and the change, plus the change in watts (estimated from the fuel change, ~1245 W per L/h). An average that sees the car move or the engine stop is dropped. STEP n / 3 in the header. B does the step the tile names; on the result B measures another load; B hold starts over; A hold goes back, or cancels a running average; A tap does nothing | start over |
 | | RESET TRIP | resets the trip economy | |
 | | CLEAR FAULT CODES | arm | confirm: OBD Mode 04, toast CLEARED / ECU REFUSED / NO REPLY / NO ECU |
 | **SYSTEM** | ABOUT | version + build date → ECU → sensors | |
 | | SOURCE QR | shows a QR code to the GitHub repo (any button goes back) | |
 | | STORAGE | the STORAGE page, same as under RECORDING | |
-| | BOOT SCREEN | DUTTA / HONDA (WELCOME TO over HONDA, same effect) / NONE (cards fly in, backlight ramps 1 s, no LED sweep) | back |
+| | BOOT SCREEN | DUTTA / HONDA (WELCOME TO / HONDA, white on black, fade only) / NONE (all cards fly in together, backlight ramps 1.8 s, no LED sweep) | back |
 | | TEST BOOT SCREEN | closes SETTINGS, plays the boot screen (with its LED sweep and backlight ramp), and brings SETTINGS back on this row 1 s after the gauge shows | |
 | | AUTO START GAUGE | ON→OFF: arm · OFF→ON: at once | confirm OFF |
 | | RESET SETTINGS | arm | confirm (keeps IMU cal, learned gears, OBD bitrate, runs) |

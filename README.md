@@ -8,7 +8,7 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 *The gauge installed on the A-pillar.*
 
-**Status: firmware v1.0.23**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
+**Status: firmware v1.0.24**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
 [CHANGELOG.md](CHANGELOG.md)).
 
 ### In the simulator
@@ -74,12 +74,12 @@ LED and button spec: [docs/UX_SPEC.md](docs/UX_SPEC.md).
 
 ### Boot
 SETTINGS → SYSTEM → BOOT SCREEN picks one of three (TEST BOOT SCREEN plays it, then brings SETTINGS back on
-its row 1 s after the gauge appears):
+its row after the gauge appears):
 
 - **DUTTA** (default), below.
-- **HONDA**: the same particles, scan line and dive, spelling WELCOME TO over a larger HONDA; the dive goes
-  through the counter of HONDA's O.
-- **NONE**: no splash and no LED sweep; the cards fly in while the backlight ramps up over 1 s.
+- **HONDA**: the quiet WELCOME TO / HONDA card, white on black. It fades in with the backlight, holds, fades out, and the
+  cards light up in place. No particles or LED sweep.
+- **NONE**: no splash and no LED sweep; all the cards fly in together as blocks while the backlight ramps up over 1.8 s.
 
 The word "dutta" in a heavy slanted face assembles from ~1,400 particles (half white, the rest reds, oranges, yellows and greys) that
 swirl in from far past the screen edges and turn white once they land, while the backlight fades in (150 ms dark, then 3.75 s).
@@ -90,7 +90,8 @@ a rev blip as the particles fly in, its brightness ramping with the backlight an
 it splits from the centre with an orange edge on the dive.
 
 ### Pages
-A tap cycles **DYNAMIC → MORE → ENGINE → RECORD**; A hold goes home to DYNAMIC.
+A tap cycles **DYNAMIC → MORE → ENGINE → RECORD**; A hold is back (home to DYNAMIC). While the car is moving,
+8 s without a press sends any page or SETTINGS back to DYNAMIC (not mid-animation, in a run chart or a test). Parked, nothing times out.
 
 - **DYNAMIC** is the daily view, and its cards are **smart-ranked**: each card has a live importance
   score (pushing, cornering, climbing, heat, cruising), the top one becomes the large hero card, the
@@ -185,7 +186,8 @@ SAVE LAST 20 MIN. A moves down the options (then on to the next page); B does th
 
 - **ELECTRICAL LOAD:** what one electrical load costs at idle. Parked with the engine idling, B averages
   6 s with the loads off, then you switch one on (headlights, blower, demister) and B averages again.
-  The page shows both and the change in ECU volts, idle rpm, load, MAP and fuel flow (L/h). An average
+  The page shows both and the change in ECU volts, idle rpm, load, MAP and fuel flow (L/h), plus the
+  change in watts (estimated from the fuel change). B hold starts over; A hold goes back or cancels a running average. An average
   that sees the car move or the engine stop is thrown away. B measures another load against the same
   baseline; B hold takes a new baseline.
 - **Gears** are fixed ratios (rpm per km/h, `vehicle_profile.h`): R 137, 1st 140.5, 2nd 74, 3rd 49,
@@ -224,8 +226,8 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.23_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.23_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.24_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.24_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings

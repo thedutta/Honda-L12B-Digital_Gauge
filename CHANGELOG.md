@@ -4,6 +4,26 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.24
+- BOOT SCREEN HONDA is the WELCOME TO / HONDA card from before "dutta" again (v1.0.10 font and layout), now
+  white type on full black and only fading: 1.1 s in with the backlight, 1.8 s hold, 0.7 s out, then the cards light up in place over
+  about 1.2 s. No particles, motion, glitch or LED sweep. The particle WELCOME TO / HONDA is gone.
+- BOOT SCREEN NONE: every card flies in as blocks together (no stagger), over 1.2 s, while the backlight ramps
+  up over 1.8 s.
+- BOOT SCREEN DUTTA: the backlight no longer sits near black for the first ~1.5 s. It starts at 18 % with no dark
+  wait and reaches full as the word lands, so the particles show from the first frame.
+- ELECTRICAL LOAD: the result shows watts (estimated from the fuel change: E20 8.3 kWh/L x 0.25 marginal
+  engine efficiency x 0.6 alternator = ~1245 W per L/h; `vehicle::kWattsPerLph`) and a POWER W row. Buttons
+  made plain: B does the step the tile names (MEASURE / AGAIN), B hold starts over (RESTART), A hold goes back
+  or cancels a running measurement, A tap does nothing here. STEP n / 3 in the header.
+- A hold is "back" everywhere (it already was in SETTINGS, viewer, ELECTRICAL LOAD; on pages it goes home; on
+  HOW COOKED it now dismisses instead of saving).
+- Moving (not parked: ECU speed, or the IMU when there's no ECU), 8 s without a press goes back to the main screen: SETTINGS closes, MORE / ENGINE / RECORD go home to
+  DYNAMIC. Not while a boot screen, TEST BOOT SCREEN or the shutter plays, nor in a run chart, ELECTRICAL LOAD,
+  an armed row or HOW COOKED. Parked, engine off or no ECU at rest, nothing times out.
+- RECORD page shows GEAR under the options (options shrink to one line each).
+- MIDNIGHT: cards are black with navy outlines; picking it sets BRIGHTNESS to the darkest step (toast).
+
 ## v1.0.23
 - SETTINGS -> SYSTEM -> BOOT SCREEN: DUTTA (default), HONDA (WELCOME TO over a larger HONDA, same particles, scan line
   and dive, through HONDA's O) or NONE (no splash or LED sweep; cards fly in as the backlight ramps up over 1 s).

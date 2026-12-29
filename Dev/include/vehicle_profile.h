@@ -143,4 +143,13 @@ constexpr float kCruiseLoadHigh   = 50.0f;   // % load at flat 80 km/h = drag su
 constexpr float kThermostatLowC   = 75.0f;   // ECT below this at highway cruise
 constexpr float kIdleBurnHighLph  = 1.2f;
 
+// ── ELECTRICAL LOAD: fuel change at idle -> electrical watts (estimate) ───────
+// W = dL/h x fuel energy x marginal engine efficiency x alternator efficiency. Marginal (not average)
+// idle efficiency: the extra fuel for a small extra torque is used far better than idle's base burn.
+// Cross-check: ~100 W electrical costs ~0.08 L/h at idle in published tests. Change if you swap fuel.
+constexpr float kFuelWhPerL       = 8300.0f;  // E20: 0.8 x 8.9 kWh/L petrol + 0.2 x 5.9 kWh/L ethanol
+constexpr float kEngineMarginalEff = 0.25f;
+constexpr float kAlternatorEff    = 0.60f;
+constexpr float kWattsPerLph      = kFuelWhPerL * kEngineMarginalEff * kAlternatorEff;   // ~1245 W per L/h
+
 }  // namespace vehicle

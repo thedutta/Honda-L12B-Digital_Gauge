@@ -209,6 +209,7 @@ static void openSettings(uint32_t now) {
     s_about = 0;
     s_inMs = now;
 }
+static constexpr uint32_t kIdleMs = 8000;   // no press for this long: back to the main screen
 static bool s_bootTest = false;     // TEST BOOT SCREEN: come back to its row afterwards
 void returnFromBootTest(uint32_t now) {
     if (!s_bootTest) return;
@@ -295,6 +296,14 @@ void tick(const TelemetryData& d, const InsightState& ins, uint32_t now) {
         if (s_el) eloadTick(d, ins, now);
     }
     if (s_peek && (now - s_peekMs) >= (uint32_t)kPeekMs) s_peek = false;
+    // Moving, 8 s without a press: back to the main screen (SETTINGS closes, other pages go home). Parked, it
+    // all stays put. Never while something is playing or waiting on you: a boot screen, the shutter, a run chart,
+    // ELECTRICAL LOAD, an armed row, HOW COOKED.
+    if (!s_parked && now - s_inMs >= (uint32_t)kIdleMs && !ui::busy() && !s_cookedOpen) {
+        if (s_open) { if (!s_el && s_view == VIEW_NONE && !s_armed && !s_viewArmed) closeSettings(now); }
+        else if (ui::preset() != PRESET_DYNAMIC) { s_recSel = 0; ui::home(now); }
+        s_inMs = now;
+    }
 
     float peakG = sqrtf(d.latG * d.latG + d.longG * d.longG);
     if (peakG > kCookedG && s_cookedReArmed && !s_open) askHowCookedAreYou1to5();
@@ -336,7 +345,10 @@ static uint8_t resolveViewer(uint8_t ev) {
 static uint8_t resolveEload(uint8_t ev) {
     bool meas = s_elStep == EL_BASE_MEAS || s_elStep == EL_LOAD_MEAS;
     switch (ev) {
-        case EV_A_SHORT: case EV_A_LONG: return ACT_E_BACK;
+        // v1.0.24: one button per job. B = the step the tile names; B hold = start over (new baseline);
+        // A hold = back (or, while measuring, cancel that measurement); A tap does nothing here.
+        case EV_A_SHORT: return ACT_NONE;
+        case EV_A_LONG:  return meas ? ACT_E_CANCEL : ACT_E_BACK;
         case EV_B_SHORT: return meas ? ACT_NONE : (s_elStep == EL_RESULT ? ACT_E_AGAIN : ACT_E_GO);
         case EV_B_LONG:  return s_elStep == EL_BASE_WAIT || s_elStep == EL_BASE_MEAS ? ACT_NONE : ACT_E_REBASE;
         case EV_BOTH:    return ACT_S_CLOSE;
@@ -379,7 +391,8 @@ uint8_t resolve(uint8_t ev) {
         switch (ev) {
             case EV_B_SHORT: return ACT_COOKED_UP;
             case EV_B_LONG:  return ACT_COOKED_DOWN;
-            case EV_A_SHORT: case EV_A_LONG: return ACT_COOKED_SAVE;
+            case EV_A_SHORT: return ACT_COOKED_SAVE;
+            case EV_A_LONG:  return ACT_COOKED_NOPE;          // A hold is "back" everywhere
             case EV_BOTH:    return ACT_COOKED_NOPE;
             default:         return ACT_NONE;
         }
@@ -433,9 +446,10 @@ const char* actLabel(uint8_t act) {
         case ACT_V_DELETE:  return "HOLD";
         case ACT_S_STORAGE: return "SHOW";
         case ACT_STORE_CLOSE: return "BACK";
-        case ACT_E_GO:      return "GO";
-        case ACT_E_AGAIN:   return "NEXT";
-        case ACT_E_REBASE:  return "BASE";
+        case ACT_E_GO:      return "MEASURE";
+        case ACT_E_AGAIN:   return "AGAIN";
+        case ACT_E_REBASE:  return "RESTART";
+        case ACT_E_CANCEL:  return "CANCEL";
         case ACT_E_BACK:    return "BACK";
         case ACT_S_UP:      return r == ROW_TRIM ? "+10" : (r == ROW_GCUT ? "+.01" : (rowKind(r) == RK_CHOICE ? "SET" : "+"));
         case ACT_S_DOWN:    return r == ROW_TRIM ? "-10" : (r == ROW_GCUT ? "-.01" : (rowKind(r) == RK_CHOICE ? "SET" : "-"));
@@ -522,7 +536,13 @@ static void stepRow(uint8_t r, int dir, uint32_t now) {
         case ROW_LEDB:   settings::step(S_LEDB, dir, now); break;
         case ROW_GCUT:   settings::step(S_GCUT, dir, now); break;
         case ROW_HINTS:  settings::step(S_HINTS, dir, now); break;
-        case ROW_THEME:  settings::step(S_THEME, dir, now); break;
+        case ROW_THEME:
+            settings::step(S_THEME, dir, now);
+            if (settings::value(S_THEME) == THEME_MIDNIGHT) {             // midnight: barely visible, so the darkest backlight
+                settings::setValue(S_BRIGHT, 0, now);
+                ui::toast("MIDNIGHT " DOT " DARKEST BACKLIGHT", now);
+            }
+            break;
         case ROW_BOOT:   settings::step(S_BOOTANIM, dir, now); break;
         case ROW_AUTOON: settings::setValue(S_AUTOON, 1, now); ui::toast("AUTO START " DOT " ON", now); break;
         case ROW_AUTOREC:
@@ -594,6 +614,7 @@ uint8_t handle(uint8_t ev, uint32_t now) {
         case ACT_E_AGAIN:     elStart(EL_LOAD_WAIT, now); break;
         case ACT_E_REBASE:    elStart(EL_BASE_WAIT, now); break;
         case ACT_E_BACK:      s_el = false; break;
+        case ACT_E_CANCEL:    s_elStep = s_elStep == EL_BASE_MEAS ? EL_BASE_WAIT : EL_LOAD_WAIT; s_elErr = ""; break;
         case ACT_COOKED_UP:   s_cookedRating = s_cookedRating % kCookedMax + 1; break;              // 5 -> 1
         case ACT_COOKED_DOWN: s_cookedRating = s_cookedRating > 1 ? s_cookedRating - 1 : kCookedMax; break;   // 1 -> 5
         case ACT_COOKED_SAVE: saveHowCookedRating(now); break;

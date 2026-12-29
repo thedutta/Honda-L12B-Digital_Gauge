@@ -174,10 +174,29 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   if (Sim.FW.shell.settingsOpen()) fail('A+B did not close SETTINGS');
   step(800);
   const cards = U().s_brickCount;
-  openSet(); step(21000);
-  if (!Sim.FW.shell.settingsOpen()) fail('SETTINGS closed by itself (it must stay until EXIT)');
-  both(900);
-  log.push('reliability: SETTINGS open/next/enter/step/back/close ok, no idle close, ' + cards + ' cards back');
+  Sim.h.source = 'manual'; Object.assign(Sim.h.manual, { speedKmh: 60, rpm: 2500 }); step(500);   // moving
+  openSet(); step(7000); const idleOpen = Sim.FW.shell.settingsOpen();
+  step(1500); const idleShut = !Sim.FW.shell.settingsOpen();    // moving, 8 s without a press: main screen
+  tap('aDown'); const onMore = Sim.FW.ui.preset() === PRESET_MORE;
+  step(8500); const idleHome = Sim.FW.ui.preset() === PRESET_DYNAMIC;
+  Object.assign(Sim.h.manual, { speedKmh: 0, rpm: 800 }); step(3000);   // parked: nothing times out
+  openSet(); step(12000); const parkedOpen = Sim.FW.shell.settingsOpen(); both(900);
+  Object.assign(Sim.h.manual, { speedKmh: 0, rpm: 0 }); step(3000);         // ignition on, engine off
+  openSet(); step(12000); const offOpen = Sim.FW.shell.settingsOpen(); both(900);
+  const rest0 = Sim.h.imuRest;
+  Object.assign(Sim.h.manual, { canOk: false, latG: 0, longG: 0 }); Sim.h.imuRest = true; step(4000);   // no ECU, IMU at rest
+  openSet(); step(12000); const noEcuOpen = Sim.FW.shell.settingsOpen(); both(900);
+  Sim.h.imuRest = false; step(500);                                          // no ECU, moving (IMU not at rest)
+  openSet(); step(9000); const noEcuMoving = !Sim.FW.shell.settingsOpen();
+  Object.assign(Sim.h.manual, { canOk: true }); Sim.h.imuRest = rest0;
+  if (!noEcuMoving) fail('SETTINGS did not idle out with no ECU while moving');
+  Sim.h.source = 'demo';
+  if (!offOpen) fail('SETTINGS idled out with the engine off (parked)');
+  if (!noEcuOpen) fail('SETTINGS idled out with no ECU and the IMU at rest (parked)');
+  if (!idleOpen || !idleShut) fail('SETTINGS idle (moving): open at 7 s ' + idleOpen + ', closed at 8.5 s ' + idleShut);
+  if (!onMore || !idleHome) fail('page idle (moving): MORE ' + onMore + ', home after 8 s ' + idleHome);
+  if (!parkedOpen) fail('SETTINGS idled out while parked (the 8 s timeout is for moving only)');
+  log.push('reliability: SETTINGS open/next/enter/step/back/close ok; moving: 8 s idle closes it and sends MORE home; parked: stays; ' + cards + ' cards back');
 
   // 5i) P9 active: A does not leave DYNAMIC (no double rebuild)
   Sim.setup(); step(45000); Sim.jump('cruise'); step(3000);
@@ -299,11 +318,13 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     if (hw !== 'SET' || !(hf > 0.3 && hf < 1)) fail('B hold preview: "' + hw + '" fill ' + hf);
     log.push('legend: never uninvited on DYNAMIC (20 s), on after a press, off 3.25 s after it, always in SETTINGS, hold preview "' + hw + '" ' + hf.toFixed(2)); }
 
-  // 6e) no lockout: moving A+B opens the full list; no idle timeout; EXIT row closes; VIEW RECORDINGS list -> run -> charts -> back
+  // 6e) no lockout: moving A+B opens the full list; 8 s idle closes it; EXIT row closes; VIEW RECORDINGS list -> run -> charts -> back
   { Sim.setup(); manual({ speedKmh: 60, rpm: 2500 }); step(8000);
     openSet();
     const sec = SH().section(), rows = SH().rowCount(sec);
-    step(30000); const stillOpen = SH().settingsOpen();
+    step(7000); const stillOpen = SH().settingsOpen();     // 7 s idle: still there
+    step(1500); const idled = !SH().settingsOpen();          // 8 s: back to the main screen
+    openSet();
     tap('aDown'); tap('aDown'); tap('bDown'); tap('bDown'); step(200);   // RECORDING > VIEW RECORDINGS
     const list = SH().viewMode() === VIEW_LIST && Sim.FW.ui.runListCount() === 3;
     tap('aDown'); tap('bDown'); step(200);                   // 2nd run -> open
@@ -315,10 +336,10 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     const exitRow = SH().selectedRow() === ROW_EXIT;
     tap('bDown'); step(200); const closed = !SH().settingsOpen();
     if (sec !== SEC_TOP || rows !== 7) fail('moving B hold opened section ' + sec + ' with ' + rows + ' rows, want the full top list (7)');
-    if (!stillOpen) fail('SETTINGS idled out (it must stay until EXIT)');
+    if (!stillOpen || !idled) fail('SETTINGS idle: open at 7 s ' + stillOpen + ', closed at 8.5 s ' + idled);
     if (!list || !opened || ch !== 2 || !backList || !backTop) fail('recordings viewer: list ' + list + ', open ' + opened + ', chart ' + ch + ', back ' + backList + '/' + backTop);
     if (!exitRow || !closed) fail('EXIT SETTINGS: row ' + exitRow + ', closed ' + closed);
-    log.push('settings: full list while moving, no timeout, VIEW RECORDINGS list -> RUN 11 -> 4 charts -> back, EXIT row closes'); }
+    log.push('settings: full list while moving, closes after 8 s idle, VIEW RECORDINGS list -> RUN 11 -> 4 charts -> back, EXIT row closes'); }
 
   // 6f) altimeter round trip at 1008.0 hPa: I'M HOME -> 9 m, TRIM + -> 19 m, RESET (arm + hold) -> 43.8 m
   { Sim.h.store = {}; Sim.setup(); manual({ baroKpa: 100.8 }); step(9000);
@@ -357,7 +378,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     tap('bDown'); const armedOff = SH().armed() && ST().value(S_AUTOON) === 1;
     hold('bDown'); step(100);
     const storedAtOnce = Sim.h.store.autoon === 0;
-    step(19000); const litInSettings = SH().lit() && SH().settingsOpen();   // SETTINGS pauses the countdown…
+    step(19000); const litInSettings = SH().lit() && SH().settingsOpen();   // parked: no idle close; SETTINGS pauses the countdown…
     both(900); step(1100); const closed = !SH().settingsOpen();          // …until it's closed
     step(26000); const litBefore = SH().lit();                           // ~27 s after the close
     step(5000);
@@ -533,19 +554,19 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     for (let k = 0; k < 3; k++) tap('aDown'); tap('bDown'); step(100);     // BOOT SCREEN: DUTTA -> HONDA
     const honda = ST().value(S_BOOTANIM) === BOOT_HONDA;
     tap('aDown'); tap('bDown'); step(200);                                  // TEST BOOT SCREEN
-    const testing = !SH().settingsOpen() && U().s_splash && U().s_nLet === 14 && Sim.FW.revled.mode() === LED_STARTUP;
-    step(theme.kSplashMs + 600); const notYet = !SH().settingsOpen();
-    step(1200); const back = SH().settingsOpen() && SH().section() === SEC_SYS && SH().rowAt(SEC_SYS, SH().selected()) === ROW_BOOTTEST;
+    const testing = !SH().settingsOpen() && U().s_card && !U().s_splash;   // the coral card, no particles
+    step(4200); const notYet = !SH().settingsOpen();
+    step(2000); const back = SH().settingsOpen() && SH().section() === SEC_SYS && SH().rowAt(SEC_SYS, SH().selected()) === ROW_BOOTTEST;
     both(900); step(60); const shutOut = U().s_shutMs !== 0 && !U().s_shutDown; step(400);
-    Sim.setup(); step(200); const bootHonda = U().s_splash && U().s_nLet === 14;
+    Sim.setup(); step(200); const bootHonda = U().s_card && !U().s_splash;
     Sim.h.store.bootanim = BOOT_NONE; Sim.setup(); step(100);
     const plain = !U().s_splash && U().s_brickCount > 0 && !U().s_blLive;
-    step(1300); const lit = U().s_blLive;
+    step(2100); const lit = U().s_blLive;
     if (!shutIn || !shutDone || !shutOut) fail('SETTINGS shutter: down ' + shutIn + ', done ' + shutDone + ', up ' + shutOut);
     if (!honda || !testing || !notYet || !back) fail('TEST BOOT SCREEN: HONDA ' + honda + ', playing ' + testing + ', not back early ' + notYet + ', back on its row ' + back);
     if (!bootHonda) fail('BOOT SCREEN HONDA not used at power-on');
-    if (!plain || !lit) fail('BOOT SCREEN NONE: cards at once ' + plain + ', backlight up in ~1 s ' + lit);
-    log.push('boot screens: shutter down/up; HONDA (14 letters) via TEST BOOT SCREEN, back on its row 1 s after; NONE ramps in 1 s');
+    if (!plain || !lit) fail('BOOT SCREEN NONE: cards at once ' + plain + ', backlight up in ~1.8 s ' + lit);
+    log.push('boot screens: shutter down/up; HONDA card via TEST BOOT SCREEN, back on its row after; NONE ramps in 1.8 s');
     Sim.h.store = {}; }
   // 6m) SYSTEM > SOURCE QR: B shows the repo QR, any button goes back to the list
   { Sim.setup(); manual(); step(6000);
