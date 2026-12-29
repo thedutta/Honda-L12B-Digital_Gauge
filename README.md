@@ -8,7 +8,7 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 *The gauge installed on the A-pillar.*
 
-**Status: firmware v1.0.21**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
+**Status: firmware v1.0.22**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
 [CHANGELOG.md](CHANGELOG.md)).
 
 - [How it's built](#how-its-built)
@@ -123,10 +123,19 @@ Stored codes are read over OBD Mode 03 (ISO-TP, 29-bit on the Brio) and shown in
 SETTINGS → CAR → CLEAR FAULT CODES clears them and the check-engine light (Mode 04, arm then hold B).
 
 ### Recorder
-Hold B on any page to start or stop recording; on RECORD a B tap starts a run, and while recording a
-B tap marks a lap. Samples are logged at 10 Hz to LittleFS and survive power cuts; the 3260 KB
-recordings area holds about 3.3 hours. The RECORD page shows the run clock, top and average speed,
-distance, peak bhp, peak G and 0–100.
+Hold A+B on any page to start or stop recording; while recording, a B tap marks a lap. Samples are
+logged at 10 Hz to LittleFS and survive power cuts; the 3260 KB recordings area holds about 3 hours
+after the loop's share. The RECORD page shows the run clock, top and average speed, distance, peak
+bhp, peak G and 0–100, and beside it three options: START (or STOP) a run, SAVE LAST 10 MIN and
+SAVE LAST 20 MIN. A moves down the options (then on to the next page); B does the highlighted one.
+
+- **AUTO RECORD** (on by default, SETTINGS → RECORDING): the gauge always keeps the last 20 minutes
+  on flash, even across power cuts, in 2-minute segments. SAVE LAST 10 / 20 MIN copies them into a
+  normal run. The loop's ~400 KB is held back from what runs may use.
+- **When the flash fills** during a run, NOTES shows `REC STORAGE ALMOST FULL nn%` from 90 %. Other runs
+  are never deleted to make room: the run being recorded keeps going and overwrites its own oldest
+  data (`REC FULL  LOOPING THIS RUN`), so it ends up holding its most recent part. A new run needs
+  160 KB free, else `STORAGE FULL · DELETE RUNS`.
 
 - **VIEW RECORDINGS** (SETTINGS) lists the runs newest first, each with its length and size
   (`RUN 0012 · 3.2 MIN · 45K`), and shows six pages per run: SUMMARY, then four chart pages
@@ -140,19 +149,18 @@ distance, peak bhp, peak G and 0–100.
   a delete row and B hold confirms; a tap undoes it, and it disarms itself after 3 s.
 - **STORAGE** (SETTINGS → RECORDING or SYSTEM) draws the whole 4 MB flash as one stacked bar,
   smallest part on the left, largest on the right, with a legend listing every part largest first:
-  firmware, spare for updates, settings, recordings, free space (with the minutes of recording it
-  holds) and boot + tables.
+  firmware, spare for updates, settings, recordings, the last-20-min loop, free space (with the minutes
+  of recording it holds) and boot + tables.
 - Runs export over USB with `Dev/tools/brio_export.py` or the companion app. Format and protocol:
   [docs/RECORDING.md](docs/RECORDING.md).
 
-### Settings (A+B)
+### Settings (B hold)
 | Section | Rows |
 |---|---|
-| VIEW RECORDINGS | the run list, charts and deleting runs (above) |
-| ALTITUDE | I'M HOME, TRIM, RESET TO STANDARD |
-| RECORDING | STORAGE, LAP MARK |
-| DISPLAY | BRIGHTNESS, LED BRIGHTNESS, BUTTON HINTS, THEME (HONDA / MONOKAI / ONE DARK / GRUVBOX) |
+| DISPLAY | BRIGHTNESS, LED BRIGHTNESS, BUTTON HINTS, THEME (HONDA / MONOKAI / ONE DARK / GRUVBOX / MIDNIGHT / DAY) |
 | CAR | RE-LEARN LEVEL, G CUTOFF, ELECTRICAL LOAD, RESET TRIP, CLEAR FAULT CODES |
+| RECORDING | VIEW RECORDINGS (the run list, charts and deleting runs, above), AUTO RECORD, STORAGE, LAP MARK |
+| ALTITUDE | I'M HOME, TRIM, RESET TO STANDARD |
 | SYSTEM | ABOUT, SOURCE QR, STORAGE, AUTO START GAUGE, RESET SETTINGS |
 | REMAP | placeholder page |
 
@@ -186,9 +194,9 @@ A is the big button (upper right) and moves. B is the small one (lower left) and
 
 | | Tap | Hold (0.6 s) |
 |---|---|---|
-| **A** | Next page: DYNAMIC → MORE → ENGINE → RECORD | Home (DYNAMIC) |
-| **B** | Acknowledge the top note. On RECORD, start a run. While recording, MARK a lap | Start/stop recording, from any page |
-| **A+B** | SETTINGS | |
+| **A** | Next page: DYNAMIC → MORE → ENGINE → RECORD (on RECORD it first steps down the three options) | Home (DYNAMIC) |
+| **B** | Acknowledge the top note. On RECORD, do the highlighted option. While recording, MARK a lap | SETTINGS |
+| **A+B** | Start/stop recording, from any page | |
 
 A legend chip in the top right corner shows what each button will do (BUTTON HINTS: AUTO / ALWAYS / OFF).
 
@@ -197,8 +205,8 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.21_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.21_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.22_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.22_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings

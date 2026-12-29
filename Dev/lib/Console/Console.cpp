@@ -34,6 +34,7 @@ static size_t   s_outPos = 0;
 static File     s_bin;
 static bool     s_binActive = false;
 static uint32_t s_binRemain = 0;
+static uint32_t s_binPos = 0, s_binN = 0, s_binFirst = 0, s_binSS = 0;   // logical byte offset; run layout
 static uint32_t s_crc = 0;
 static uint8_t  s_chunk[CON_CHUNK];
 static size_t   s_chunkLen = 0, s_chunkPos = 0;
@@ -175,9 +176,12 @@ static void cmdBin(uint16_t run) {
     if (recorder::runBusy(run)) { say("ERR run " + String(run) + " is recording"); return; }
     char p[40];
     recorder::binPath(run, p, sizeof(p));
+    // a wrapped run goes out in time order with its wrap flag cleared: hosts see a plain file
+    if (!recorder::runOrder(run, &s_binN, &s_binFirst, &s_binSS)) { say("ERR no run " + String(run)); return; }
     s_bin = LittleFS.open(p, "r");
     if (!s_bin) { say("ERR no run " + String(run)); return; }
-    s_binRemain = s_bin.size();
+    s_binRemain = sizeof(RecHeader) + s_binN * s_binSS;
+    s_binPos = 0;
     s_crc = 0xFFFFFFFFu;
     s_chunkLen = s_chunkPos = 0;
     s_binActive = true;
@@ -327,7 +331,20 @@ static void pump(uint32_t nowMs) {
                     continue;
                 }
                 size_t want = s_binRemain < CON_CHUNK ? s_binRemain : CON_CHUNK;
-                s_chunkLen = s_bin.read(s_chunk, want);
+                if (s_binPos < sizeof(RecHeader)) {   // the header, then the samples oldest first
+                    if (want > sizeof(RecHeader) - s_binPos) want = sizeof(RecHeader) - s_binPos;
+                    s_bin.seek(s_binPos);
+                    s_chunkLen = s_bin.read(s_chunk, want);
+                    for (size_t k = 0; k < s_chunkLen; k++)
+                        if (s_binPos + k == offsetof(RecHeader, flags)) s_chunk[k] &= (uint8_t)~REC_H_WRAPPED;
+                } else {
+                    uint32_t all = s_binN * s_binSS, q = s_binPos - sizeof(RecHeader);
+                    uint32_t phys = (q + s_binFirst * s_binSS) % all;
+                    if (want > all - phys) want = all - phys;
+                    s_bin.seek(sizeof(RecHeader) + phys);
+                    s_chunkLen = s_bin.read(s_chunk, want);
+                }
+                s_binPos += s_chunkLen;
                 s_chunkPos = 0;
                 if (s_chunkLen == 0) {                // file shrank/vanished: pad would lie, so abort
                     abortTransfer();

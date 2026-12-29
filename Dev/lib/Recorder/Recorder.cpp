@@ -15,12 +15,15 @@
 namespace recorder {
 
 static const char* RUN_DIR = "/runs";
+static const char* LOOP_DIR = "/loop";
+#define DOT_U "\xC2\xB7"                     // the UI's middle dot (UTF-8)
 
-enum ItemKind : uint8_t { IT_SAMPLE = 0, IT_OPEN, IT_CLOSE };
+enum ItemKind : uint8_t { IT_SAMPLE = 0, IT_OPEN, IT_CLOSE, IT_SAVE };
 struct Item {
     uint8_t   kind;
-    uint16_t  run;
-    RecSample s;
+    uint8_t   loop;      // IT_SAMPLE: also append to the AUTO RECORD loop
+    uint16_t  run;       // IT_SAMPLE: the run it belongs to (0 = loop only)
+    RecSample s;         // IT_SAVE: s.tMs = how many samples to save
 };
 
 #define REC_QUEUE_LEN   96                 // 9.6 s of samples = the RAM ring
@@ -59,6 +62,18 @@ static volatile bool     s_abort        = false;   // writer asks the loop to st
 static volatile uint16_t s_abortRun     = 0;
 static volatile bool     s_full         = false;   // latched until clearError()/start()
 static const char* volatile s_err       = "";
+// AUTO RECORD loop + room for runs
+static volatile bool     s_loopWant     = false;   // loop side: settings say on
+static volatile bool     s_loopKnown    = false;   // setLoop() has been called (until then the loop is left alone)
+static volatile uint32_t s_loopSamples  = 0;       // writer: samples on flash in the loop
+static volatile uint32_t s_loopBytes    = 0;
+static volatile bool     s_saveBusy     = false;   // a saveLast() is queued / running
+static volatile uint16_t s_savingRun    = 0;       // its run number while busy
+static volatile int8_t   s_saveRes      = SAVE_NONE;
+static volatile uint16_t s_saveRun      = 0;
+static volatile uint32_t s_saveSec      = 0;
+static volatile uint8_t  s_fill         = 0;       // fillPct()
+static volatile bool     s_wrap         = false;   // the open run wraps
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 static long clampl(long v, long lo, long hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -82,11 +97,18 @@ static uint16_t parseRunName(const char* name, const char* ext) {
     return (uint16_t)v;
 }
 
+static volatile uint32_t s_runFreeKB = 0;          // free minus what the loop may still grow into
 static void refreshFree() {
     if (!s_fsOk) return;
     size_t total = LittleFS.totalBytes(), used = LittleFS.usedBytes();
     s_totalKB = total / 1024;
     s_freeKB  = (total > used ? total - used : 0) / 1024;
+    uint32_t loopKB = s_loopBytes / 1024;
+    uint32_t hold = s_loopWant && loopKB < REC_LOOP_MAX_KB ? REC_LOOP_MAX_KB - loopKB : 0;
+    s_runFreeKB = s_freeKB > hold ? s_freeKB - hold : 0;
+    uint32_t room = s_totalKB > (s_loopWant ? REC_LOOP_MAX_KB : 0) ? s_totalKB - (s_loopWant ? REC_LOOP_MAX_KB : 0) : 1;
+    uint32_t pct = 100 - (s_runFreeKB * 100 + room / 2) / room;
+    s_fill = (uint8_t)(pct > 100 ? 100 : pct);
 }
 
 static void setError(const char* text, bool full, uint16_t abortRun) {
@@ -275,32 +297,65 @@ static bool writeSummary(const RunStats& st) {
 
 // Rebuild a run's stats from its .bin (power-cut recovery / fallback). The 0-100
 // comes from a simple standstill→100 km/h detector since Insights isn't stored.
-static bool statsFromBin(uint16_t run, RunStats& st) {
-    char p[40];
-    binPath(run, p, sizeof(p));
-    File f = LittleFS.open(p, "r");
+// ── reading a run in time order ─────────────────────────────────────────────
+// A wrapped run (REC_H_WRAPPED) overwrote its own oldest samples; tMs only rises within a run,
+// so the oldest sample is the one with the smallest tMs: a rotated sorted array, binary search.
+static uint32_t tAt(File& f, uint32_t i, uint32_t ss) {
+    uint32_t t = 0;
+    f.seek(sizeof(RecHeader) + i * ss);
+    f.read((uint8_t*)&t, sizeof(t));
+    return t;
+}
+static bool openBin(const char* path, File& f, RecHeader& h, uint32_t& n, uint32_t& first) {
+    f = LittleFS.open(path, "r");
     if (!f) return false;
-    RecHeader h;
     if (f.read((uint8_t*)&h, sizeof(h)) != sizeof(h) || memcmp(h.magic, "BRR1", 4) != 0 ||
         h.sampleSize < sizeof(RecSample)) {
         f.close();
         return false;
     }
+    n = (f.size() - sizeof(RecHeader)) / h.sampleSize;       // a torn last sample is ignored
+    first = 0;
+    if ((h.flags & REC_H_WRAPPED) && n > 1) {
+        uint32_t lo = 0, hi = n - 1, tHi = tAt(f, hi, h.sampleSize);
+        while (lo < hi) {
+            uint32_t mid = (lo + hi) / 2, tm = tAt(f, mid, h.sampleSize);
+            if (tm > tHi) lo = mid + 1; else { hi = mid; tHi = tm; }
+        }
+        first = lo;
+    }
+    return true;
+}
+// Samples [i, i+want) in time order, as far as one contiguous read goes. Returns samples read.
+static size_t readOrdered(File& f, uint32_t ss, uint32_t n, uint32_t first, uint32_t i, uint8_t* buf, size_t want) {
+    uint32_t p = (first + i) % n;
+    if (want > n - p) want = n - p;                              // stops at the physical end
+    f.seek(sizeof(RecHeader) + p * ss);
+    return f.read(buf, want * ss) / ss;
+}
+
+static bool statsFromBin(uint16_t run, RunStats& st) {
+    char p[40];
+    binPath(run, p, sizeof(p));
+    File f;
+    RecHeader h;
+    uint32_t n, first;
+    if (!openBin(p, f, h, n, first)) return false;
     st = RunStats{};
     st.runNumber = run;
     static uint8_t buf[sizeof(RecSample) * 32];
     const size_t ss = h.sampleSize;             // newer minor versions may append fields
     const size_t per = sizeof(buf) / ss;
     uint32_t prevT = 0;
-    bool first = true, armed = false;
+    bool firstS = true, armed = false;
     uint32_t launchT = 0;
-    for (;;) {
-        size_t got = f.read(buf, per * ss);
-        size_t cnt = got / ss;                     // a torn last sample is ignored
-        for (size_t i = 0; i < cnt; i++) {
+    for (uint32_t i = 0; i < n;) {
+        size_t cnt = readOrdered(f, ss, n, first, i, buf, per);
+        if (cnt == 0) break;
+        for (size_t k = 0; k < cnt; k++) {
             RecSample s;
-            memcpy(&s, buf + i * ss, sizeof(s));
-            float dt = first ? 0.0f : (s.tMs - prevT) / 1000.0f;
+            memcpy(&s, buf + k * ss, sizeof(s));
+            float dt = firstS ? 0.0f : (s.tMs - prevT) / 1000.0f;
             if (dt < 0.0f || dt > 1.0f) dt = 0.0f;  // gaps: don't integrate across
             accumulate(st, s, dt);
             const float spd = s.speed10 / 10.0f;
@@ -311,9 +366,9 @@ static bool statsFromBin(uint16_t run, RunStats& st) {
                 armed = false;
             }
             prevT = s.tMs;
-            first = false;
+            firstS = false;
         }
-        if (got < per * ss) break;
+        i += cnt;
         vTaskDelay(1);                             // share the CPU while scanning big files
     }
     f.close();
@@ -357,39 +412,61 @@ static void recoverAll() {
     }
 }
 
-// Delete oldest runs (never `keep`) until REC_MIN_FREE_KB is free.
-static bool makeSpace(uint16_t keep) {
+// Room for a new run? Runs are never deleted to make it: the driver decides what goes.
+static bool roomForRun() {
     refreshFree();
-    if (s_freeKB >= REC_MIN_FREE_KB) return true;
-    static uint16_t runs[REC_MAX_LIST];
-    size_t n = scanRuns(runs, REC_MAX_LIST, false);
-    for (size_t i = 0; i < n && s_freeKB < REC_MIN_FREE_KB; i++) {
-        if (runs[i] == keep) continue;
-        Serial.printf("REC: low space (%lu KB), deleting run %u\n", (unsigned long)s_freeKB, (unsigned)runs[i]);
-        deleteRunFiles(runs[i]);
-        taskENTER_CRITICAL(&s_mux);
-        if (s_runCount) s_runCount--;
-        taskEXIT_CRITICAL(&s_mux);
-        refreshFree();
-    }
-    return s_freeKB >= REC_MIN_FREE_KB;
+    return s_runFreeKB >= REC_MIN_FREE_KB;
 }
 
 static void fullStop();
+
+// Wraparound: once the flash is nearly full the run keeps its size (w_cap samples) and each
+// batch overwrites its own oldest samples, starting from the first.
+static bool     w_wrap = false;
+static uint32_t w_cap = 0, w_wpos = 0;
 
 // Write the batch and fsync. stdio buffering hides ENOSPC until the flush, so
 // success is judged by the file size after the sync matching what we wrote.
 static void flushBatch() {
     w_lastSync = millis();
     if (!w_file) { w_batchLen = 0; return; }
-    if (w_batchLen) {
+    if (!w_batchLen) return;
+    bool ok = true;
+    if (!w_wrap) {
         size_t n = w_file.write(w_batch, w_batchLen);
-        bool ok = (n == w_batchLen);
+        ok = (n == w_batchLen);
         w_bytes += w_batchLen;
-        w_batchLen = 0;
-        w_file.flush();
-        if (!ok || w_file.size() != w_bytes) fullStop();
+    } else {
+        size_t off = 0;
+        while (off < w_batchLen && ok) {
+            uint32_t cnt = (w_batchLen - off) / sizeof(RecSample);
+            if (cnt > w_cap - w_wpos) cnt = w_cap - w_wpos;
+            w_file.seek(sizeof(RecHeader) + w_wpos * sizeof(RecSample));
+            size_t len = cnt * sizeof(RecSample);
+            ok = w_file.write(w_batch + off, len) == len;
+            off += len;
+            w_wpos = (w_wpos + cnt) % w_cap;
+        }
     }
+    w_batchLen = 0;
+    w_file.flush();
+    if (!ok || w_file.size() != w_bytes) fullStop();
+}
+
+// The flash is nearly full: from now on this run overwrites its own oldest samples.
+// Too short to be worth looping (under a minute): stop instead, as before.
+static void startWrap() {
+    flushBatch();
+    if (!w_file) return;
+    uint32_t n = (w_bytes - sizeof(RecHeader)) / sizeof(RecSample);
+    if (n < 600) { fullStop(); return; }
+    w_cap = n; w_wpos = 0; w_wrap = true; s_wrap = true;
+    w_bytes = sizeof(RecHeader) + n * sizeof(RecSample);
+    uint8_t fl = REC_H_WRAPPED;
+    w_file.seek(offsetof(RecHeader, flags));
+    w_file.write(&fl, 1);
+    w_file.flush();
+    Serial.printf("REC: flash nearly full, run %u now loops over its last %lu s\n", (unsigned)w_run, (unsigned long)(n / 10));
 }
 
 static void liveCopy(RunStats& out) {
@@ -414,12 +491,13 @@ static void handleOpen(uint16_t run) {
     w_batchLen = 0;
     w_bytes = 0;
     w_created = false;
-    bool spaceOk = makeSpace(run);
+    w_wrap = false; w_cap = w_wpos = 0; s_wrap = false;
+    bool spaceOk = roomForRun();
     char p[40];
     binPath(run, p, sizeof(p));
     if (spaceOk) w_file = LittleFS.open(p, "w");
     if (!w_file) {                              // never created: un-count it
-        setError(spaceOk ? "REC FAILED" : "STORAGE FULL", !spaceOk, run);
+        setError(spaceOk ? "REC FAILED" : "STORAGE FULL " DOT_U " DELETE RUNS", false, run);
         taskENTER_CRITICAL(&s_mux);
         if (s_runCount) s_runCount--;
         taskEXIT_CRITICAL(&s_mux);
@@ -457,7 +535,7 @@ static void handleClose(uint16_t run) {
         st.fullStop = s_full && s_abortRun == run;
         writeSummary(st);
     }
-    if (run == w_run) { w_run = 0; w_created = false; }
+    if (run == w_run) { w_run = 0; w_created = false; w_wrap = false; s_wrap = false; }
     taskENTER_CRITICAL(&s_mux);
     if (s_openRun == run) s_openRun = 0;
     if (s_pendingClose == run) s_pendingClose = 0;
@@ -465,35 +543,248 @@ static void handleClose(uint16_t run) {
     refreshFree();
 }
 
+// ── AUTO RECORD loop (writer task) ──────────────────────────────────────────
+// Segments /loop/sNNNNNNNN.bin, ascending = oldest first. The one being written is l_file.
+#define LOOP_MAX_SEGS 16
+#define LOOP_BATCH    (96 * sizeof(RecSample))        // 9.6 s: rides out a save without dropping
+static uint32_t l_segs[LOOP_MAX_SEGS];                // closed segments, oldest first
+static uint32_t l_segN[LOOP_MAX_SEGS];                // their sample counts
+static int      l_nSegs = 0;
+static File     l_file;
+static uint32_t l_cur = 0, l_curN = 0, l_next = 1;    // open segment number / samples / next number
+static uint8_t  l_batch[LOOP_BATCH];
+static size_t   l_batchLen = 0;
+static uint32_t l_lastSync = 0, l_retryMs = 0;
+static bool     w_saving = false;                     // a save is copying: don't prune or rotate
+
+static void loopPath(uint32_t seg, char* buf, size_t len) { snprintf(buf, len, "%s/s%08lu.bin", LOOP_DIR, (unsigned long)seg); }
+static void loopPublish() {
+    uint32_t n = l_curN, b = l_file ? sizeof(RecHeader) + l_curN * sizeof(RecSample) : 0;
+    for (int i = 0; i < l_nSegs; i++) { n += l_segN[i]; b += sizeof(RecHeader) + l_segN[i] * sizeof(RecSample); }
+    s_loopSamples = n; s_loopBytes = b;
+}
+static void loopScan() {
+    l_nSegs = 0; l_next = 1;
+    File d = LittleFS.open(LOOP_DIR);
+    if (!d) return;
+    for (File f = d.openNextFile(); f; f = d.openNextFile()) {
+        const char* nm = f.name();
+        const char* base = strrchr(nm, '/'); base = base ? base + 1 : nm;
+        unsigned long seg = 0;
+        uint32_t sz = f.size();
+        f.close();
+        if (sscanf(base, "s%08lu.bin", &seg) != 1 || seg == 0) continue;
+        uint32_t cnt = sz > sizeof(RecHeader) ? (sz - sizeof(RecHeader)) / sizeof(RecSample) : 0;
+        if (l_nSegs == LOOP_MAX_SEGS) {                      // too many (shouldn't happen): drop the oldest
+            int lo = 0; for (int i = 1; i < l_nSegs; i++) if (l_segs[i] < l_segs[lo]) lo = i;
+            char p[40]; loopPath(l_segs[lo], p, sizeof(p)); LittleFS.remove(p);
+            l_segs[lo] = l_segs[l_nSegs - 1]; l_segN[lo] = l_segN[l_nSegs - 1]; l_nSegs--;
+        }
+        l_segs[l_nSegs] = seg; l_segN[l_nSegs] = cnt; l_nSegs++;
+        if (seg + 1 > l_next) l_next = seg + 1;
+    }
+    d.close();
+    for (int i = 0; i < l_nSegs; i++)                        // ascending
+        for (int j = i + 1; j < l_nSegs; j++)
+            if (l_segs[j] < l_segs[i]) { uint32_t t = l_segs[i]; l_segs[i] = l_segs[j]; l_segs[j] = t;
+                                          t = l_segN[i]; l_segN[i] = l_segN[j]; l_segN[j] = t; }
+    loopPublish();
+}
+// Drop the oldest segments while the rest still hold 20 min (never during a save's copy).
+static void loopPrune(bool force) {
+    if (w_saving) return;
+    for (;;) {
+        uint32_t total = l_curN;
+        for (int i = 0; i < l_nSegs; i++) total += l_segN[i];
+        if (l_nSegs == 0) break;
+        if (!force && total - l_segN[0] < REC_LOOP_KEEP) break;
+        char p[40]; loopPath(l_segs[0], p, sizeof(p)); LittleFS.remove(p);
+        for (int i = 1; i < l_nSegs; i++) { l_segs[i - 1] = l_segs[i]; l_segN[i - 1] = l_segN[i]; }
+        l_nSegs--;
+        force = false;
+    }
+    loopPublish();
+}
+static void loopClose() {
+    if (!l_file) return;
+    l_file.close();
+    if (l_curN && l_nSegs < LOOP_MAX_SEGS) { l_segs[l_nSegs] = l_cur; l_segN[l_nSegs] = l_curN; l_nSegs++; }
+    else { char p[40]; loopPath(l_cur, p, sizeof(p)); LittleFS.remove(p); }   // empty: not worth keeping
+    l_curN = 0;
+    loopPublish();
+}
+static void loopOpen() {
+    if (l_file || millis() < l_retryMs) return;
+    l_cur = l_next++;
+    char p[40]; loopPath(l_cur, p, sizeof(p));
+    l_file = LittleFS.open(p, "w");
+    if (!l_file) { l_retryMs = millis() + 10000; return; }
+    RecHeader h;
+    memset(&h, 0, sizeof(h));
+    memcpy(h.magic, "BRR1", 4);
+    h.version = 1; h.sampleSize = sizeof(RecSample); h.runNumber = 0;
+    l_file.write((const uint8_t*)&h, sizeof(h));
+    l_file.flush();
+    l_curN = 0;
+    l_lastSync = millis();
+    loopPublish();
+}
+static void loopWipe() {
+    if (l_file) { l_file.close(); char p[40]; loopPath(l_cur, p, sizeof(p)); LittleFS.remove(p); }
+    l_curN = 0; l_batchLen = 0;
+    while (l_nSegs) loopPrune(true);
+    loopPublish();
+}
+static void loopFlush() {
+    l_lastSync = millis();
+    if (!l_file || !l_batchLen || w_saving) return;          // a save is reading: append after it
+    size_t want = l_batchLen;
+    size_t n = l_file.write(l_batch, want);
+    l_file.flush();
+    uint32_t expect = sizeof(RecHeader) + (l_curN + want / sizeof(RecSample)) * sizeof(RecSample);
+    l_batchLen = 0;
+    if (n != want || l_file.size() != expect) {              // flash full: free the oldest, retry later
+        Serial.println("REC: loop write failed (flash full?), dropping its oldest 2 min");
+        l_curN = (l_file.size() - sizeof(RecHeader)) / sizeof(RecSample);
+        loopClose();
+        loopPrune(true);
+        l_retryMs = millis() + 10000;
+        return;
+    }
+    l_curN += want / sizeof(RecSample);
+    if (l_curN >= REC_LOOP_SEG) { loopClose(); loopPrune(false); loopOpen(); }
+    else loopPublish();
+}
+static void loopAdd(const RecSample& smp) {
+    if (!l_file) return;
+    if (l_batchLen + sizeof(RecSample) > sizeof(l_batch)) {
+        if (w_saving) return;                                // a long save: the loop loses these few
+        loopFlush();
+    }
+    memcpy(l_batch + l_batchLen, &smp, sizeof(RecSample));
+    l_batchLen += sizeof(RecSample);
+}
+
+static void process(const Item& it);
+
+// SAVE LAST 10 / 20 MIN: copy the newest `want` loop samples into run `run`. tMs is renumbered
+// from 0 at 10 Hz (the loop spans power cycles, so its own clock restarts).
+static void handleSave(uint16_t run, uint32_t want) {
+    int8_t res = SAVE_OK;
+    uint32_t got = 0;
+    loopFlush();
+    uint32_t total = l_curN;
+    for (int i = 0; i < l_nSegs; i++) total += l_segN[i];
+    if (want > total) want = total;
+    refreshFree();
+    if (want == 0) res = SAVE_EMPTY;
+    else if (s_runFreeKB < (want * sizeof(RecSample)) / 1024 + REC_STOP_FREE_KB) res = SAVE_FULL;
+    File out;
+    char p[40];
+    if (res == SAVE_OK) {
+        binPath(run, p, sizeof(p));
+        out = LittleFS.open(p, "w");
+        if (!out) res = SAVE_FAIL;
+    }
+    if (res == SAVE_OK) {
+        w_saving = true;
+        RecHeader h;
+        memset(&h, 0, sizeof(h));
+        memcpy(h.magic, "BRR1", 4);
+        h.version = 1; h.sampleSize = sizeof(RecSample); h.runNumber = run;
+        out.write((const uint8_t*)&h, sizeof(h));
+        uint32_t skip = total - want;
+        static RecSample buf[32];
+        for (int k = 0; k <= l_nSegs && res == SAVE_OK && got < want; k++) {
+            uint32_t seg = k < l_nSegs ? l_segs[k] : l_cur, cnt = k < l_nSegs ? l_segN[k] : l_curN;
+            if (k == l_nSegs && !l_file) break;
+            if (skip >= cnt) { skip -= cnt; continue; }
+            char sp[40]; loopPath(seg, sp, sizeof(sp));
+            File in = LittleFS.open(sp, "r");
+            if (!in) { res = SAVE_FAIL; break; }
+            in.seek(sizeof(RecHeader) + skip * sizeof(RecSample));
+            uint32_t left = cnt - skip;
+            skip = 0;
+            while (left && got < want) {
+                size_t n = left < 32 ? left : 32;
+                if (n > want - got) n = want - got;
+                size_t r = in.read((uint8_t*)buf, n * sizeof(RecSample)) / sizeof(RecSample);
+                if (r == 0) break;
+                for (size_t q = 0; q < r; q++) buf[q].tMs = (got + q) * REC_SAMPLE_MS;
+                if (out.write((const uint8_t*)buf, r * sizeof(RecSample)) != r * sizeof(RecSample)) { res = SAVE_FULL; break; }
+                got += r; left -= r;
+                Item it;                                     // keep the live samples flowing meanwhile
+                while (xQueueReceive(s_q, &it, 0) == pdTRUE) process(it);
+                vTaskDelay(1);
+            }
+            in.close();
+        }
+        out.close();
+        w_saving = false;
+        if (got == 0 && res == SAVE_OK) res = SAVE_EMPTY;
+    }
+    if (res == SAVE_OK) {
+        RunStats st;
+        if (statsFromBin(run, st)) { st.complete = true; writeSummary(st); }
+    } else {
+        deleteRunFiles(run);                                 // never leave half a save behind
+        taskENTER_CRITICAL(&s_mux);
+        if (s_runCount) s_runCount--;
+        taskEXIT_CRITICAL(&s_mux);
+    }
+    loopFlush();                                             // what arrived during the copy
+    loopPrune(false);
+    refreshFree();
+    taskENTER_CRITICAL(&s_mux);
+    s_saveRun = run; s_saveSec = got / 10; s_saveRes = res; s_saveBusy = false;
+    taskEXIT_CRITICAL(&s_mux);
+    Serial.printf("REC: save last -> run %u: %d (%lu samples)\n", (unsigned)run, (int)res, (unsigned long)got);
+}
+
+static void process(const Item& it) {
+    switch (it.kind) {
+        case IT_OPEN:  handleOpen(it.run); break;
+        case IT_CLOSE: handleClose(it.run); break;
+        case IT_SAVE:  handleSave(it.run, it.s.tMs); break;
+        case IT_SAMPLE:
+            if (it.run && w_file && it.run == w_run) {
+                memcpy(w_batch + w_batchLen, &it.s, sizeof(RecSample));
+                w_batchLen += sizeof(RecSample);
+                if (w_batchLen + sizeof(RecSample) > sizeof(w_batch)) flushBatch();
+            }
+            if (it.loop) loopAdd(it.s);
+            break;
+    }
+}
+
 static void writerTask(void*) {
     recoverAll();
+    if (!LittleFS.exists(LOOP_DIR)) LittleFS.mkdir(LOOP_DIR);
+    loopScan();
     refreshFree();
+    uint32_t lastFree = millis();
     for (;;) {
         Item it;
-        const TickType_t wait = pdMS_TO_TICKS(w_file ? 100 : 1000);
-        if (xQueueReceive(s_q, &it, wait) == pdTRUE) {
-            switch (it.kind) {
-                case IT_OPEN:  handleOpen(it.run); break;
-                case IT_CLOSE: handleClose(it.run); break;
-                case IT_SAMPLE:
-                    if (w_file && it.run == w_run) {
-                        memcpy(w_batch + w_batchLen, &it.s, sizeof(RecSample));
-                        w_batchLen += sizeof(RecSample);
-                        if (w_batchLen + sizeof(RecSample) > sizeof(w_batch)) flushBatch();
-                    }
-                    break;
-            }
-        }
-        if (!w_file) continue;
+        const TickType_t wait = pdMS_TO_TICKS(w_file || l_file ? 100 : 1000);
+        if (xQueueReceive(s_q, &it, wait) == pdTRUE) process(it);
         const uint32_t now = millis();
+        // the loop follows the setting: on = a segment open, off = segments gone
+        if (s_loopKnown && s_loopWant && !l_file) loopOpen();
+        if (s_loopKnown && !s_loopWant && (l_file || l_nSegs)) { loopWipe(); refreshFree(); }
+        if (l_file && now - l_lastSync >= REC_SYNC_MS * 2) loopFlush();   // the loop syncs half as often
+        if (!w_file) {
+            if (now - lastFree >= REC_JSON_MS) { lastFree = now; refreshFree(); }
+            continue;
+        }
         if (now - w_lastSync >= REC_SYNC_MS) flushBatch();
         if (w_file && now - w_lastJson >= REC_JSON_MS) {
-            w_lastJson = now;
+            w_lastJson = now; lastFree = now;
             RunStats st;
             liveCopy(st);
             if (st.runNumber == w_run) writeSummary(st);
             refreshFree();
-            if (s_freeKB < REC_STOP_FREE_KB) { flushBatch(); fullStop(); }
+            if (!w_wrap && s_runFreeKB < REC_WRAP_FREE_KB) startWrap();
+            else if (s_freeKB < REC_STOP_FREE_KB && !w_wrap) { flushBatch(); fullStop(); }
         }
     }
 }
@@ -545,6 +836,7 @@ bool start(uint32_t nowMs) {
     taskEXIT_CRITICAL(&s_mux);
 
     Item it;
+    memset(&it, 0, sizeof(it));
     it.kind = IT_OPEN;
     it.run = run;
     if (xQueueSend(s_q, &it, pdMS_TO_TICKS(20)) != pdTRUE) {
@@ -574,6 +866,7 @@ void stop(uint32_t nowMs) {
     s_pendingClose = s_curRun;
     taskEXIT_CRITICAL(&s_mux);
     Item it;
+    memset(&it, 0, sizeof(it));
     it.kind = IT_CLOSE;
     it.run = s_curRun;
     // Must not be lost: if the ring is somehow full, wait a little for the writer.
@@ -596,10 +889,21 @@ bool toggle(uint32_t nowMs) {
 }
 
 void update(const TelemetryData& d, const InsightState& is, uint32_t nowMs) {
-    if (!s_active) return;
-    if (s_abort && s_abortRun == s_curRun) {       // writer hit a wall (full / open failed)
+    const bool loop = s_loopWant && s_fsOk;
+    if (!s_active && !loop) return;
+    if (s_active && s_abort && s_abortRun == s_curRun) {   // writer hit a wall (full / open failed)
         s_abort = false;
         stop(nowMs);
+        if (!loop) return;
+    }
+    if (!s_active) {                                       // loop only: one sample per 100 ms
+        if ((int32_t)(nowMs - s_nextMs) < 0) return;
+        s_nextMs += REC_SAMPLE_MS;
+        if ((int32_t)(nowMs - s_nextMs) >= 0) s_nextMs = nowMs + REC_SAMPLE_MS;
+        Item it;
+        it.kind = IT_SAMPLE; it.loop = 1; it.run = 0;
+        it.s = packSample(d, is, nowMs);
+        if (xQueueSend(s_q, &it, 0) != pdTRUE) s_dropped++;
         return;
     }
     // best 0-100: Insights publishes each completed launch; take the best one seen this run
@@ -615,6 +919,7 @@ void update(const TelemetryData& d, const InsightState& is, uint32_t nowMs) {
 
     Item it;
     it.kind = IT_SAMPLE;
+    it.loop = loop ? 1 : 0;
     it.run = s_curRun;
     it.s = packSample(d, is, nowMs - s_t0);
     if (s_markPending) { it.s.flags |= REC_F_MARK; s_markPending = false; }
@@ -632,11 +937,57 @@ void update(const TelemetryData& d, const InsightState& is, uint32_t nowMs) {
     Telemetry.setRecording(true, s_curRun, s_stats.sampleCount);
 }
 
+// ── AUTO RECORD loop + room ──
+void setLoop(bool on) { s_loopWant = on; s_loopKnown = true; }
+bool loopOn() { return s_loopWant && s_fsOk; }
+uint32_t loopSeconds() { uint32_t n = s_loopSamples; return n / 10; }
+uint32_t loopKB() { return (s_loopBytes + 1023) / 1024; }
+uint8_t fillPct() { return s_fill; }
+bool wrapping() { return s_active && s_wrap; }
+
+int8_t saveLast(int minutes, uint32_t nowMs) {
+    (void)nowMs;
+    if (!s_fsOk) return SAVE_FAIL;
+    if (!s_loopWant) return SAVE_OFF;
+    if (s_saveBusy) return SAVE_BUSY;
+    if (s_loopSamples == 0) return SAVE_EMPTY;
+    if (s_nextRun > REC_MAX_RUN) { s_err = "RUN LIMIT"; return SAVE_FAIL; }
+    const uint16_t run = s_nextRun++;
+    Item it;
+    memset(&it, 0, sizeof(it));
+    it.kind = IT_SAVE;
+    it.run = run;
+    it.s.tMs = (uint32_t)minutes * 60000u / REC_SAMPLE_MS;
+    taskENTER_CRITICAL(&s_mux);
+    s_saveBusy = true;
+    s_savingRun = run;
+    s_runCount++;
+    taskEXIT_CRITICAL(&s_mux);
+    if (xQueueSend(s_q, &it, pdMS_TO_TICKS(20)) != pdTRUE) {
+        taskENTER_CRITICAL(&s_mux);
+        s_saveBusy = false;
+        if (s_runCount) s_runCount--;
+        taskEXIT_CRITICAL(&s_mux);
+        return SAVE_BUSY;
+    }
+    return SAVE_NONE;
+}
+int8_t takeSaveResult(uint16_t* run, uint32_t* seconds) {
+    taskENTER_CRITICAL(&s_mux);
+    int8_t r = s_saveRes;
+    s_saveRes = SAVE_NONE;
+    if (run) *run = s_saveRun;
+    if (seconds) *seconds = s_saveSec;
+    taskEXIT_CRITICAL(&s_mux);
+    return r;
+}
+
 const RunStats& stats() { return s_stats; }
 uint16_t runNumber() { return s_stats.runNumber; }
 uint32_t sampleCount() { return s_stats.sampleCount; }
 uint32_t droppedSamples() { return s_dropped; }
-uint32_t freeKB() { return s_freeKB; }
+uint32_t freeKB() { return s_runFreeKB; }
+uint32_t fsFreeKB() { return s_freeKB; }
 uint32_t totalKB() { return s_totalKB; }
 uint16_t runCount() { return s_runCount; }
 const char* fwVersion() { return s_fw; }
@@ -672,18 +1023,15 @@ bool readRun(uint16_t run, SampleFn each, void* ctx) {
     if (!s_fsOk || runBusy(run) || !each) return false;
     char p[40];
     binPath(run, p, sizeof(p));
-    File f = LittleFS.open(p, "r");
-    if (!f) return false;
+    File f;
     RecHeader h;
-    if (f.read((uint8_t*)&h, sizeof(h)) != sizeof(h) || memcmp(h.magic, "BRR1", 4) != 0 || h.sampleSize != sizeof(RecSample)) {
-        f.close(); return false;
-    }
-    uint32_t n = (f.size() - sizeof(RecHeader)) / sizeof(RecSample);
+    uint32_t n, first;
+    if (!openBin(p, f, h, n, first)) return false;
+    if (h.sampleSize != sizeof(RecSample)) { f.close(); return false; }
     static RecSample buf[32];                                  // 896 B per read
     uint32_t i = 0;
     while (i < n) {
-        size_t want = n - i < 32 ? n - i : 32;
-        size_t got = f.read((uint8_t*)buf, want * sizeof(RecSample)) / sizeof(RecSample);
+        size_t got = readOrdered(f, sizeof(RecSample), n, first, i, (uint8_t*)buf, n - i < 32 ? n - i : 32);
         if (got == 0) break;
         for (size_t k = 0; k < got; k++) each(buf[k], i + k, n, ctx);
         i += got;
@@ -693,9 +1041,24 @@ bool readRun(uint16_t run, SampleFn each, void* ctx) {
     return i > 0;
 }
 
+bool runOrder(uint16_t run, uint32_t* n, uint32_t* first, uint32_t* ss) {
+    if (!s_fsOk || runBusy(run)) return false;
+    char p[40];
+    binPath(run, p, sizeof(p));
+    File f;
+    RecHeader h;
+    uint32_t nn, ff;
+    if (!openBin(p, f, h, nn, ff)) return false;
+    f.close();
+    if (n) *n = nn;
+    if (first) *first = ff;
+    if (ss) *ss = h.sampleSize;
+    return true;
+}
+
 bool runBusy(uint16_t run) {
     if (run == 0) return false;
-    return (s_active && run == s_curRun) || run == s_openRun || run == s_pendingClose;
+    return (s_active && run == s_curRun) || run == s_openRun || run == s_pendingClose || (s_saveBusy && run == s_savingRun);
 }
 
 bool removeRun(uint16_t run) {
@@ -713,7 +1076,7 @@ bool removeRun(uint16_t run) {
 
 int removeAll() {
     if (!s_fsOk) return 0;
-    if (s_active || s_openRun || s_pendingClose) return -1;
+    if (s_active || s_openRun || s_pendingClose || s_saveBusy) return -1;
     static uint16_t runs[REC_MAX_LIST];
     size_t n = scanRuns(runs, REC_MAX_LIST, true);
     for (size_t i = 0; i < n; i++) deleteRunFiles(runs[i]);

@@ -56,6 +56,8 @@ struct TelemetryData {
     bool     recording    = false;
     uint16_t runNumber    = 0;
     uint32_t sampleCount  = 0;
+    uint8_t  recFillPct   = 0;      // flash used of what runs may use (0..100)
+    bool     recWrapping  = false;  // the run being recorded overwrites its own oldest data
 };
 
 class TelemetryStore {
@@ -70,6 +72,7 @@ public:
     void setCanStatus(bool ok, uint32_t stampMs);
     void setSensorStatus(bool imuOk, bool baroOk, bool hasHumidity);
     void setRecording(bool on, uint16_t runNumber, uint32_t sampleCount);
+    void setRecStorage(uint8_t fillPct, bool wrapping);
 
     bool isCanFresh(uint32_t nowMs, uint32_t timeoutMs = 1000) const;
 

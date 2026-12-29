@@ -6,8 +6,11 @@ used for flashing. Code: `Dev/lib/Recorder`, `Dev/lib/Console`, `Dev/tools/brio_
 
 ## Using it
 
-* **Record:** **hold B** (the small button) on any page to start, hold it again to stop. On
-  the RECORD page a **B tap** also starts a run.
+* **Record:** **hold A+B** on any page to start, hold them again to stop. On the RECORD page,
+  B on START also starts (and stops) a run.
+* **AUTO RECORD** (v1.0.22, on by default): the last 20 min are always on flash. On the RECORD
+  page, A moves down to SAVE LAST 10 MIN or SAVE LAST 20 MIN and B copies them into a normal run
+  (toast `SAVED m:ss AS RUN n`). Switching AUTO RECORD off (SETTINGS → RECORDING) deletes the loop.
 * **Lap marker:** while recording, a **B tap** (when no note is waiting to be acknowledged)
   marks the next sample (flag bit 5) and toasts `MARK n`. SETTINGS → RECORDING shows the
   storage left (≈ hours at 10 Hz) and this run's mark count.
@@ -49,11 +52,17 @@ The gauge runs from switched ignition, so power can disappear at any moment.
 
 ## Space
 
-* Before a run starts, the oldest runs are deleted until ≥ 96 KB is free (`REC_MIN_FREE_KB`).
-* If free space drops below 24 KB mid-run (or a write fails) the run is stopped and closed
-  cleanly, its summary gets `"fullStop": true`, and `recorder::fullStopped()` /
-  `recorder::lastError()` (`"STORAGE FULL"`) let the UI show a toast.
-* Budget: 28 B × 10 Hz ≈ 100 KB per hour → roughly 12 h of driving fits.
+* Runs are never deleted to make room (v1.0.22). A run starts only with ≥ 160 KB free for runs
+  (`REC_MIN_FREE_KB`, after the loop's share), else the toast `STORAGE FULL · DELETE RUNS`.
+* From 90 % full, NOTES shows `REC STORAGE ALMOST FULL nn%` (priority 5) while recording.
+* Below 64 KB free (`REC_WRAP_FREE_KB`) the run wraps: it keeps its size and overwrites its own
+  oldest samples, so it holds its most recent part (NOTES: `REC FULL  LOOPING THIS RUN`). A run
+  shorter than a minute at that point is stopped instead, as is any run if the flash still drops
+  below 24 KB or a write fails: closed cleanly, summary `"fullStop": true`, toast `STORAGE FULL · RUN SAVED`.
+* A save from the loop needs room for the whole copy plus 24 KB (`STORAGE FULL · DELETE RUNS`),
+  and a half-written save is deleted. Only one save runs at a time (`STILL SAVING`); the run being
+  saved can't be opened or deleted until it's done.
+* Budget: 28 B × 10 Hz ≈ 100 KB per hour; the 3260 KB area holds about 3 h of runs after the loop.
 * Run numbers come from scanning `/runs` at boot (highest + 1), 1…9999. Deleting the newest
   runs means their numbers are reused — the exporter's `bin_bytes` check catches that.
 
@@ -63,7 +72,12 @@ The gauge runs from switched ignition, so power can disappear at any moment.
 /littlefs/runs/r0001.bin    samples
 /littlefs/runs/r0001.json   summary
 /littlefs/runs/r0001.tmp    (only while a summary is being replaced; deleted at boot)
+/littlefs/loop/s00000042.bin  AUTO RECORD segment: same format, run number 0, ≤ 1200 samples (2 min)
 ```
+
+The loop keeps the fewest newest segments that still hold 20 min (12 000 samples), so it is at
+most ~370 KB; `REC_LOOP_MAX_KB` (400 KB) is held back from what runs may use. A save renumbers
+`t` from 0 at 100 ms steps, because the loop spans power cycles and its clock restarts at each.
 
 ### `rNNNN.bin` — format version 1
 
@@ -79,7 +93,13 @@ the header's `sampleSize` as the record stride (future versions may append field
 | 4 | u16 | version | 1 |
 | 6 | u16 | sampleSize | 28 |
 | 8 | u16 | runNumber | N |
-| 10 | u8[6] | reserved | 0 |
+| 10 | u8 | flags | bit0 `REC_H_WRAPPED` (v1.0.22): the run overwrote its own oldest samples |
+| 11 | u8[5] | reserved | 0 |
+
+A wrapped run is a ring: the samples are all there, but the oldest is the one with the smallest
+`t` (it only rises within a run), not the first. The gauge's readers find it by binary search;
+the USB `bin` command sends the samples already in time order with the flag cleared, so hosts
+only ever see a plain file.
 
 **Sample (28 bytes)** — Python: `struct.Struct("<IHHhhhBBBBBBHhHBB")`
 

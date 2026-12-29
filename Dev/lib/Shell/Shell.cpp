@@ -25,6 +25,7 @@ static int      s_viewSel = 0, s_viewChart = 0;
 static uint32_t s_viewPick = 0;   // picked runs, bit = list index
 static bool     s_viewArmed = false;
 static bool     s_storage = false; // STORAGE page showing
+static int      s_recSel = 0;      // RECORD page option
 // ELECTRICAL LOAD
 static bool     s_el = false;
 static uint8_t  s_elStep = EL_BASE_WAIT;
@@ -49,9 +50,9 @@ static char     s_toastBuf[32];
 // ── rows ─────────────────────────────────────────────────────────────────────
 int rowCount(uint8_t sec) {
     switch (sec) {
-        case SEC_TOP:   return 8;
+        case SEC_TOP:   return 7;
         case SEC_ALT:   return 3;
-        case SEC_REC:   return 2;
+        case SEC_REC:   return 4;
         case SEC_DISP:  return 4;
         case SEC_CAR:   return 5;
         case SEC_SYS:   return 5;
@@ -60,9 +61,9 @@ int rowCount(uint8_t sec) {
 }
 uint8_t rowAt(uint8_t sec, int i) {
     switch (sec) {
-        case SEC_TOP:   return (uint8_t)(ROW_RUNS + i);
+        case SEC_TOP:   return (uint8_t)(ROW_DISP + i);    // DISPLAY · CAR · RECORDING · ALTITUDE · SYSTEM · REMAP · EXIT
         case SEC_ALT:   return (uint8_t)(ROW_HOME + i);
-        case SEC_REC:   return (uint8_t)(ROW_STORAGE + i);
+        case SEC_REC:   return (uint8_t)(ROW_RUNS + i);    // VIEW RECORDINGS · AUTO RECORD · STORAGE · LAP MARK
         case SEC_DISP:  return (uint8_t)(ROW_BRIGHT + i);
         case SEC_CAR:   return (uint8_t)(ROW_LEVEL + i);
         case SEC_SYS: {                                  // ABOUT · SOURCE QR · STORAGE · AUTO START · RESET
@@ -81,7 +82,7 @@ uint8_t rowKind(uint8_t r) {
     switch (r) {
         case ROW_ALT: case ROW_REC: case ROW_DISP: case ROW_CAR: case ROW_SYS: return RK_SECTION;
         case ROW_TRIM: case ROW_BRIGHT: case ROW_LEDB: case ROW_GCUT: return RK_STEP;
-        case ROW_HINTS: case ROW_THEME: case ROW_AUTOON: return RK_CHOICE;
+        case ROW_HINTS: case ROW_THEME: case ROW_AUTOON: case ROW_AUTOREC: return RK_CHOICE;
         case ROW_STORAGE: case ROW_LAP: case ROW_ABOUT: case ROW_QR: return RK_INFO;
         default: return RK_ACTION;          // RECORDINGS, REMAP, EXIT, I'M HOME, RESET TO STANDARD, RE-LEARN LEVEL, RESET TRIP, RESET SETTINGS
     }
@@ -95,7 +96,7 @@ const char* rowTitle(uint8_t r) {
         case ROW_ALT: return "ALTITUDE";        case ROW_REC: return "RECORDING";   case ROW_DISP: return "DISPLAY";
         case ROW_CAR: return "CAR";             case ROW_SYS: return "SYSTEM";      case ROW_REMAP: return "REMAP";
         case ROW_HOME: return "I'M HOME";       case ROW_TRIM: return "TRIM";       case ROW_STD: return "RESET TO STANDARD";
-        case ROW_STORAGE: return "STORAGE";     case ROW_LAP: return "LAP MARK";
+        case ROW_STORAGE: return "STORAGE";     case ROW_LAP: return "LAP MARK";    case ROW_AUTOREC: return "AUTO RECORD";
         case ROW_BRIGHT: return "BRIGHTNESS";   case ROW_LEDB: return "LED BRIGHTNESS"; case ROW_HINTS: return "BUTTON HINTS";
         case ROW_THEME: return "THEME";
         case ROW_LEVEL: return "RE-LEARN LEVEL"; case ROW_GCUT: return "G CUTOFF"; case ROW_TRIP: return "RESET TRIP";
@@ -110,7 +111,8 @@ const char* rowHint(uint8_t r) {
         case ROW_RUNS:    return "B OPENS THE RUN LIST " DOT " CHARTS PER RUN";
         case ROW_EXIT:    return "BACK TO THE GAUGE";
         case ROW_ALT:     return "HOME REFERENCE " DOT " TRIM " DOT " STANDARD";
-        case ROW_REC:     return "B HOLD ON ANY PAGE STARTS / STOPS A RUN";
+        case ROW_REC:     return "RUNS " DOT " AUTO RECORD " DOT " STORAGE " DOT " LAP";
+        case ROW_AUTOREC: return "ALWAYS KEEPS THE LAST 20 MIN " DOT " SAVE ON RECORD";
         case ROW_DISP:    return "SCREEN, LEDS, HINTS, THEME";
         case ROW_CAR:     return "LEVEL " DOT " G CUTOFF " DOT " ELEC LOAD " DOT " TRIP " DOT " CODES";
         case ROW_SYS:     return "ABOUT " DOT " QR " DOT " STORAGE " DOT " AUTO START " DOT " RESET";
@@ -119,7 +121,7 @@ const char* rowHint(uint8_t r) {
         case ROW_TRIM:    return "NUDGE THE ALTITUDE BY 10 M";
         case ROW_STD:     return "BACK TO 1013.25 HPA " DOT " TAP, THEN HOLD B";
         case ROW_STORAGE: return "EXPORT OVER USB " DOT " TOOLS/BRIO_EXPORT.PY";
-        case ROW_LAP:     return "WHILE RECORDING, B TAP MARKS A LAP";
+        case ROW_LAP:     return "A+B HOLD RECORDS " DOT " B TAP MARKS A LAP";
         case ROW_BRIGHT:  return "B BRIGHTER " DOT " HOLD B DIMMER";
         case ROW_LEDB:    return "SHIFT-LIGHT BAR LEVEL";
         case ROW_HINTS:   return "THE BUTTON CHIP, TOP RIGHT";
@@ -148,6 +150,7 @@ const char* sectionTitle(uint8_t sec) {
 }
 
 bool    settingsOpen() { return s_open; }
+int     recSel() { return s_recSel; }
 uint8_t section() { return s_sec; }
 int     selected() { return s_sel; }
 uint8_t selectedRow() { return rowAt(s_sec, s_sel); }
@@ -375,16 +378,19 @@ uint8_t resolve(uint8_t ev) {
     bool note = is.topMsg < MSG_COUNT;                       // an un-acked message
     bool p9 = note && is.topPrio >= 9;
     bool rec = ui::recording();
+    bool recPage = ui::preset() == PRESET_RECORD;
     switch (ev) {
-        case EV_A_SHORT: return p9 ? ACT_REFUSE : ACT_NEXT_PAGE;
+        case EV_A_SHORT:
+            if (p9) return ACT_REFUSE;
+            return recPage && s_recSel < RO_COUNT - 1 ? ACT_R_DOWN : ACT_NEXT_PAGE;
         case EV_A_LONG:  return ACT_HOME;
         case EV_B_SHORT:
             if (p9) return ACT_ACK;
-            if (ui::preset() == PRESET_RECORD) return rec ? ACT_MARK : ACT_REC;
+            if (recPage) return ACT_R_DO;
             if (note) return ACT_ACK;
             return rec ? ACT_MARK : ACT_NONE;
-        case EV_B_LONG:  return ACT_REC;
-        case EV_BOTH:    return p9 ? ACT_REFUSE : ACT_SETTINGS;
+        case EV_B_LONG:  return p9 ? ACT_REFUSE : ACT_SETTINGS;
+        case EV_BOTH:    return ACT_REC;
         default:         return ACT_NONE;
     }
 }
@@ -398,6 +404,8 @@ const char* actLabel(uint8_t act) {
         case ACT_MARK:      return "MARK";
         case ACT_REC:       return ui::recording() ? "STOP" : "REC";
         case ACT_SETTINGS:  return "SET";
+        case ACT_R_DOWN:    return "DOWN";
+        case ACT_R_DO:      return s_recSel == RO_START ? (ui::recording() ? "STOP" : "REC") : "SAVE";
         case ACT_S_NEXT:    return "NEXT";
         case ACT_S_BACK:    return s_sec == SEC_TOP ? "EXIT" : "BACK";
         case ACT_S_CLOSE:   return "EXIT";
@@ -504,6 +512,10 @@ static void stepRow(uint8_t r, int dir, uint32_t now) {
         case ROW_HINTS:  settings::step(S_HINTS, dir, now); break;
         case ROW_THEME:  settings::step(S_THEME, dir, now); break;
         case ROW_AUTOON: settings::setValue(S_AUTOON, 1, now); ui::toast("AUTO START " DOT " ON", now); break;
+        case ROW_AUTOREC:
+            settings::setValue(S_AUTOREC, settings::value(S_AUTOREC) ? 0 : 1, now);
+            ui::toast(settings::value(S_AUTOREC) ? "AUTO RECORD " DOT " LAST 20 MIN KEPT" : "AUTO RECORD " DOT " OFF", now);
+            break;
         default: break;
     }
 }
@@ -519,8 +531,13 @@ uint8_t handle(uint8_t ev, uint32_t now) {
     switch (act) {
         case ACT_SKIP_SPLASH: ui::skipSplash(now); break;
         case ACT_WAKE:        s_peek = true; s_peekMs = now; break;   // consumed: does nothing else
-        case ACT_NEXT_PAGE:   ui::nextPreset(now); break;
-        case ACT_HOME:        ui::home(now); break;
+        case ACT_NEXT_PAGE:   s_recSel = 0; ui::nextPreset(now); break;
+        case ACT_HOME:        s_recSel = 0; ui::home(now); break;
+        case ACT_R_DOWN:      s_recSel++; break;
+        case ACT_R_DO:
+            if (s_recSel == RO_SAVE10) return FX_REC_SAVE10;
+            if (s_recSel == RO_SAVE20) return FX_REC_SAVE20;
+            return FX_REC_TOGGLE;
         case ACT_ACK:         insights::ackTop(); break;
         case ACT_MARK:        return FX_REC_MARK;
         case ACT_REC:         return FX_REC_TOGGLE;

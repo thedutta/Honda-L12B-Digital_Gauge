@@ -29,7 +29,7 @@ The highest-priority mode that applies wins:
 ## Screen
 
 ### Design language
-Structure, spacing and motion come from the reference reel (`Media/inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen, except ice blue `#6ECFFF` on ECT when the engine is far too cold to push (below 40 °C, fading to normal by 65 °C). SETTINGS → DISPLAY → THEME swaps the reds, oranges/amber, greys and dark tiles for MONOKAI, ONE DARK or GRUVBOX palettes (v1.0.21); HONDA is the default. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
+Structure, spacing and motion come from the reference reel (`Media/inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen, except ice blue `#6ECFFF` on ECT when the engine is far too cold to push (below 40 °C, fading to normal by 65 °C). SETTINGS → DISPLAY → THEME swaps the reds, oranges/amber, greys and dark tiles for MONOKAI, ONE DARK or GRUVBOX palettes (v1.0.21), MIDNIGHT (reds with dark-blue accents) or DAY (white cards, dark-orange text, a darker ice; v1.0.22); HONDA is the default. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
 
 - **Canvas and cards:** warm black `#0D0C0C`, with warm charcoal cards `#28201A`. Cards have a hairline border, a 7 px radius and 5 px gaps; the screen margin is 1 px (v1.0.20, `kMargin`), so the cards use nearly the whole panel.
 - **Hero card:** a lighter dark-grey card `#302922` with **bold red visuals** `#E8302A`. It replaces the reel's lit tile.
@@ -183,9 +183,9 @@ row by row by the sim self-test (§6).
 
 | | Tap | Hold (600 ms, fires while held) |
 |---|---|---|
-| **A** (big) | Next page: DYNAMIC → MORE → ENGINE → RECORD → DYNAMIC. Refused (toast) while a P9 is unacknowledged. | **Home** (DYNAMIC), from any page |
-| **B** (small) | Acknowledge the top note. On RECORD: start a run (REC), or MARK if one is running. Elsewhere while recording with nothing to acknowledge: **MARK** (lap marker). | **Record** start/stop, from any page |
-| **A+B** held 0.8 s | **SETTINGS**. Refused while a P9 is unacknowledged. | |
+| **A** (big) | Next page: DYNAMIC → MORE → ENGINE → RECORD → DYNAMIC. On RECORD it first moves down the options START / SAVE LAST 10 MIN / SAVE LAST 20 MIN, then on. Refused (toast) while a P9 is unacknowledged. | **Home** (DYNAMIC), from any page |
+| **B** (small) | Acknowledge the top note. On RECORD: do the highlighted option (START / STOP a run, or save the last 10 / 20 min of the loop). Elsewhere while recording with nothing to acknowledge: **MARK** (lap marker). | **SETTINGS**. Refused while a P9 is unacknowledged. |
+| **A+B** held 0.8 s | **Record** start/stop, from any page | |
 
 - **During the splash:** any button skips it and does nothing else.
 - **Gauge dark** (AUTO START GAUGE off): any press only wakes it (see *Gauge power*).
@@ -199,33 +199,35 @@ row by row by the sim self-test (§6).
 
 ### Legend chip (top right, 48 × 24)
 Two rings drawn the way the buttons sit: a big ring upper right for A, a small ring lower
-left for B, each with a one-word label (NEXT, HOME, ACK, MARK, REC/STOP, SET; in SETTINGS
+left for B, each with a one-word label (NEXT, HOME, ACK, MARK, REC/STOP, SET, DOWN, SAVE; in SETTINGS
 NEXT, BACK/EXIT, OPEN, SET, +, −, +10, −10, HOLD, UNDO, MORE, PARK).
-- **Amber** = a tap does this. **Grey** = only a hold does something (e.g. B on DYNAMIC: REC).
+- **Amber** = a tap does this. **Grey** = only a hold does something (e.g. B on DYNAMIC: SET).
 - **Holding** a button shows the hold's word, and the ring fills towards the 600 ms point.
 - **When:** fades in (80 ms) on any press or page change, stays 3 s, fades out (250 ms). Never
   shown uninvited on DYNAMIC. Always shown in SETTINGS. SETTINGS → DISPLAY → BUTTON HINTS:
   AUTO (default) · ALWAYS (permanent on the pages other than DYNAMIC) · OFF (SETTINGS only).
 - First boot after a button-map change: the chip stays 8 s with the toast `NEW BUTTONS · SEE TOP RIGHT`.
 
-### SETTINGS (A+B)
+### SETTINGS (B hold)
 The reel's list style: numbered rows, the selected one coral, the legend chip in the header.
 **A** next row · **A hold** back (EXIT at the top) · **A+B** close · **B** per row (the chip says
 what). Everything is available at any time (no parked-only rows, no QUICK list since v1.0.10), and it
 stays open until you close it, except that a new P9 closes it at once (toast `ALERT`). The list scrolls past six rows.
-Top level: VIEW RECORDINGS · ALTITUDE · RECORDING · DISPLAY · CAR · SYSTEM · REMAP · EXIT SETTINGS.
+Top level (v1.0.22): DISPLAY · CAR · RECORDING · ALTITUDE · SYSTEM · REMAP · EXIT SETTINGS. VIEW RECORDINGS is the first row of RECORDING.
 
 | Section | Row | B tap | B hold |
 |---|---|---|---|
-| **VIEW RECORDINGS** | | opens the list of runs (newest first), each titled with its length and size (`RUN 0012 · 3.2 MIN · 45K`). In the list: A next, B opens a run, **B hold picks a run**; after the runs come DELETE PICKED (n) (when any are picked) and DELETE ALL RUNS (n). In a run: A / B page through six pages: SUMMARY, DRIVE (speed, rpm, throttle, power), FORCES (lateral g, long g, yaw, grade), ENGINE (coolant, intake, MAP, load), ECONOMY (mileage, fuel L/h, gear, timing), G-G. Each chart page draws its four lines in orange, sky blue, green and magenta, each on its own scale (left axis = line 1, right axis = line 2), time along the bottom, and a 2x4 legend: colour square + name, then range + unit; **B hold arms DELETE THIS RUN**, a second B hold deletes it. A hold goes back | |
+| **RECORDING** | VIEW RECORDINGS | opens the list of runs (newest first), each titled with its length and size (`RUN 0012 · 3.2 MIN · 45K`). In the list: A next, B opens a run, **B hold picks a run**; after the runs come DELETE PICKED (n) (when any are picked) and DELETE ALL RUNS (n). In a run: A / B page through six pages: SUMMARY, DRIVE (speed, rpm, throttle, power), FORCES (lateral g, long g, yaw, grade), ENGINE (coolant, intake, MAP, load), ECONOMY (mileage, fuel L/h, gear, timing), G-G. Each chart page draws its four lines in orange, sky blue, green and magenta, each on its own scale (left axis = line 1, right axis = line 2), time along the bottom, and a 2x4 legend: colour square + name, then range + unit; **B hold arms DELETE THIS RUN**, a second B hold deletes it. A hold goes back | |
 | **ALTITUDE** (header: `NOW x M · REF y HPA · HOME/TRIM/STD`) | I'M HOME | sets the sea-level reference so here reads `kHomeElevationM` (the home elevation) | |
 | | TRIM | +10 m | −10 m |
 | | RESET TO STANDARD | arm | confirm (1013.25 hPa) |
-| **RECORDING** | STORAGE | row shows free KB · ≈ hours · runs; B opens the STORAGE page (below) | |
+| | AUTO RECORD | ON / OFF (default ON): keep the last 20 min on flash at all times (row shows how much is kept); OFF deletes the loop | same |
+| | STORAGE | row shows free KB · ≈ hours · runs; B opens the STORAGE page (below) | |
 | | LAP MARK | this run's marks (B tap while recording marks) | |
 | **DISPLAY** | BRIGHTNESS | brighter (5 steps) | dimmer |
 | | LED BRIGHTNESS | LOW / MID / HIGH (30 / 45 / 60 % perceived) | back |
 | | BUTTON HINTS | AUTO / ALWAYS / OFF | back |
+| | THEME | HONDA / MONOKAI / ONE DARK / GRUVBOX / MIDNIGHT (reds + dark blue on black) / DAY (black canvas, white cards, dark-orange text) | back |
 | **CAR** | RE-LEARN LEVEL | re-levels at the next 2 s of stillness | |
 | | G CUTOFF | +0.01 g (0.00–0.20, default 0.04; the G card reads 0.00 below it) | −0.01 g |
 | | ELECTRICAL LOAD | opens the idle load test: B averages 6 s with all loads off, then (after you switch one load on) B averages 6 s again; the page shows ECU volts, idle rpm, load %, MAP and fuel L/h for both and the change. An average that sees the car move or the engine stop is dropped. On the result B measures another load; A goes back | new baseline |

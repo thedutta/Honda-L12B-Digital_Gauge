@@ -51,7 +51,7 @@ constexpr uint16_t kInk        = 0x18A2; // #1A1414  heavy text on coral
 
 // ── Accents ───────────────────────────────────────────────────────────────────
 inline uint16_t    kOrange    = 0xEC08;  // #EE8344  segment bars, icon ticks
-constexpr uint16_t kIce       = 0x6E7F;  // #6ECFFF  cold coolant: the ECT reading (every theme)
+inline uint16_t    kIce       = 0x6E7F;  // #6ECFFF  cold coolant: the ECT reading (darker on DAY's white cards)
 inline uint16_t    kCold      = 0x838B;  // #80705F  cold engine: ash grey (no blue)
 constexpr uint16_t kGhost     = 0x4904;  // #4A2026  maroon exit-glitch tint
 constexpr uint16_t kSplitR    = 0xEA8B;  // #E8505A  chromatic split, red channel

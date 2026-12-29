@@ -2,7 +2,7 @@
 
 A single place to pick this project up cold: what it is, where everything lives, how to build, flash
 and test it, what was decided and why, and the facts about the car and the hardware.
-State as of **firmware v1.0.21** (December 2026). README.md is the public overview; this file is the
+State as of **firmware v1.0.22** (December 2026). README.md is the public overview; this file is the
 working context.
 
 ---
@@ -144,7 +144,11 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   once landed, while the backlight fades in (150 ms dark, 3.75 s, gamma 2.2; assembly 2.7 s, v1.0.19 timings); holds 2 s with a red scan line wiping 1.5x the
   word's height; dives between the t's into the cluster (5.4 s). LED bar runs in step, ramping with the backlight, full-brightness redline at the top.
   Splash clock starts at the first drawn frame. Integer-only renderer (~0.7 ms draw per 40-row strip).
-- **Pages**: A cycles DYNAMIC → MORE → ENGINE → RECORD; A hold = home; A+B = SETTINGS.
+- **Pages**: A cycles DYNAMIC → MORE → ENGINE → RECORD (on RECORD it first steps down START / SAVE LAST 10 MIN /
+  SAVE LAST 20 MIN, B does one); A hold = home; B hold = SETTINGS; A+B = record start/stop (v1.0.22).
+- **AUTO RECORD loop + wraparound** (`lib/Recorder`, v1.0.22): /loop 2-min segments keep the last 20 min;
+  `saveLast()` copies into a run on the writer task. Runs are never deleted for space: a full run wraps over
+  its own oldest samples (`REC_H_WRAPPED`, oldest = smallest tMs, binary search in `openBin`).
   DYNAMIC is smart-ranked (always on): cards score importance, top = hero, next one = column (two when
   TEMPS is the hero, none under a NOTES strip), rest go to MORE. Right column (`layoutAll`): ranked
   cards, then LIVE MILEAGE, then GEAR, all equal heights. LIVE MILEAGE is pinned (never ranked, never
@@ -169,10 +173,10 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
 - **Grade**: gyro-fused pitch; requires ECU speed, shows nothing without it (wrong data << no data).
 - **Notes**: priority ladder P9..P0 in `Insights.cpp` (coolant, voltage, trims, DTCs with codes, …).
 - **Settings** (`Shell.cpp`: `rowAt` / `rowName` / `rowHint`; drawn in `Ui.cpp`): NVS via `SettStore`,
-  batched writes. Top level: VIEW RECORDINGS · ALTITUDE · RECORDING · DISPLAY · CAR · SYSTEM · REMAP · EXIT.
+  batched writes. Top level: DISPLAY · CAR · RECORDING (VIEW RECORDINGS, AUTO RECORD, STORAGE, LAP) · ALTITUDE · SYSTEM · REMAP · EXIT.
   - ALTITUDE: I'M HOME, TRIM, RESET TO STANDARD.
-  - RECORDING: STORAGE, LAP MARK.
-  - DISPLAY: BRIGHTNESS, LED BRIGHTNESS, BUTTON HINTS, THEME (HONDA / MONOKAI / ONE DARK / GRUVBOX;
+  - RECORDING: VIEW RECORDINGS, AUTO RECORD, STORAGE, LAP MARK.
+  - DISPLAY: BRIGHTNESS, LED BRIGHTNESS, BUTTON HINTS, THEME (HONDA / MONOKAI / ONE DARK / GRUVBOX / MIDNIGHT / DAY;
     `applyTheme()` in Ui.cpp swaps the themed `inline` colours in theme.h).
   - CAR: RE-LEARN LEVEL, G CUTOFF, ELECTRICAL LOAD, RESET TRIP, CLEAR FAULT CODES (Mode 04, arm + hold B).
     ELECTRICAL LOAD (`shell` `EL_*` steps, `ui drawEload`): 6 s idle averages of ECU volts, rpm, load,

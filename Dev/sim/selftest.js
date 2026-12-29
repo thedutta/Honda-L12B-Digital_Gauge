@@ -30,6 +30,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   const fail = (m) => errs.push('RELIABILITY: ' + m);
   const both = (ms) => { Sim.io.aDown = true; Sim.io.bDown = true; step(ms); Sim.io.aDown = false; Sim.io.bDown = false; step(80); };
   const tap = (btn) => press(btn, 120);
+  const openSet = () => press('bDown', 900);              // B hold opens SETTINGS (v1.0.22)
   const hold = (btn) => press(btn, 800);
   const nanCheck = (tag) => { for (const [k, v] of Object.entries(I())) if (typeof v === 'number' && !isFinite(v)) errs.push(tag + ': insights.' + k + ' = ' + v); };
 
@@ -47,23 +48,29 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   log.push('demo loop: LED modes ' + [...modes].join(',') + ' | gears ' + [...gears].sort().join(',') + ' | focus ' + [...focus].join(',') + ' | msgs ' + [...msgs].join(','));
   log.push('max strips pushed in one UI frame: ' + maxPush);
 
-  // 2) pages: A tap cycles DYNAMIC > MORE > ENGINE > RECORD > DYNAMIC (REMAP is in SETTINGS, not the cycle)
+  // 2) pages: A tap cycles DYNAMIC > MORE > ENGINE > RECORD > DYNAMIC (REMAP is in SETTINGS, not the cycle);
+  //    on RECORD, A first moves down its three options, then on to DYNAMIC
   const seen = [];
-  for (let k = 0; k < 5; k++) { tap('aDown'); step(2500); seen.push(name(__enum_Preset, Sim.FW.ui.preset())); }
-  log.push('A tap x5 -> ' + seen.join(' > '));
-  if (seen.join() !== 'PRESET_MORE,PRESET_ENGINE,PRESET_RECORD,PRESET_DYNAMIC,PRESET_MORE') fail('page cycle wrong: ' + seen.join());
+  for (let k = 0; k < 7; k++) { tap('aDown'); step(2500); seen.push(name(__enum_Preset, Sim.FW.ui.preset())); }
+  log.push('A tap x7 -> ' + seen.join(' > '));
+  if (seen.join() !== 'PRESET_MORE,PRESET_ENGINE,PRESET_RECORD,PRESET_RECORD,PRESET_RECORD,PRESET_DYNAMIC,PRESET_MORE') fail('page cycle wrong: ' + seen.join());
   hold('aDown'); step(300);
   if (Sim.FW.ui.preset() !== PRESET_DYNAMIC) fail('A hold did not go home');
-  // RECORD: B tap starts, B tap again marks (does not stop), B hold stops; B hold on DYNAMIC starts too
+  // RECORD: B tap on START starts; on DYNAMIC B tap marks; A+B stops (and starts, from any page);
+  //         A moves to SAVE LAST 10 MIN, B saves it
   tap('aDown'); tap('aDown'); tap('aDown'); step(500);
-  const pr = name(__enum_Preset, Sim.FW.ui.preset());
+  const pr = name(__enum_Preset, Sim.FW.ui.preset()), sel0 = Sim.FW.shell.recSel();
   tap('bDown'); step(1500); const rec1 = Sim.FW.Telemetry.snapshot().recording;
-  tap('bDown'); step(300); const rec2 = Sim.FW.Telemetry.snapshot().recording, marks = Sim.FW.ui.__vars.R.markers;
-  hold('bDown'); step(300); const rec3 = Sim.FW.Telemetry.snapshot().recording;
-  hold('aDown'); step(300); hold('bDown'); step(300); const rec4 = Sim.FW.Telemetry.snapshot().recording;
-  hold('bDown'); step(300);
-  log.push('on ' + pr + ': B tap -> recording ' + rec1 + ', B tap -> still ' + rec2 + ' (' + marks + ' mark), B hold -> ' + rec3 + ' | DYNAMIC B hold -> ' + rec4);
-  if (pr !== 'PRESET_RECORD' || !rec1 || !rec2 || marks !== 1 || rec3 || !rec4) fail('record gestures wrong');
+  hold('aDown'); step(300); tap('bDown'); step(300); const rec2 = Sim.FW.Telemetry.snapshot().recording, marks = Sim.FW.ui.__vars.R.markers;
+  both(900); step(300); const rec3 = Sim.FW.Telemetry.snapshot().recording;
+  both(900); step(300); const rec4 = Sim.FW.Telemetry.snapshot().recording;
+  both(900); step(300);
+  tap('aDown'); tap('aDown'); tap('aDown'); tap('aDown'); step(300);            // RECORD, SAVE LAST 10 MIN
+  const sel1 = Sim.FW.shell.recSel(); tap('bDown'); step(300); const toastT = Sim.FW.ui.__vars.s_toast, saved = /SAVED/.test(toastT);
+  hold('aDown'); step(300);
+  log.push('on ' + pr + ': B tap START -> recording ' + rec1 + ', DYNAMIC B tap -> still ' + rec2 + ' (' + marks + ' mark), A+B -> ' + rec3 + ', A+B -> ' + rec4 +
+           ' | SAVE LAST 10 MIN (row ' + sel1 + ') -> "' + toastT + '"');
+  if (pr !== 'PRESET_RECORD' || sel0 !== 0 || !rec1 || !rec2 || marks !== 1 || rec3 || !rec4 || sel1 !== 1 || !saved) fail('record gestures wrong');
   log.push('events ' + Sim.h.eventLog.slice().reverse().join(', '));
 
   // 3) scenarios
@@ -149,10 +156,12 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
 
   // 5g) SETTINGS: A+B opens, A moves, B steps BRIGHTNESS, A+B closes, idle closes after 20 s, cards fly back
   Sim.setup(); step(7000);
-  both(900);
-  if (!Sim.FW.shell.settingsOpen()) fail('A+B did not open SETTINGS');
+  openSet();
+  if (!Sim.FW.shell.settingsOpen()) fail('B hold did not open SETTINGS');
   tap('aDown'); tap('aDown'); tap('aDown');
   if (Sim.FW.shell.selected() !== 3) fail('SETTINGS A did not advance (sel ' + Sim.FW.shell.selected() + ')');
+  for (let k = 0; k < 4; k++) tap('aDown');                // wraps round to DISPLAY (7 rows)
+  if (Sim.FW.shell.selected() !== 0) fail('SETTINGS A did not wrap (sel ' + Sim.FW.shell.selected() + ')');
   tap('bDown');                                            // DISPLAY
   const b0 = Sim.FW.settings.value(S_BRIGHT);
   hold('bDown');                                           // BRIGHTNESS: hold = dimmer
@@ -160,12 +169,12 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   tap('bDown');
   if (Sim.FW.settings.value(S_BRIGHT) !== b0) fail('BRIGHTNESS tap did not step up');
   hold('aDown');                                           // back to the top level
-  if (Sim.FW.shell.section() !== SEC_TOP || Sim.FW.shell.selected() !== 3) fail('A hold did not go back to the section row');
+  if (Sim.FW.shell.section() !== SEC_TOP || Sim.FW.shell.selected() !== 0) fail('A hold did not go back to the section row');
   both(900);
   if (Sim.FW.shell.settingsOpen()) fail('A+B did not close SETTINGS');
   step(800);
   const cards = U().s_brickCount;
-  both(900); step(21000);
+  openSet(); step(21000);
   if (!Sim.FW.shell.settingsOpen()) fail('SETTINGS closed by itself (it must stay until EXIT)');
   both(900);
   log.push('reliability: SETTINGS open/next/enter/step/back/close ok, no idle close, ' + cards + ' cards back');
@@ -234,20 +243,20 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   // 6c) button map: shell.resolve() against the table in docs/UX_SPEC.md (data, not code)
   //   ctx: page, rec (recording), note (un-acked message), p9 (un-acked priority 9)
   const MAP = [
-    // page            rec    note   p9     A tap             A hold      B tap            B hold     A+B
-    ['PRESET_DYNAMIC', false, false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_NONE',     'ACT_REC', 'ACT_SETTINGS'],
-    ['PRESET_DYNAMIC', false, true,  false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_ACK',      'ACT_REC', 'ACT_SETTINGS'],
-    ['PRESET_DYNAMIC', true,  false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_MARK',     'ACT_REC', 'ACT_SETTINGS'],
-    ['PRESET_DYNAMIC', true,  true,  false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_ACK',      'ACT_REC', 'ACT_SETTINGS'],
-    ['PRESET_MORE',    false, false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_NONE',     'ACT_REC', 'ACT_SETTINGS'],
-    ['PRESET_ENGINE',  true,  false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_MARK',     'ACT_REC', 'ACT_SETTINGS'],
-    ['PRESET_ENGINE',  false, true,  false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_ACK',      'ACT_REC', 'ACT_SETTINGS'],
-    ['PRESET_RECORD',  false, false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_REC',      'ACT_REC', 'ACT_SETTINGS'],
-    ['PRESET_RECORD',  true,  false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_MARK',     'ACT_REC', 'ACT_SETTINGS'],
-    ['PRESET_RECORD',  false, true,  false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_REC',      'ACT_REC', 'ACT_SETTINGS'],
-    ['PRESET_RETUNE',  false, false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_NONE',     'ACT_REC', 'ACT_SETTINGS'],
-    ['PRESET_DYNAMIC', false, true,  true,  'ACT_REFUSE',    'ACT_HOME', 'ACT_ACK',      'ACT_REC', 'ACT_REFUSE'],
-    ['PRESET_DYNAMIC', true,  true,  true,  'ACT_REFUSE',    'ACT_HOME', 'ACT_ACK',      'ACT_REC', 'ACT_REFUSE'],
+    // page            rec    note   p9     A tap             A hold      B tap            B hold          A+B
+    ['PRESET_DYNAMIC', false, false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_NONE',     'ACT_SETTINGS', 'ACT_REC'],
+    ['PRESET_DYNAMIC', false, true,  false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_ACK',      'ACT_SETTINGS', 'ACT_REC'],
+    ['PRESET_DYNAMIC', true,  false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_MARK',     'ACT_SETTINGS', 'ACT_REC'],
+    ['PRESET_DYNAMIC', true,  true,  false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_ACK',      'ACT_SETTINGS', 'ACT_REC'],
+    ['PRESET_MORE',    false, false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_NONE',     'ACT_SETTINGS', 'ACT_REC'],
+    ['PRESET_ENGINE',  true,  false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_MARK',     'ACT_SETTINGS', 'ACT_REC'],
+    ['PRESET_ENGINE',  false, true,  false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_ACK',      'ACT_SETTINGS', 'ACT_REC'],
+    ['PRESET_RECORD',  false, false, false, 'ACT_R_DOWN',    'ACT_HOME', 'ACT_R_DO',     'ACT_SETTINGS', 'ACT_REC'],
+    ['PRESET_RECORD',  true,  false, false, 'ACT_R_DOWN',    'ACT_HOME', 'ACT_R_DO',     'ACT_SETTINGS', 'ACT_REC'],
+    ['PRESET_RECORD',  false, true,  false, 'ACT_R_DOWN',    'ACT_HOME', 'ACT_R_DO',     'ACT_SETTINGS', 'ACT_REC'],
+    ['PRESET_RETUNE',  false, false, false, 'ACT_NEXT_PAGE', 'ACT_HOME', 'ACT_NONE',     'ACT_SETTINGS', 'ACT_REC'],
+    ['PRESET_DYNAMIC', false, true,  true,  'ACT_REFUSE',    'ACT_HOME', 'ACT_ACK',      'ACT_REFUSE',   'ACT_REC'],
+    ['PRESET_DYNAMIC', true,  true,  true,  'ACT_REFUSE',    'ACT_HOME', 'ACT_ACK',      'ACT_REFUSE',   'ACT_REC'],
   ];
   const EVS = [EV_A_SHORT, EV_A_LONG, EV_B_SHORT, EV_B_LONG, EV_BOTH];
   { let rows = 0;
@@ -255,7 +264,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
       Sim.h.faults = new Set(); Sim.setup(); manual(); step(7000); quiet();   // past the 6.1 s splash
       if (p9) { Sim.h.faults = new Set(['ect112']); step(2500); }
       else if (note) { Sim.h.faults = new Set(['dtc2']); step(1500); }
-      if (rec) { hold('bDown'); step(300); }
+      if (rec) { both(900); step(300); }
       Sim.FW.ui.showPage(__enum_Preset[pg], millis()); step(400);
       const ctx = pg + (rec ? ' rec' : '') + (note ? ' note' : '') + (p9 ? ' P9' : '');
       if (recOn() !== rec || (I().topMsg < MSG_COUNT) !== note || (p9 && I().topPrio < 9)) { fail('map ctx not reached: ' + ctx + ' (top ' + I().topMsg + ')'); continue; }
@@ -268,8 +277,8 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     }
     Sim.h.faults = new Set();
     // settings context: rows of every kind
-    Sim.setup(); manual(); step(7000); both(900);
-    const want = [[EV_A_SHORT, 'ACT_S_NEXT'], [EV_A_LONG, 'ACT_S_BACK'], [EV_B_SHORT, 'ACT_S_RUN'], [EV_B_LONG, 'ACT_NONE'], [EV_BOTH, 'ACT_S_CLOSE']];
+    Sim.setup(); manual(); step(7000); openSet();
+    const want = [[EV_A_SHORT, 'ACT_S_NEXT'], [EV_A_LONG, 'ACT_S_BACK'], [EV_B_SHORT, 'ACT_S_ENTER'], [EV_B_LONG, 'ACT_NONE'], [EV_BOTH, 'ACT_S_CLOSE']];
     want.forEach(([ev, w]) => { if (act(SH().resolve(ev)) !== w) fail('map SETTINGS top ' + name(__enum_InputEvent, ev) + ' -> ' + act(SH().resolve(ev))); });
     log.push('button map: ' + rows + ' contexts x 5 gestures match the table; legend words = resolver words'); }
 
@@ -281,31 +290,31 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     const on = U().s_legendVis;
     step(2600); const still = U().s_legendVis;
     step(500); const off = !U().s_legendVis;
-    both(900); const inSet = U().s_legendVis; both(900);
+    openSet(); const inSet = U().s_legendVis; both(900);
     if (uninvited) fail('legend on DYNAMIC uninvited for ' + uninvited + ' frames');
     if (!on || !still || !off) fail('legend timing: on ' + on + ', at 3 s ' + still + ', off at 3.4 s ' + off);
     if (!inSet) fail('legend not shown in SETTINGS');
     // a hold shows the hold word before it fires
     Sim.io.bDown = true; step(400); const hw = U().s_lgB, hf = U().s_lgBf; Sim.io.bDown = false; step(80);
-    if (hw !== 'REC' || !(hf > 0.3 && hf < 1)) fail('B hold preview: "' + hw + '" fill ' + hf);
+    if (hw !== 'SET' || !(hf > 0.3 && hf < 1)) fail('B hold preview: "' + hw + '" fill ' + hf);
     log.push('legend: never uninvited on DYNAMIC (20 s), on after a press, off 3.25 s after it, always in SETTINGS, hold preview "' + hw + '" ' + hf.toFixed(2)); }
 
   // 6e) no lockout: moving A+B opens the full list; no idle timeout; EXIT row closes; VIEW RECORDINGS list -> run -> charts -> back
   { Sim.setup(); manual({ speedKmh: 60, rpm: 2500 }); step(8000);
-    both(900);
+    openSet();
     const sec = SH().section(), rows = SH().rowCount(sec);
     step(30000); const stillOpen = SH().settingsOpen();
-    tap('bDown'); step(200);                                 // VIEW RECORDINGS
+    tap('aDown'); tap('aDown'); tap('bDown'); tap('bDown'); step(200);   // RECORDING > VIEW RECORDINGS
     const list = SH().viewMode() === VIEW_LIST && Sim.FW.ui.runListCount() === 3;
     tap('aDown'); tap('bDown'); step(200);                   // 2nd run -> open
     const opened = SH().viewMode() === VIEW_RUN && SH().viewRun() === 11;
     tap('bDown'); tap('bDown'); tap('bDown'); tap('aDown'); const ch = SH().viewChart();   // B next x3, A back one
     hold('aDown'); const backList = SH().viewMode() === VIEW_LIST;
     hold('aDown'); const backTop = SH().viewMode() === VIEW_NONE && SH().settingsOpen();
-    for (let k = 0; k < 7; k++) tap('aDown');                 // EXIT SETTINGS
+    hold('aDown'); for (let k = 0; k < 4; k++) tap('aDown');  // top list, RECORDING -> EXIT SETTINGS
     const exitRow = SH().selectedRow() === ROW_EXIT;
     tap('bDown'); step(200); const closed = !SH().settingsOpen();
-    if (sec !== SEC_TOP || rows !== 8) fail('moving A+B opened section ' + sec + ' with ' + rows + ' rows, want the full top list (8)');
+    if (sec !== SEC_TOP || rows !== 7) fail('moving B hold opened section ' + sec + ' with ' + rows + ' rows, want the full top list (7)');
     if (!stillOpen) fail('SETTINGS idled out (it must stay until EXIT)');
     if (!list || !opened || ch !== 2 || !backList || !backTop) fail('recordings viewer: list ' + list + ', open ' + opened + ', chart ' + ch + ', back ' + backList + '/' + backTop);
     if (!exitRow || !closed) fail('EXIT SETTINGS: row ' + exitRow + ', closed ' + closed);
@@ -315,7 +324,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   { Sim.h.store = {}; Sim.setup(); manual({ baroKpa: 100.8 }); step(9000);
     const alt = () => Sim.FW.ui.altitudeM();
     const a0 = alt();
-    both(900); tap('aDown'); tap('bDown');                  // SETTINGS -> ALTITUDE
+    openSet(); tap('aDown'); tap('aDown'); tap('aDown'); tap('bDown');   // SETTINGS -> ALTITUDE
     tap('bDown'); step(2500); const aHome = alt();          // I'M HOME
     tap('aDown'); tap('bDown'); step(2500); const aTrim = alt();   // TRIM +10
     hold('bDown'); step(2500); const aTrimDn = alt();       // TRIM -10
@@ -343,7 +352,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
   { Sim.h.store = {}; Sim.setup(); step(7000); Sim.jump('cruise'); step(3000);
     // via the screen: stop the car first (SYSTEM isn't on QUICK's list... AUTO START is; use the full list parked)
     manual(); step(2500);
-    both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown');   // SYSTEM
+    openSet(); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown');   // SYSTEM
     tap('aDown'); tap('aDown'); tap('aDown');                            // (SOURCE QR, STORAGE) -> AUTO START GAUGE
     tap('bDown'); const armedOff = SH().armed() && ST().value(S_AUTOON) === 1;
     hold('bDown'); step(100);
@@ -366,9 +375,9 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     tap('aDown'); step(400);
     const woke = SH().lit() && U().s_litShown && !U().s_waking;
     if (!woke || Sim.FW.ui.preset() !== p0) fail('wake: lit ' + woke + ', page changed ' + (Sim.FW.ui.preset() !== p0));
-    hold('bDown'); step(200);
-    if (recOn() === r0) fail('a press during a peek did not act (B hold should record)');
-    hold('bDown');
+    both(900); step(200);
+    if (recOn() === r0) fail('a press during a peek did not act (A+B should record)');
+    both(900);
     step(25000); tap('aDown'); step(25000);                               // each press restarts the 30 s
     const stillLit = SH().lit();
     step(6000);
@@ -390,7 +399,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     if (!after || SH().lit()) fail('after the P9: lit ' + after + ' then dark ' + !SH().lit());
     // peek -> SETTINGS -> AUTO START ON: stays on, and across a power cycle
     tap('bDown'); step(300);
-    both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown'); tap('aDown'); tap('aDown'); tap('aDown');   // SYSTEM, past SOURCE QR + STORAGE
+    openSet(); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown'); tap('aDown'); tap('aDown'); tap('aDown');   // SYSTEM, past SOURCE QR + STORAGE
     tap('bDown'); step(100);                                             // OFF -> ON: no confirm needed
     both(900); step(40000);
     const stays = SH().lit() && Sim.h.store.autoon === 1;
@@ -409,7 +418,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     if (g1 !== 1 || gR !== -1 || g3 !== 3) fail('best-fit gears: 140.5 -> ' + g1 + ', 137 -> ' + gR + ', 49 -> ' + g3);
     const idle = (v, load, map) => manual({ speedKmh: 0, rpm: 800, loadPct: load, mapKpa: map, batteryV: v, latG: 0, longG: 0, yawDps: 0 });
     idle(14.2, 20, 30); step(1500);
-    both(900); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown');      // -> CAR
+    openSet(); tap('aDown'); tap('bDown');                                 // -> CAR
     tap('aDown'); tap('aDown'); tap('bDown'); step(100);                   // -> ELECTRICAL LOAD
     const opened = SH().eloadOpen() && SH().eloadStep() === EL_BASE_WAIT;
     tap('bDown'); step(6500); const based = SH().eloadStep() === EL_LOAD_WAIT && Math.abs(SH().eloadBase(EV_VOLT) - 14.2) < 0.05;
@@ -452,7 +461,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
 
   // 6h) REMAP: SETTINGS -> REMAP opens the placeholder page; A goes on to DYNAMIC
   { Sim.setup(); manual(); step(6000);
-    both(900); for (let k = 0; k < 6; k++) tap('aDown'); tap('bDown'); step(300);
+    openSet(); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown'); step(300);
     const p = name(__enum_Preset, Sim.FW.ui.preset()), open = SH().settingsOpen();
     tap('aDown'); step(300);
     if (p !== 'PRESET_RETUNE' || open || Sim.FW.ui.preset() !== PRESET_DYNAMIC) fail('REMAP: page ' + p + ', settings open ' + open + ', then ' + Sim.FW.ui.preset());
@@ -494,11 +503,11 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     log.push('rev bar: 0/3/4/7 LEDs at 2.5k/4k/4.8k/5.8k (green, yellow, orange), all red full at shift, red/blue late, climbing: red at ' + redAt + ' rpm'); }
   // 6n) STORAGE page; deleting one run, picked runs, all runs
   { Sim.h.simRuns = undefined; Sim.setup(); manual(); step(6000);
-    both(900); tap('aDown'); tap('aDown'); tap('bDown'); tap('bDown'); step(200);   // RECORDING > STORAGE
+    openSet(); tap('aDown'); tap('aDown'); tap('bDown'); tap('aDown'); tap('aDown'); tap('bDown'); step(200);   // RECORDING > STORAGE
     const st = U().s_store, stOk = SH().storageOpen() && st.fwKB === 672 && st.runs === 3;
     tap('aDown'); step(200); const stBack = !SH().storageOpen() && SH().settingsOpen();
     hold('aDown'); step(200);                                // back to the top list
-    for (let k = 0; k < 6; k++) tap('aDown'); tap('bDown'); step(200);   // wrap to VIEW RECORDINGS
+    tap('bDown'); tap('bDown'); step(200);                  // RECORDING > VIEW RECORDINGS
     const items0 = SH().viewItems();                         // 3 runs + DELETE ALL
     tap('bDown'); step(200); hold('bDown'); step(200); hold('bDown'); step(300);   // open RUN 12, arm, confirm
     const one = Sim.FW.ui.runListCount() === 2 && SH().viewMode() === VIEW_LIST;
@@ -518,7 +527,7 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     both(900); Sim.h.simRuns = undefined; }
   // 6m) SYSTEM > SOURCE QR: B shows the repo QR, any button goes back to the list
   { Sim.setup(); manual(); step(6000);
-    both(900); for (let k = 0; k < 5; k++) tap('aDown'); tap('bDown'); tap('aDown');   // SYSTEM > SOURCE QR
+    openSet(); for (let k = 0; k < 4; k++) tap('aDown'); tap('bDown'); tap('aDown');   // SYSTEM > SOURCE QR
     tap('bDown'); step(200); const shown = SH().qrOpen() && SH().settingsOpen();
     tap('aDown'); step(200); const back = !SH().qrOpen() && SH().settingsOpen();
     if (!shown || !back) fail('SOURCE QR: shown ' + shown + ', back to the list ' + back);

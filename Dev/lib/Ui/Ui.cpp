@@ -452,7 +452,7 @@ static void wantList() {
     } else if (s_preset == PRESET_ENGINE) {
         s_want[0] = W_ENGINE; s_wantN = 1;
     } else if (s_preset == PRESET_RECORD) {
-        s_want[0] = W_REC; s_want[1] = W_GFORCE; s_want[2] = W_GEAR; s_wantN = 3;
+        s_want[0] = W_REC; s_want[1] = W_RECOPT; s_wantN = 2;
     } else {
         s_want[0] = W_RETUNE; s_wantN = 1;
     }
@@ -506,10 +506,8 @@ static void layoutAll() {
                 setTarget(i, L + 205, T + r * (sh + G), W - 205, sh);
             }
         } else if (s_preset == PRESET_RECORD) {
-            float rh = (H - G) / 2.0f;
             if (w == W_REC)    setTarget(i, L, T, 200, H);
-            if (w == W_GFORCE) setTarget(i, L + 205, T, W - 205, rh);
-            if (w == W_GEAR)   setTarget(i, L + 205, T + rh + G, W - 205, rh);
+            if (w == W_RECOPT) setTarget(i, L + 205, T, W - 205, H);
         } else {
             setTarget(i, L, T, W, H);
         }
@@ -629,6 +627,7 @@ static const char* widgetLabel(uint8_t w) {
         case W_ALT:     return "ALTITUDE";
         case W_INCLINE: return "GRADE";   case W_TEMPS: return "TEMPS";   case W_POWER: return "POWER";
         case W_NOTES: return "NOTES";     case W_ENGINE: return "ENGINE"; case W_REC: return "RECORDER";
+        case W_RECOPT: return "OPTIONS";
         default: return "REMAP";
     }
 }
@@ -1439,8 +1438,39 @@ static void wRec(int x, int y, int w, int h) {
         }
         recCell(x0 + (k % 2) * cw, y0 + (k / 2) * rh, lab, b);
     }
-    txt(rec ? "B " DOT " STOP" : "B " DOT " START", x + theme::kPadX, y + h - 11, ML_DATUM, FONT_LABEL, s_cLab);
+    txt(rec ? "A+B HOLD " DOT " STOP" : "A+B HOLD " DOT " REC", x + theme::kPadX, y + h - 11, ML_DATUM, FONT_LABEL, s_cLab);
     if (R.fsOk) { snprintf(b, sizeof(b), "%luK FREE", (unsigned long)R.freeKB); txt(b, x + w - theme::kPadX, y + h - 11, MR_DATUM, FONT_LABEL, s_cDim); }
+}
+
+// RECORD page options: START / STOP a run, or save the newest 10 / 20 min of the AUTO RECORD
+// loop as a run. A moves the highlight down (past the last, on to the next page), B does it.
+static void wRecOpt(int x, int y, int w, int h) {
+    char b[24];
+    header(x, y, w, "OPTIONS", R.loopOn ? theme::kSevCrit : s_cDim);
+    const int foot = 18, top = y + 24, rh = (h - 24 - foot) / RO_COUNT;
+    const int sel = shell::recSel();
+    const uint16_t f1 = s_cFill, f2 = s_cFill2;
+    for (int k = 0; k < RO_COUNT; k++) {
+        const int ry = top + k * rh;
+        const bool on = k == sel;
+        const char* l1 = k == RO_START ? "RUN" : "SAVE LAST";
+        const char* l2 = k == RO_START ? (R.active ? "STOP" : "START") : (k == RO_SAVE10 ? "10 MIN" : "20 MIN");
+        if (on) {
+            spr.fillRoundRect(x + 4, Y(ry), w - 8, rh - 4, 4, col(theme::kRed));
+            s_cFill = theme::kRed; s_cFill2 = theme::kRed;             // text edges blend into the highlight
+        }
+        bool dim = k != RO_START && !R.loopOn;                         // nothing to save with the loop off
+        uint16_t c1 = on ? theme::kInk : s_cLab, c2 = on ? theme::kInk : (dim ? s_cDim : s_cInk);
+        txt(l1, x + 10, ry + 5, TL_DATUM, FONT_LABEL, c1);
+        const uint8_t* f = txtW(l2, FONT_TITLE) <= w - 20 ? FONT_TITLE : FONT_VALUE;
+        txt(l2, x + 9, ry + rh - 9, BL_DATUM, f, c2);
+        s_cFill = f1; s_cFill2 = f2;
+    }
+    if (R.loopOn) {
+        uint32_t s = R.loopS > 1200 ? 1200 : R.loopS;               // what a 20 MIN save would hold
+        snprintf(b, sizeof(b), "LOOP %lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
+    } else snprintf(b, sizeof(b), "AUTO REC OFF");
+    txt(b, x + theme::kPadX, y + h - 10, ML_DATUM, FONT_LABEL, R.loopOn ? s_cLab : s_cDim);
 }
 
 static void wRetune(int x, int y, int w, int h) {
@@ -1574,6 +1604,7 @@ static void drawBrick(int i) {
         case W_NOTES:   wNotes(x, y, w, h);   break;
         case W_ENGINE:  wEngine(x, y, w, h);  break;
         case W_REC:     wRec(x, y, w, h);     break;
+        case W_RECOPT:  wRecOpt(x, y, w, h);  break;
         case W_RETUNE:  wRetune(x, y, w, h);  break;
         default: break;
     }
@@ -1635,6 +1666,7 @@ static uint32_t brickKey(int i) {
                         k = mix(k, q(R.peakLatG, 0.01f)); k = mix(k, q(R.peakAccelG, 0.01f)); k = mix(k, q(R.peakBrakeG, 0.01f));
                         k = mix(k, q(R.best0100, 0.1f)); k = mix(k, q(R.peakHp, 1)); break;
         case W_RETUNE:  k = mix(k, s_now / 120); break;
+        case W_RECOPT:  k = mix(k, shell::recSel()); k = mix(k, R.active); k = mix(k, R.loopOn); k = mix(k, (int)R.loopS); break;
         default: break;
     }
     return k;
@@ -2461,6 +2493,11 @@ static const char* rowValue(uint8_t r) {
         case ROW_HINTS:  return settings::valueText(S_HINTS);
         case ROW_THEME:  return settings::valueText(S_THEME);
         case ROW_AUTOON: return settings::valueText(S_AUTOON);
+        case ROW_AUTOREC:
+            if (!settings::value(S_AUTOREC)) snprintf(s_rowBuf, sizeof(s_rowBuf), "OFF");
+            else { uint32_t s = R.loopS > 1200 ? 1200 : R.loopS;
+                   snprintf(s_rowBuf, sizeof(s_rowBuf), "ON " DOT " %lu:%02lu KEPT", (unsigned long)(s / 60), (unsigned long)(s % 60)); }
+            break;
         case ROW_LEVEL:  snprintf(s_rowBuf, sizeof(s_rowBuf), "%s", S.imuId ? "HOLD STILL 2 S" : "IMU MISSING"); break;
         case ROW_GCUT:   return settings::valueText(S_GCUT);
         case ROW_RUNS:
@@ -2649,7 +2686,7 @@ static void storeRow(int i, uint16_t c, bool hollow, const char* name, const cha
 }
 // RECORDING > STORAGE: the whole 4 MB flash as one stacked bar, smallest part on the left, largest on
 // the right; the legend lists them largest first and merges the smallest into OTHER if they don't fit
-enum StoreSeg : uint8_t { SG_FW = 0, SG_SPARE, SG_SET, SG_REC, SG_FREE, SG_SYS, SG_N };
+enum StoreSeg : uint8_t { SG_FW = 0, SG_SPARE, SG_SET, SG_REC, SG_LOOP, SG_FREE, SG_SYS, SG_N };
 static const int kStoreRows = 6;
 static void drawStorage() {
     spr.fillSprite(theme::kBg);
@@ -2665,8 +2702,9 @@ static void drawStorage() {
     uint32_t sysKB = m.flashKB > m.appSlotKB + m.nvsKB + m.fsKB ? m.flashKB - m.appSlotKB - m.nvsKB - m.fsKB : 0;
     uint32_t kb[SG_N];
     kb[SG_FW] = m.fwKB; kb[SG_SPARE] = m.appSlotKB > m.fwKB ? m.appSlotKB - m.fwKB : 0; kb[SG_SET] = m.nvsKB;
-    kb[SG_REC] = m.fsUsedKB; kb[SG_FREE] = fsFree; kb[SG_SYS] = sysKB;
-    const uint16_t col[SG_N] = { theme::kAmber, theme::kAmberDim, theme::kCoral, theme::kRedHot, theme::kDotOff, theme::kLabel };
+    kb[SG_LOOP] = m.loopKB < m.fsUsedKB ? m.loopKB : m.fsUsedKB;
+    kb[SG_REC] = m.fsUsedKB - kb[SG_LOOP]; kb[SG_FREE] = fsFree; kb[SG_SYS] = sysKB;
+    const uint16_t col[SG_N] = { theme::kAmber, theme::kAmberDim, theme::kCoral, theme::kRedHot, theme::kRedDim, theme::kDotOff, theme::kLabel };
     // order: largest first (selection sort, zero-size parts dropped)
     int ord[SG_N]; int n = 0;
     for (int i = 0; i < SG_N; i++) if (kb[i]) ord[n++] = i;
@@ -2704,7 +2742,9 @@ static void drawStorage() {
                            snprintf(b, sizeof(b), "%lu / %lu KB", (unsigned long)nvsUsedKB, (unsigned long)kb[i]); break;
             case SG_REC:   name = "RECORDINGS";
                            snprintf(b, sizeof(b), "%lu KB " DOT " %u RUNS", (unsigned long)kb[i], (unsigned)m.runs); break;
-            case SG_FREE:  name = "FREE FOR RUNS";
+            case SG_LOOP:  name = "LAST 20 MIN LOOP";
+                           snprintf(b, sizeof(b), "%lu KB", (unsigned long)kb[i]); break;
+            case SG_FREE:  name = "FREE";
                            snprintf(b, sizeof(b), "%lu KB " DOT " ~%lu MIN", (unsigned long)kb[i], (unsigned long)(kb[i] * 1024UL / 16800UL)); break;
             default:       name = "BOOT + TABLES";
                            snprintf(b, sizeof(b), "%lu KB", (unsigned long)kb[i]); break;
@@ -3057,32 +3097,40 @@ static void splashStat(uint32_t now) {               // close out the previous f
 }
 static void splashRenderDone() { if (s_spPh >= 0) s_spR[s_spPh] += micros() - s_spRs; }
 // -- THEMES (SETTINGS -> DISPLAY -> THEME) -----------------------------------
-// Dark, car-friendly palettes after VS Code themes. Only the themed theme:: colours change
-// (reds, oranges / amber, greys and the dark tiles); the black canvas, coral card and LEDs stay.
+// Car-friendly palettes after VS Code themes, plus MIDNIGHT (reds + dark blue) and DAY (white
+// cards, dark-orange text, for sunlight). Only the themed theme:: colours change (reds, oranges /
+// amber, greys, the tiles and the cold-coolant ice); the black canvas, coral card and LEDs stay.
 // One call per theme, not a table of structs: the sim transpiler cannot do those.
 static int s_themeId = -1;
 static void themeSet(uint16_t red, uint16_t redHot, uint16_t redDim, uint16_t redDeep, uint16_t orange, uint16_t amber,
                      uint16_t amberDim, uint16_t label, uint16_t surf, uint16_t surfHi, uint16_t surfLo, uint16_t wire,
-                     uint16_t wireHi, uint16_t dotOff, uint16_t crit, uint16_t warn, uint16_t adv, uint16_t info, uint16_t cold) {
+                     uint16_t wireHi, uint16_t dotOff, uint16_t crit, uint16_t warn, uint16_t adv, uint16_t info, uint16_t cold,
+                     uint16_t ice) {
     theme::kRed = red; theme::kRedHot = redHot; theme::kRedDim = redDim; theme::kRedDeep = redDeep;
     theme::kOrange = orange; theme::kAmber = amber; theme::kAmberDim = amberDim; theme::kLabel = label;
     theme::kSurface = surf; theme::kSurfaceHi = surfHi; theme::kSurfaceLo = surfLo; theme::kWire = wire;
     theme::kWireHi = wireHi; theme::kDotOff = dotOff; theme::kSevCrit = crit; theme::kSevWarn = warn;
-    theme::kSevAdv = adv; theme::kSevInfo = info; theme::kCold = cold;
+    theme::kSevAdv = adv; theme::kSevInfo = info; theme::kCold = cold; theme::kIce = ice;
 }
 static void applyTheme(int id) {
     switch (id) {
         case THEME_MONOKAI:   // Monokai: pink-red, orange, yellow on olive black
-            themeSet(0xF92E, 0xFA71, 0x88C8, 0x3864, 0xFCA3, 0xE6CE, 0x7387, 0x944E, 0x2103, 0x2964, 0x18C2, 0x39E6, 0x738B, 0x31A5, 0xF92E, 0xFCA3, 0xE6CE, 0x944E, 0x738B);
+            themeSet(0xF92E, 0xFA71, 0x88C8, 0x3864, 0xFCA3, 0xE6CE, 0x7387, 0x944E, 0x2103, 0x2964, 0x18C2, 0x39E6, 0x738B, 0x31A5, 0xF92E, 0xFCA3, 0xE6CE, 0x944E, 0x738B, 0x6E7F);
             break;
         case THEME_ONEDARK:   // One Dark: soft red, tan, gold on slate
-            themeSet(0xE36E, 0xFBD0, 0x79C8, 0x30C3, 0xD4CC, 0xE60F, 0x7B28, 0x7C31, 0x2125, 0x2987, 0x18C3, 0x3A09, 0x5B0E, 0x2987, 0xE36E, 0xD4CC, 0xE60F, 0x7C31, 0x5B0E);
+            themeSet(0xE36E, 0xFBD0, 0x79C8, 0x30C3, 0xD4CC, 0xE60F, 0x7B28, 0x7C31, 0x2125, 0x2987, 0x18C3, 0x3A09, 0x5B0E, 0x2987, 0xE36E, 0xD4CC, 0xE60F, 0x7C31, 0x5B0E, 0x6E7F);
             break;
         case THEME_GRUVBOX:   // Gruvbox dark: red, orange, yellow on warm brown-grey
-            themeSet(0xFA46, 0xFB4A, 0x9943, 0x38A2, 0xFC03, 0xFDE5, 0x8B43, 0xACD0, 0x2945, 0x3185, 0x1904, 0x39C6, 0x62EA, 0x39C6, 0xFA46, 0xFC03, 0xFDE5, 0xACD0, 0x7B6C);
+            themeSet(0xFA46, 0xFB4A, 0x9943, 0x38A2, 0xFC03, 0xFDE5, 0x8B43, 0xACD0, 0x2945, 0x3185, 0x1904, 0x39C6, 0x62EA, 0x39C6, 0xFA46, 0xFC03, 0xFDE5, 0xACD0, 0x7B6C, 0x6E7F);
+            break;
+        case THEME_MIDNIGHT:  // Midnight: reds with dark-blue accents on black
+            themeSet(0xE947, 0xFA2A, 0x78E6, 0x3843, 0xE20A, 0xFC51, 0x7988, 0x6C15, 0x0884, 0x08C6, 0x0042, 0x1969, 0x3AB0, 0x1928, 0xF9E9, 0xF34A, 0xEC8F, 0x6C15, 0x5B72, 0x6E7F);
+            break;
+        case THEME_DAY:       // Day: black canvas, white cards, dark-orange text (Honda, for sunlight)
+            themeSet(0xD0E3, 0xF184, 0xF490, 0xFEB9, 0xE301, 0xBA40, 0xDC8C, 0x6AEA, 0xF77D, 0xFFFF, 0xE6DA, 0xCDF6, 0x9C70, 0xDE99, 0xD0E2, 0xCA82, 0xAB80, 0x6AEA, 0x7B6C, 0x1BF9);
             break;
         default:          // HONDA: red + amber on warm charcoal (the original)
-            themeSet(0xE985, 0xFA46, 0x8924, 0x48A2, 0xEC08, 0xF467, 0x7A45, 0x9C6F, 0x20C2, 0x2903, 0x1881, 0x3985, 0x6AEA, 0x3164, 0xF247, 0xF3C7, 0xED89, 0x9C6F, 0x838B);
+            themeSet(0xE985, 0xFA46, 0x8924, 0x48A2, 0xEC08, 0xF467, 0x7A45, 0x9C6F, 0x20C2, 0x2903, 0x1881, 0x3985, 0x6AEA, 0x3164, 0xF247, 0xF3C7, 0xED89, 0x9C6F, 0x838B, 0x6E7F);
             break;
     }
     s_themeId = id;

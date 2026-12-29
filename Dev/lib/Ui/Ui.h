@@ -28,7 +28,7 @@ enum Preset : uint8_t { PRESET_DYNAMIC = 0, PRESET_MORE, PRESET_ENGINE, PRESET_R
 // PRESET_RETUNE = the REMAP page: out of the A cycle, opened from SETTINGS → REMAP.
 
 enum Widget : uint8_t { W_GEAR = 0, W_FUEL, W_GFORCE, W_INCLINE, W_TEMPS, W_POWER, W_NOTES,
-                        W_ENGINE, W_REC, W_RETUNE, W_ALT, W_COUNT };
+                        W_ENGINE, W_REC, W_RETUNE, W_ALT, W_RECOPT, W_COUNT };
 
 constexpr int kMaxBricks = 8;
 
@@ -69,6 +69,8 @@ struct RunView {
     float    peakHp     = 0.0f;
     float    best0100   = 0.0f;
     uint16_t markers    = 0;     // lap marks this run
+    bool     loopOn     = false; // AUTO RECORD: the last 20 min are being kept
+    uint32_t loopS      = 0;     // seconds in the loop now
 };
 
 // System status shown in SETTINGS (filled by main.cpp; the UI stays hardware-free)
@@ -101,7 +103,7 @@ void legendPoke(uint32_t nowMs);                // a button was pressed: show th
 
 // RECORDING > STORAGE: the 4 MB flash, filled by main.cpp on FX_STORAGE
 struct StorageInfo {
-    uint32_t flashKB = 4096, appSlotKB = 0, fwKB = 0, nvsKB = 0, nvsUsedB = 0, fsKB = 0, fsUsedKB = 0, recKB = 0;
+    uint32_t flashKB = 4096, appSlotKB = 0, fwKB = 0, nvsKB = 0, nvsUsedB = 0, fsKB = 0, fsUsedKB = 0, recKB = 0, loopKB = 0;
     uint16_t runs = 0;
     bool     fsOk = false;
 };

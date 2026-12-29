@@ -25,12 +25,13 @@ const char* key(uint8_t id) {
         case S_COOKED:  return "cooked";
         case S_GCUT:    return "gcut";
         case S_THEME:   return "theme";
+        case S_AUTOREC: return "autorec";
         default:        return "";
     }
 }
 uint8_t type(uint8_t id) {
     switch (id) {
-        case S_AUTOON: return ST_BOOL;
+        case S_AUTOON: case S_AUTOREC: return ST_BOOL;
         case S_LEDB: case S_HINTS: case S_THEME: return ST_ENUM;
         default: return ST_INT;
     }
@@ -42,6 +43,7 @@ int32_t def(uint8_t id) {
         case S_LEDB:    return LEDB_HIGH;
         case S_HINTS:   return HINTS_AUTO;
         case S_AUTOON:  return 1;
+        case S_AUTOREC: return 1;
         case S_HOMEDM:  return (int32_t)lroundf(vehicle::kHomeElevationM * 10.0f);
         case S_GCUT:    return (int32_t)lroundf(vehicle::kGNoiseG * 100.0f);
         default:        return 0;            // S_SLP 0 = standard, S_SLPSRC, S_SEENMAP
@@ -66,6 +68,7 @@ int32_t hi(uint8_t id) {
         case S_COOKED:  return 5;
         case S_GCUT:    return 20;           // 0.20 g
         case S_THEME:   return THEME_COUNT - 1;
+        case S_AUTOREC: return 1;
         default:        return 0;
     }
 }
@@ -108,11 +111,11 @@ const char* valueText(uint8_t id) {
         case S_BRIGHT: snprintf(s_txt, sizeof(s_txt), "%d / 5", (int)v + 1); break;
         case S_LEDB:   snprintf(s_txt, sizeof(s_txt), "%s", v == LEDB_LOW ? "LOW" : (v == LEDB_MID ? "MID" : "HIGH")); break;
         case S_HINTS:  snprintf(s_txt, sizeof(s_txt), "%s", v == HINTS_AUTO ? "AUTO" : (v == HINTS_ALWAYS ? "ALWAYS" : "OFF")); break;
-        case S_AUTOON: snprintf(s_txt, sizeof(s_txt), "%s", v ? "ON" : "OFF"); break;
+        case S_AUTOON: case S_AUTOREC: snprintf(s_txt, sizeof(s_txt), "%s", v ? "ON" : "OFF"); break;
         case S_SLP:    snprintf(s_txt, sizeof(s_txt), "%.1f HPA", seaLevelKpa() * 10.0f); break;
         case S_HOMEDM: snprintf(s_txt, sizeof(s_txt), "%.1f M", v / 10.0f); break;
         case S_GCUT:   snprintf(s_txt, sizeof(s_txt), "%d.%02d G", (int)(v / 100), (int)(v % 100)); break;
-        case S_THEME:  snprintf(s_txt, sizeof(s_txt), "%s", v == THEME_MONOKAI ? "MONOKAI" : (v == THEME_ONEDARK ? "ONE DARK" : (v == THEME_GRUVBOX ? "GRUVBOX" : "HONDA"))); break;
+        case S_THEME:  snprintf(s_txt, sizeof(s_txt), "%s", v == THEME_MONOKAI ? "MONOKAI" : (v == THEME_ONEDARK ? "ONE DARK" : (v == THEME_GRUVBOX ? "GRUVBOX" : (v == THEME_MIDNIGHT ? "MIDNIGHT" : (v == THEME_DAY ? "DAY" : "HONDA"))))); break;
         default:       snprintf(s_txt, sizeof(s_txt), "%d", (int)v); break;
     }
     return s_txt;

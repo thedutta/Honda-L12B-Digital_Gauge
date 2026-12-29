@@ -49,6 +49,7 @@ const Sim = (() => {
     if (st) { r.durationS = st.dur; r.distanceKm = st.dist; r.avgKmh = st.dur > 0 ? st.dist / (st.dur / 3600) : 0; r.peakKmh = st.peakKmh;
               r.peakLatG = st.peakLat; r.peakAccelG = st.peakAcc; r.peakBrakeG = st.peakBrk; r.peakHp = st.peakHp; r.best0100 = st.best0100; }
     r.markers = rec.markers;
+    r.loopOn = !!settings.value(S_AUTOREC); r.loopS = r.loopOn ? Math.min(1320, Math.floor(millis() / 1000)) : 0;
     ui.setRun(r);
     Telemetry.setRecording(rec.active, rec.run, 0);
     const s = SysStatus(); s.fsOk = true; s.runs = rec.run; s.freeKB = 1280; s.canBitrate = 500000; s.canReqId = 0x7DF; s.imuId = 0x68; s.baroId = 0x58; s.fwdLearned = true;
@@ -74,8 +75,13 @@ const Sim = (() => {
   function handleInput(ev, now) {
     if (ev !== EV_NONE) { h.lastEvent = Object.keys(__enum_InputEvent).find((k) => __enum_InputEvent[k] === ev); h.eventLog.unshift(`${(now / 1000).toFixed(1)}s ${h.lastEvent}`); h.eventLog.length = Math.min(h.eventLog.length, 6); }
     if (ev === EV_NONE) return;
-    switch (shell.handle(ev, now)) {
+    const fx = shell.handle(ev, now);
+    switch (fx) {
       case FX_REC_TOGGLE: toggleRecording(now); break;
+      case FX_REC_SAVE10: case FX_REC_SAVE20: {      // SIM ONLY: the loop is the sim's uptime
+        const want = fx === FX_REC_SAVE10 ? 600 : 1200, s = Math.min(want, Math.floor(now / 1000));
+        if (!settings.value(S_AUTOREC)) { ui.toast('AUTO RECORD IS OFF · SETTINGS', now); break; }
+        rec.run++; ui.toast('SAVED ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' AS RUN ' + rec.run, now); break; }
       case FX_REC_MARK: if (rec.active) { rec.markers++; ui.toast('MARK ' + rec.markers, now); } break;
       case FX_LEVEL_IMU: ui.toast('DEMO · NO IMU', now); break;
       case FX_CLEAR_DTC: ui.toast('DEMO · NO ECU', now); break;
@@ -84,7 +90,7 @@ const Sim = (() => {
       case FX_STORAGE: {                  // SIM ONLY: plausible flash numbers
         if (!h.simRuns) simRunList(); const st = StorageInfo(); const used = h.simRuns.reduce((a, r) => a + r[1], 0);
         st.flashKB = 4096; st.appSlotKB = 772; st.fwKB = 672; st.nvsKB = 20; st.nvsUsedB = 1920;
-        st.fsKB = 3260; st.fsUsedKB = 16 + Math.ceil(used / 1024); st.recKB = Math.ceil(used / 1024);
+        st.fsKB = 3260; st.loopKB = 340; st.fsUsedKB = 16 + 340 + Math.ceil(used / 1024); st.recKB = Math.ceil(used / 1024);
         st.runs = h.simRuns.length; st.fsOk = true; ui.setStorage(st); break; }
       case FX_RUN_DELETE: { const r = shell.viewRun(); h.simRuns = h.simRuns.filter((x) => x[0] !== r);
         simRunList(); shell.viewAfterDelete(); ui.toast('RUN DELETED', now); break; }

@@ -111,6 +111,16 @@ static void toggleRecording(uint32_t now) {
     bool on = recorder::toggle(now);
     ui::toast(on ? "RECORDING" : "RUN SAVED", now);
 }
+// RECORD page: SAVE LAST 10 / 20 MIN of the AUTO RECORD loop (the result arrives in publishStatus)
+static void saveLoop(int minutes, uint32_t now) {
+    switch (recorder::saveLast(minutes, now)) {
+        case recorder::SAVE_NONE:  ui::toast(minutes == 10 ? "SAVING LAST 10 MIN" : "SAVING LAST 20 MIN", now); break;
+        case recorder::SAVE_OFF:   ui::toast("AUTO RECORD IS OFF · SETTINGS", now); break;
+        case recorder::SAVE_BUSY:  ui::toast("STILL SAVING", now); break;
+        case recorder::SAVE_EMPTY: ui::toast("NOTHING RECORDED YET", now); break;
+        default:                   ui::toast("SAVE FAILED", now); break;
+    }
+}
 
 // ── VIEW RECORDINGS: list the runs, and squeeze one run into the UI's chart points ──
 static void loadRunList() {
@@ -142,6 +152,11 @@ static void loadStorage() {
     size_t n = s.fsOk ? recorder::listRuns(runs, 32) : 0;
     uint32_t b = 0; for (size_t i = 0; i < n; i++) b += runs[i].bytes;
     s.recKB = (b + 1023) / 1024; s.runs = (uint16_t)n;
+    s.loopKB = recorder::loopKB();
+    if (s.fsOk) {                                         // raw filesystem use (the loop's held-back share is free space)
+        uint32_t tot = recorder::totalKB(), fr = recorder::fsFreeKB();
+        s.fsUsedKB = tot > fr ? tot - fr : 0;
+    }
     ui::setStorage(s);
 }
 // chart points: each channel averaged over its bucket, from samples where it was valid; rpm and
@@ -223,6 +238,8 @@ static void handleInput(InputEvent ev, uint32_t now) {
     char b[24];
     switch (shell::handle(ev, now)) {
         case FX_REC_TOGGLE: toggleRecording(now); break;
+        case FX_REC_SAVE10: saveLoop(10, now); break;
+        case FX_REC_SAVE20: saveLoop(20, now); break;
         case FX_REC_MARK: {
             int n = recorder::mark();
             if (n > 0) { snprintf(b, sizeof(b), "MARK %d", n); ui::toast(b, now); }
@@ -297,8 +314,25 @@ static void publishStatus(uint32_t now) {
     r.peakBrakeG = st.peakBrakeG;    r.peakHp = st.peakHp;
     r.best0100 = st.best0to100S;
     r.markers = st.markers;
-    ui::setRun(r);
     if (recorder::fullStopped()) { ui::toast("STORAGE FULL · RUN SAVED", now); recorder::clearError(); }
+    else if (recorder::lastError()[0] && recorder::fsOk()) { ui::toast(recorder::lastError(), now); recorder::clearError(); }
+    {   // SAVE LAST N MIN finished
+        uint16_t run = 0; uint32_t sec = 0;
+        char t[32];
+        switch (recorder::takeSaveResult(&run, &sec)) {
+            case recorder::SAVE_OK:    snprintf(t, sizeof(t), "SAVED %lu:%02lu AS RUN %u", (unsigned long)(sec / 60), (unsigned long)(sec % 60), (unsigned)run);
+                                       ui::toast(t, now); break;
+            case recorder::SAVE_EMPTY: ui::toast("NOTHING RECORDED YET", now); break;
+            case recorder::SAVE_FULL:  ui::toast("STORAGE FULL · DELETE RUNS", now); break;
+            case recorder::SAVE_FAIL:  ui::toast("SAVE FAILED", now); break;
+            default: break;
+        }
+    }
+    recorder::setLoop(settings::value(S_AUTOREC) != 0);
+    Telemetry.setRecStorage(recorder::fillPct(), recorder::wrapping());
+    r.loopOn = recorder::loopOn();
+    r.loopS = recorder::loopSeconds();
+    ui::setRun(r);
 
     SysStatus s;
     s.fsOk = r.fsOk;
@@ -355,6 +389,7 @@ void setup() {
     ui::begin();               // dark from power-on when AUTO START GAUGE is off
     bootlog::stage(bootlog::B_UI);
     // first boot formats LittleFS (a few seconds) — before the splash clock starts
+    recorder::setLoop(settings::value(S_AUTOREC) != 0);   // before the writer starts: it must not wipe a kept loop
     if (!recorder::begin(FW_VERSION)) Serial.println(F("!! LittleFS mount failed — recording disabled"));
     bootlog::stage(bootlog::B_RECORDER);
     now = millis();

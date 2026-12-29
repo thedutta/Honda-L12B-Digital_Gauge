@@ -372,6 +372,11 @@ static void updateMessages(const TelemetryData& d, uint32_t now) {
     snprintf(t, sizeof(t), "WARMING UP %dC  TAKE IT EASY", (int)d.coolantC);
     rule(MSG_WARMUP, live && s.running && s.warmth < 1.0f, 0, 3, t, now);
 
+    // recording: the flash is nearly full, then the run loops over its own oldest data
+    if (d.recWrapping) snprintf(t, sizeof(t), "REC FULL  LOOPING THIS RUN");
+    else               snprintf(t, sizeof(t), "REC STORAGE ALMOST FULL %d%%", (int)d.recFillPct);
+    rule(MSG_REC_FULL, d.recording && (d.recWrapping || d.recFillPct >= 90), 0, 5, t, now);
+
     rule(MSG_NO_ECU, !live && !s_everLive && (now - s_bootMs) > 3000, 0, 2, "WAITING FOR ECU", now);
 
     // top = highest priority, newest first among equals

@@ -89,6 +89,13 @@ void TelemetryStore::setRecording(bool on, uint16_t runNumber, uint32_t sampleCo
     taskEXIT_CRITICAL(&s_mux);
 }
 
+void TelemetryStore::setRecStorage(uint8_t fillPct, bool wrapping) {
+    taskENTER_CRITICAL(&s_mux);
+    data_.recFillPct  = fillPct;
+    data_.recWrapping = wrapping;
+    taskEXIT_CRITICAL(&s_mux);
+}
+
 bool TelemetryStore::isCanFresh(uint32_t nowMs, uint32_t timeoutMs) const {
     taskENTER_CRITICAL(&s_mux);
     bool ok = data_.canOk && (nowMs - data_.lastCanMs) < timeoutMs;

@@ -17,6 +17,17 @@
 //      rebuilds any missing/incomplete summary from the .bin ("recovered": true).
 //    • File format: docs/RECORDING.md (16-byte header + packed LE samples).
 //
+//  The loop (AUTO RECORD, v1.0.22): every sample also goes to /loop/sNNNNNNNN.bin
+//    segments (2 min each, same format, run number 0). Old segments are deleted
+//    once the rest still cover 20 min, so the last 20 min are always on flash, even
+//    across power cuts. saveLast() copies the newest 10 / 20 min into a normal run.
+//    The loop's full size (REC_LOOP_MAX_KB) is held back from what runs may use.
+//
+//  Wraparound (v1.0.22): a run that fills the flash never deletes other runs and
+//    never stops: below REC_WRAP_FREE_KB it starts overwriting its own oldest
+//    samples (header flag REC_H_WRAPPED). Readers put the samples back in time
+//    order (tMs only rises within a run, so the oldest is the smallest tMs).
+//
 //  Note: on the single-core C3 a flash erase/program stalls the cache for both
 //  tasks, so the bursts are kept rare (sync every 1.5 s, JSON every 5 s); the
 //  IDF yields between erase chunks (CONFIG_SPI_FLASH_YIELD_DURING_ERASE=y).
@@ -33,8 +44,13 @@
 #define REC_SAMPLE_MS     100      // 10 Hz
 #define REC_SYNC_MS       1500     // batch write + fsync period (power-cut loss bound)
 #define REC_JSON_MS       5000     // in-progress summary rewrite period
-#define REC_MIN_FREE_KB   96       // before start: delete oldest runs until this is free
-#define REC_STOP_FREE_KB  24       // while recording: stop cleanly below this (room for the JSON)
+#define REC_MIN_FREE_KB   160      // before start: refuse below this (runs are never deleted to make room)
+#define REC_WRAP_FREE_KB  64       // while recording: below this the run overwrites its own oldest data
+#define REC_STOP_FREE_KB  24       // last resort: stop cleanly below this (room for the JSON)
+#define REC_NEAR_FULL_PCT 90       // NOTES: REC STORAGE ALMOST FULL from here
+#define REC_LOOP_SEG      1200     // loop segment: 2 min at 10 Hz
+#define REC_LOOP_KEEP     12000    // the loop keeps at least the last 20 min
+#define REC_LOOP_MAX_KB   400      // the loop's worst case on flash (≤ 13 200 samples + headers + blocks)
 #define REC_MAX_RUN       9999
 
 // On-disk sample, little-endian, packed (ESP32-C3 is LE). Layout is documented
@@ -72,8 +88,10 @@ struct __attribute__((packed)) RecHeader {
     uint16_t version;      // 1
     uint16_t sampleSize;   // sizeof(RecSample) = 28
     uint16_t runNumber;
-    uint8_t  reserved[6];  // zero
+    uint8_t  flags;        // REC_H_* (was reserved, zero before v1.0.22)
+    uint8_t  reserved[5];  // zero
 };
+#define REC_H_WRAPPED 0x01         // the run overwrote its own oldest samples: oldest = smallest tMs
 static_assert(sizeof(RecHeader) == 16, "RecHeader must stay 16 bytes");
 
 struct RunStats {
@@ -133,7 +151,8 @@ const RunStats& stats();             // current run, or the last finished one wh
 uint16_t runNumber();                // current / last run (0 = none)
 uint32_t sampleCount();
 uint32_t droppedSamples();           // queue overflow (writer starved) — should stay 0
-uint32_t freeKB();                   // cached, refreshed by the writer task
+uint32_t freeKB();                   // free for runs (the loop's share held back), refreshed by the writer task
+uint32_t fsFreeKB();                 // the filesystem's own free space
 uint32_t totalKB();
 uint16_t runCount();
 const char* fwVersion();
@@ -144,6 +163,19 @@ bool fullStopped();
 const char* lastError();
 void clearError();
 
+// ── AUTO RECORD loop ──
+void     setLoop(bool on);           // every loop, from settings (off deletes the loop segments)
+bool     loopOn();
+uint32_t loopSeconds();              // seconds kept in the loop now (≤ ~22 min)
+uint32_t loopKB();
+// Copy the newest `minutes` of the loop into a new run (done on the writer task).
+enum SaveResult : int8_t { SAVE_NONE = 0, SAVE_OK, SAVE_EMPTY, SAVE_FULL, SAVE_FAIL, SAVE_BUSY, SAVE_OFF };
+int8_t   saveLast(int minutes, uint32_t nowMs);   // SAVE_NONE = queued, else why not
+int8_t   takeSaveResult(uint16_t* run, uint32_t* seconds);   // once per finished save, else SAVE_NONE
+// Room left for the run being recorded (the loop's share held back)
+uint8_t  fillPct();                  // 0..100 of the flash that runs may use
+bool     wrapping();                 // the current run is overwriting its own oldest data
+
 // ── File access for the USB console ──
 size_t listRuns(RunInfo* out, size_t maxRuns);   // ascending run number
 bool runBusy(uint16_t run);          // recording, or not yet closed by the writer
@@ -153,6 +185,8 @@ void binPath(uint16_t run, char* buf, size_t len);
 // Read a finished run's samples in order: each(sample, index, total, ctx). False if it can't.
 typedef void (*SampleFn)(const RecSample& s, uint32_t i, uint32_t n, void* ctx);
 bool readRun(uint16_t run, SampleFn each, void* ctx);
+// A run file's layout: n samples of ss bytes, the oldest at index `first` (0 unless it wrapped)
+bool runOrder(uint16_t run, uint32_t* n, uint32_t* first, uint32_t* ss);
 void jsonPath(uint16_t run, char* buf, size_t len);
 
 }  // namespace recorder

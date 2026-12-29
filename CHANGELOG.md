@@ -4,6 +4,21 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.22
+- Buttons: **B hold = SETTINGS**, **A+B = start / stop recording** (swapped; the legend shows the new map once).
+- RECORD page: an OPTIONS column with START (STOP) a run, SAVE LAST 10 MIN, SAVE LAST 20 MIN. A steps down
+  them, then on to the next page; B does the highlighted one. The G and GEAR cards left that page.
+- AUTO RECORD (SETTINGS -> RECORDING, on by default): the last 20 min are always kept on flash in 2-min
+  segments under /loop, across power cuts; a save copies them into a normal run. ~400 KB is held back for it.
+- Storage full: runs are never deleted to make room any more. While recording, NOTES shows
+  REC STORAGE ALMOST FULL nn% from 90 %; below 64 KB free the run overwrites its own oldest data
+  (header flag REC_H_WRAPPED, read back in time order everywhere, USB `bin` sends it unwrapped).
+  A new run needs 160 KB free. The STORAGE page lists the loop as its own part.
+- SETTINGS top level reordered: DISPLAY, CAR, RECORDING, ALTITUDE, SYSTEM, REMAP, EXIT. VIEW RECORDINGS
+  moved inside RECORDING (with AUTO RECORD, STORAGE, LAP MARK).
+- Themes: MIDNIGHT (reds with dark-blue accents on black) and DAY (black canvas, white cards, dark-orange
+  text, a darker ice blue for cold coolant).
+
 ## v1.0.21
 - Boot: half the splash particles fly in white (the rest keep the reds / oranges / yellows / greys).
 - Boot LEDs: brightness ramps up with the backlight; at the top of the rev blip all 8 hit redline red at full

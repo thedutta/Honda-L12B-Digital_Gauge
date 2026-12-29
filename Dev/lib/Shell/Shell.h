@@ -12,8 +12,9 @@
 //  Button map (docs/UX_SPEC.md → Buttons). A = big, upper right: moves. B = small,
 //  lower left: does. Long = 600 ms, fires while held; A+B = both held 0.8 s.
 //    gauge pages   A tap next page · A hold home (DYNAMIC) · B tap ack the top note,
-//                  else MARK while recording (RECORD page: REC / MARK) · B hold REC
-//                  start/stop · A+B SETTINGS (QUICK while moving)
+//                  else MARK while recording · B hold SETTINGS · A+B REC start/stop
+//    RECORD page   A tap moves down START / SAVE LAST 10 MIN / SAVE LAST 20 MIN, then
+//                  on to the next page · B tap does the highlighted one
 //    P9 un-acked   A tap refused · B tap ack · A+B refused
 //    SETTINGS      A tap next row · A hold back / close · B tap open, do, step up,
 //                  arm · B hold step down, confirm an armed row · A+B close
@@ -37,7 +38,7 @@ enum ShellAct : uint8_t {
     ACT_S_ARM, ACT_S_CONFIRM, ACT_S_DISARM, ACT_S_INFO, ACT_S_LOCKED, ACT_S_QR, ACT_QR_CLOSE, ACT_S_STORAGE, ACT_STORE_CLOSE,
     ACT_COOKED_UP, ACT_COOKED_DOWN, ACT_COOKED_SAVE, ACT_COOKED_NOPE,
     ACT_V_NEXT, ACT_V_OPEN, ACT_V_BACK, ACT_V_CHART, ACT_V_PREV, ACT_V_SELECT, ACT_V_ARM, ACT_V_DISARM, ACT_V_DELETE,
-    ACT_E_GO, ACT_E_AGAIN, ACT_E_REBASE, ACT_E_BACK, ACT_COUNT
+    ACT_E_GO, ACT_E_AGAIN, ACT_E_REBASE, ACT_E_BACK, ACT_R_DOWN, ACT_R_DO, ACT_COUNT
 };
 
 // what main.cpp has to do in hardware after handle()
@@ -48,16 +49,20 @@ enum ShellFx : uint8_t { FX_NONE = 0, FX_REC_TOGGLE, FX_REC_MARK, FX_LEVEL_IMU, 
                         FX_RUN_DELETE,  // delete shell::viewRun(), then reload the list
                         FX_RUNS_DELETE, // delete every run with shell::viewPicked(i), then reload
                         FX_RUNS_DELETE_ALL,
-                        FX_STORAGE };   // STORAGE page opened: main fills ui::setStorage()
+                        FX_STORAGE,     // STORAGE page opened: main fills ui::setStorage()
+                        FX_REC_SAVE10,  // RECORD page: save the last 10 min of the loop as a run
+                        FX_REC_SAVE20 };// ... the last 20 min
+// RECORD page options (A moves down them, B does one)
+enum RecOpt : uint8_t { RO_START = 0, RO_SAVE10, RO_SAVE20, RO_COUNT };
 // VIEW RECORDINGS list items: the runs, then (if any are picked) DELETE PICKED, then DELETE ALL
 enum ViewItem : uint8_t { VI_RUN = 0, VI_DEL_PICKED, VI_DEL_ALL };
 
 enum SetSection : uint8_t { SEC_TOP = 0, SEC_ALT, SEC_REC, SEC_DISP, SEC_CAR, SEC_SYS, SEC_QUICK, SEC_COUNT };
 
 enum SetRow : uint8_t {
-    ROW_RUNS = 0, ROW_ALT, ROW_REC, ROW_DISP, ROW_CAR, ROW_SYS, ROW_REMAP, ROW_EXIT,   // top level
+    ROW_DISP = 0, ROW_CAR, ROW_REC, ROW_ALT, ROW_SYS, ROW_REMAP, ROW_EXIT,   // top level
     ROW_HOME, ROW_TRIM, ROW_STD,                                         // ALTITUDE
-    ROW_STORAGE, ROW_LAP,                                                // RECORDING
+    ROW_RUNS, ROW_AUTOREC, ROW_STORAGE, ROW_LAP,                         // RECORDING
     ROW_BRIGHT, ROW_LEDB, ROW_HINTS, ROW_THEME,                          // DISPLAY
     ROW_LEVEL, ROW_GCUT, ROW_ELOAD, ROW_TRIP, ROW_CLRDTC,                // CAR
     ROW_ABOUT, ROW_QR, ROW_AUTOON, ROW_RESET,                            // SYSTEM
@@ -96,6 +101,7 @@ bool     parked();
 
 // ── SETTINGS page model ──
 bool    settingsOpen();
+int     recSel();                          // RECORD page: the highlighted RecOpt
 // VIEW RECORDINGS (inside SETTINGS): a run list, then one run's charts
 uint8_t viewMode();
 int     viewSel();                         // index into ui::runList
