@@ -26,10 +26,18 @@ The highest-priority mode that applies wins:
 - **Shift:** at the shift point, **6200 rpm** warm, all 8 go **solid red at full brightness** (regardless of LED BRIGHTNESS), held at least 150 ms and cleared at once when the rpm drops 400 from its peak (you shifted). Late (red held over 400 ms, or past 6400 rpm), all 8 flash red/blue at 7.5 Hz (redline 6500). When the engine is cold the shift point drops toward 4000 rpm (40 °C counts as cold, 80 °C as warm) and the whole bar shrinks with it (`vehicle_profile.h`: `kShiftFlashRpm`, `kShiftLeadMs`, `kShiftLateMs`).
 - **Cold overlay:** LED 8 is blue (20, 110, 255) while coolant is below 60 °C, and fades out by 75 °C, whenever the bar has not reached LED 8. This also shows in calm mode.
 
+<img src="../Media/sim/leds-mid.png" width="240" alt="Rev bar mid-rpm: green and yellow"> <img src="../Media/sim/leds-shift.png" width="240" alt="Rev bar at the shift point: all red">
+
+*Sim: the rev bar climbing (left) and at the shift point (right).*
+
 ## Screen
 
 ### Design language
 Structure, spacing and motion come from the reference reel (`Media/inspiration-theme.mp4`). **Colour follows Honda interior lighting: black, dark greys, red and amber/orange only.** There is no blue and no bright fill anywhere on the screen, except ice blue `#6ECFFF` on ECT when the engine is far too cold to push (below 40 °C, fading to normal by 65 °C). SETTINGS → DISPLAY → THEME swaps the reds, oranges/amber, greys and dark tiles for MONOKAI, ONE DARK or GRUVBOX palettes (v1.0.21), MIDNIGHT (reds with dark-blue accents) or DAY (white cards, dark-orange text, a darker ice; v1.0.22); HONDA is the default. Tokens live in `Dev/include/theme.h`; fonts live in `Dev/include/fonts/brio_fonts.h` (baked by `Dev/tools/make_vlw.py`).
+
+<img src="../Media/sim/theme-midnight.png" width="200" alt="MIDNIGHT theme"> <img src="../Media/sim/theme-day.png" width="200" alt="DAY theme"> <img src="../Media/sim/theme-gruvbox.png" width="200" alt="GRUVBOX theme">
+
+*Sim: MIDNIGHT, DAY and GRUVBOX.*
 
 - **Canvas and cards:** warm black `#0D0C0C`, with warm charcoal cards `#28201A`. Cards have a hairline border, a 7 px radius and 5 px gaps; the screen margin is 1 px (v1.0.20, `kMargin`), so the cards use nearly the whole panel.
 - **Hero card:** a lighter dark-grey card `#302922` with **bold red visuals** `#E8302A`. It replaces the reel's lit tile.
@@ -66,6 +74,10 @@ Everything except the splash runs at **half the reel's timings**.
 | **Gear change** | The old digit rises out with a red/amber split, and the new digit rises in (120 ms). |
 | **Splash (5.4 s)** | "dutta" in a heavy slanted white face: ~1,400 particles swirl in from far past every edge (half white; the rest red, oranges, amber, yellow, gold, mid grey, light grey) (the swirl unwinds as each lands) and turn white once landed, while the backlight fades in (150 ms dark, then 3.75 s; assembly 2.7 s). A 2 s hold with a red split shadow, a red scan line wiping 1.5x the word's height across the middle, and the odd glitch. Then a 0.7 s dive into the gap between the two t's, where the gauge shows through a window that grows to fill the screen. Timings: `kSplash*Ms` in `theme.h`, shared with the LED startup. SETTINGS → SYSTEM → BOOT SCREEN: DUTTA (this), HONDA (WELCOME TO in small caps over a larger HONDA, same timings and effects, the dive through HONDA's O) or NONE (no splash, cards fly in, backlight 1 s ramp). |
 
+<img src="../Media/sim/boot-dutta-mid.png" width="200" alt="dutta splash assembling"> <img src="../Media/sim/boot-dutta.png" width="200" alt="dutta splash landed"> <img src="../Media/sim/boot-honda.png" width="200" alt="WELCOME TO HONDA splash">
+
+*Sim: the "dutta" particles landing, the landed word, and BOOT SCREEN HONDA.*
+
 ### Rendering
 - The screen is drawn through one 320×40 strip sprite.
 - Only cards whose content hash changed are redrawn, and only their x-span is pushed.
@@ -80,6 +92,10 @@ DYNAMIC is the daily view: as calm, informative and useful as possible. The othe
 | **ENGINE** | One 4×4 table of all values: RPM, KM/H, MAP, LOAD, TPS, TIMING, STFT, LTFT, O2 up/down, ECT, IAT, VOLTS, λ~, FUEL L/H, POWER BHP |
 | **RECORD** | Recorder card: REC/READY and the run clock, then top and average speed, distance, peak bhp, peak cornering g, 0–100, peak accel and brake g. Live while recording; shows the last run when idle. Plus G and GEAR. Runs are exported over USB (docs/RECORDING.md). |
 | **REMAP** | Not in the A cycle (v1.0.6): opened from SETTINGS → REMAP. Placeholder: a wireframe fuel map with a scanning column. "Live ECU maps over OBD — not yet, coming with the L swap." A from here goes to DYNAMIC. |
+
+<img src="../Media/sim/page-dynamic.png" width="200" alt="DYNAMIC"> <img src="../Media/sim/page-more.png" width="200" alt="MORE"> <img src="../Media/sim/page-engine.png" width="200" alt="ENGINE"> <img src="../Media/sim/page-record.png" width="200" alt="RECORD">
+
+*Sim: DYNAMIC (a hard corner), MORE, ENGINE, RECORD.*
 
 **DYNAMIC layouts** (W 318 × H 214, 1 px screen margin). **NOTES and the four-gauge TEMPS strip always sit on top, full width.**
 ```
@@ -216,6 +232,11 @@ stays open until you close it, except that a new P9 closes it at once (toast `AL
 It opens as a **shutter** (v1.0.23): the list, fully drawn, slides down from the top over the gauge in 280 ms
 (ease-out) with a red lip on its bottom edge, and on closing lifts back up (accelerating) to uncover the
 cards already in place. Only the changing rows are drawn each frame.
+
+<img src="../Media/sim/settings-shutter.png" width="200" alt="SETTINGS shutter mid-slide"> <img src="../Media/sim/settings.png" width="200" alt="SETTINGS top list"> <img src="../Media/sim/run-chart.png" width="200" alt="A run chart from VIEW RECORDINGS"> <img src="../Media/sim/storage.png" width="200" alt="STORAGE page">
+
+*Sim: the shutter mid-slide, the top list, a run chart (VIEW RECORDINGS) and STORAGE.*
+
 Top level (v1.0.22): DISPLAY · CAR · RECORDING · ALTITUDE · SYSTEM · REMAP · EXIT SETTINGS. VIEW RECORDINGS is the first row of RECORDING.
 
 | Section | Row | B tap | B hold |

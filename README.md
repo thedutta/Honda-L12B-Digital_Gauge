@@ -11,6 +11,17 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 **Status: firmware v1.0.23**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
 [CHANGELOG.md](CHANGELOG.md)).
 
+### In the simulator
+The real firmware, running in the browser sim (`Dev/sim/dist/index.html`):
+
+<img src="Media/sim/rig.png" width="320" alt="The simulator: the gauge photo with the live screen and rev bar">
+
+| | | | |
+|:-:|:-:|:-:|:-:|
+| <img src="Media/sim/boot-dutta-mid.png" width="200" alt="Boot"><br>Boot | <img src="Media/sim/boot-honda.png" width="200" alt="HONDA boot"><br>HONDA boot | <img src="Media/sim/page-dynamic.png" width="200" alt="DYNAMIC"><br>DYNAMIC | <img src="Media/sim/page-more.png" width="200" alt="MORE"><br>MORE |
+| <img src="Media/sim/page-engine.png" width="200" alt="ENGINE"><br>ENGINE | <img src="Media/sim/page-record.png" width="200" alt="RECORD"><br>RECORD | <img src="Media/sim/settings.png" width="200" alt="SETTINGS"><br>SETTINGS | <img src="Media/sim/run-chart.png" width="200" alt="Run chart"><br>Run chart |
+| <img src="Media/sim/storage.png" width="200" alt="Storage"><br>Storage | <img src="Media/sim/theme-midnight.png" width="200" alt="MIDNIGHT"><br>MIDNIGHT | <img src="Media/sim/theme-day.png" width="200" alt="DAY"><br>DAY | <img src="Media/sim/theme-gruvbox.png" width="200" alt="GRUVBOX"><br>GRUVBOX |
+
 - [How it's built](#how-its-built)
 - [What the firmware does](#what-the-firmware-does)
 - [Buttons](#buttons)
