@@ -118,7 +118,7 @@ const char* valueText(uint8_t id) {
         case S_HOMEDM: snprintf(s_txt, sizeof(s_txt), "%.1f M", v / 10.0f); break;
         case S_GCUT:   snprintf(s_txt, sizeof(s_txt), "%d.%02d G", (int)(v / 100), (int)(v % 100)); break;
         case S_THEME:  snprintf(s_txt, sizeof(s_txt), "%s", v == THEME_MONOKAI ? "MONOKAI" : (v == THEME_ONEDARK ? "ONE DARK" : (v == THEME_GRUVBOX ? "GRUVBOX" : (v == THEME_MIDNIGHT ? "MIDNIGHT" : (v == THEME_DAY ? "DAY" : "HONDA"))))); break;
-        case S_BOOTANIM: snprintf(s_txt, sizeof(s_txt), "%s", v == BOOT_HONDA ? "HONDA" : (v == BOOT_NONE ? "NONE" : (v == BOOT_SYNC ? "DUTTA SYNC" : "DUTTA"))); break;
+        case S_BOOTANIM: snprintf(s_txt, sizeof(s_txt), "%s", v == BOOT_HONDA ? "HONDA SHORT" : (v == BOOT_NONE ? "NONE" : (v == BOOT_SYNC ? "DUTTA SYNC" : (v == BOOT_HSYNC ? "HONDA SYNC" : "DUTTA SHORT")))); break;
         default:       snprintf(s_txt, sizeof(s_txt), "%d", (int)v); break;
     }
     return s_txt;

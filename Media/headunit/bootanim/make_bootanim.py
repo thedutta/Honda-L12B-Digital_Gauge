@@ -180,11 +180,13 @@ def ease_in_out_sine(t): t = max(0.0, min(1.0, t)); return -(math.cos(math.pi * 
 def write_zip(path, parts, desc):
     """parts: list of (name, [frames]); stored (uncompressed), as bootanimation requires."""
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as z:
-        z.writestr('desc.txt', desc)
+        def put(n, data):                            # fixed timestamps: the same frames give the same zip (and md5)
+            z.writestr(zipfile.ZipInfo(n, date_time=(2026, 1, 1, 0, 0, 0)), data, zipfile.ZIP_STORED)
+        put('desc.txt', desc)
         for name, frames in parts:
             for k, im in enumerate(frames):
                 b = io.BytesIO(); im.save(b, 'PNG', optimize=True)
-                z.writestr(f'{name}/{k:04d}.png', b.getvalue())
+                put(f'{name}/{k:04d}.png', b.getvalue())
     print(path, os.path.getsize(path) // 1024, 'KB')
 
 def frames(fn, ms): return [fn(k * 1000 / FPS) for k in range(int(round(ms * FPS / 1000)))]
@@ -206,9 +208,13 @@ d2 = frames(dutta_zoom_frame, ZOOM)
 write_zip(os.path.join(OUT, 'bootanimation_dutta.zip'), [('part0', d0), ('part1', d1), ('part2', d2)],
           f"{W} {H} {FPS}\nc 1 0 part0\np 0 0 part1\nc 1 0 part2\n")
 
-# honda: part0 = fade in (gauge: 1.1 s), part1 = hold loop, part2 = fade out (gauge: 0.7 s)
+# honda (gauge HONDA SYNC, v1.0.26): the bootloader logo IS the card; part0 = logo -> black (400 ms) + card fades
+# in (1.1 s), part1 = card held until Android is ready, part2 = fade out (0.7 s) -- exactly the gauge's timeline
 card = honda_card(); black = Image.new('RGB', (W, H))
-h0 = [Image.blend(black, card, ease_in_out_sine(k / (1.1 * FPS))) for k in range(int(1.1 * FPS))] + [card] * int(1.8 * FPS)
+card.save(os.path.join(HUDIR, 'honda_airlines_1280x720.png'))
+card.convert('RGBA').rotate(90, expand=True).save(os.path.join(HUDIR, 'zxdzlogo_honda.png'))
+h0 = [Image.blend(card, black, (k + 1) / (0.4 * FPS)) for k in range(int(0.4 * FPS))]
+h0 += [Image.blend(black, card, ease_in_out_sine((k + 1) / (1.1 * FPS))) for k in range(int(1.1 * FPS))]
 h1 = [card] * FPS
 h2 = [Image.blend(card, black, ease_in_out_sine((k + 1) / (0.7 * FPS))) for k in range(int(0.7 * FPS))]
 write_zip(os.path.join(OUT, 'bootanimation_honda.zip'), [('part0', h0), ('part1', h1), ('part2', h2)],

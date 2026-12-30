@@ -260,7 +260,7 @@ Top level (v1.0.22): DISPLAY · CAR · RECORDING · ALTITUDE · SYSTEM · REMAP 
 | **SYSTEM** | ABOUT | version + build date → ECU → sensors | |
 | | SOURCE QR | shows a QR code to the GitHub repo (any button goes back) | |
 | | STORAGE | the STORAGE page, same as under RECORDING | |
-| | BOOT SCREEN | DUTTA / DUTTA SYNC (in step with the head unit: still word from ~6 s, fade 19.4 s, particles, word + scan until the head unit dives at 32.7 s; any button fades to the cards) / HONDA (WELCOME TO / HONDA, white on black, fade only) / NONE (all cards fly in together, backlight ramps 1.8 s, no LED sweep) | back |
+| | BOOT SCREEN | DUTTA SHORT / DUTTA SYNC (in step with the head unit: still word from ~6 s, fade 19.4 s, particles, word + scan until the head unit dives at 32.7 s; any button fades to the cards) / HONDA SYNC (the HONDA card in step with the head unit: dark to ~6 s, dips with its animation at 19.4 s, held to 32.7 s; any button fades to the cards) / HONDA SHORT (WELCOME TO / HONDA, white on black, fade only) / NONE (all cards fly in together, backlight ramps 1.8 s, no LED sweep) | back |
 | | TEST BOOT SCREEN | closes SETTINGS, plays the boot screen (with its LED sweep and backlight ramp), and brings SETTINGS back on this row 1 s after the gauge shows | |
 | | AUTO START GAUGE | ON→OFF: arm · OFF→ON: at once | confirm OFF |
 | | RESET SETTINGS | arm | confirm (keeps IMU cal, learned gears, OBD bitrate, runs) |

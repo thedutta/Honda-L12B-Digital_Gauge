@@ -562,6 +562,18 @@ const code = fs.readFileSync(path.join(dist, 'firmware.js'), 'utf8') + '\n' + fs
     Sim.h.store.bootanim = BOOT_NONE; Sim.setup(); step(100);
     const plain = !U().s_splash && U().s_brickCount > 0 && !U().s_blLive;
     step(2100); const lit = U().s_blLive;
+    // HONDA SYNC: dark until the head unit's logo (5.8 s), out/in with its animation (19.4 s), out with Android (32.7 s)
+    Sim.h.store.bootanim = BOOT_HSYNC; Sim.setup(); step(3000);
+    const hsDark = U().s_card && U().s_cardSync && U().s_cardA === 0 && __simBacklight === 0;
+    step(2500); const hsOn = U().s_cardA > 0.9 && __simBacklight > 0;
+    step(12600); const hsDip = U().s_cardA < 0.8;
+    step(1500); const hsBack = U().s_cardA > 0.95 && U().s_card;
+    step(12200); const hsHeld = U().s_card;
+    step(1200); const hsDone = !U().s_card;
+    Sim.setup(); step(8000); tap('aDown'); step(500); const hsSkip = !U().s_card;
+    if (!hsDark || !hsOn || !hsDip || !hsBack || !hsHeld || !hsDone || !hsSkip)
+      fail('HONDA SYNC: dark ' + hsDark + ', on 7 s ' + hsOn + ', dip 19.6 s ' + hsDip + ', back ' + hsBack + ', held to 32.7 s ' + hsHeld + ', cards ' + hsDone + ', button skip ' + hsSkip);
+    log.push('HONDA SYNC: dark to 5.8 s, card dips with the head unit at 19.4 s, held to 32.7 s, then the cards; a button skips');
     if (!shutIn || !shutDone || !shutOut) fail('SETTINGS shutter: down ' + shutIn + ', done ' + shutDone + ', up ' + shutOut);
     if (!honda || !testing || !notYet || !back) fail('TEST BOOT SCREEN: HONDA ' + honda + ', playing ' + testing + ', not back early ' + notYet + ', back on its row ' + back);
     if (!bootHonda) fail('BOOT SCREEN HONDA not used at power-on');

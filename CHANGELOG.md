@@ -4,6 +4,17 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.26
+- BOOT SCREEN HONDA SYNC: the WELCOME TO / HONDA card in step with the head unit's HONDA logo and boot animation
+  (`Media/headunit/`, rebuilt from the same card): dark until the logo (5.8 s), lights with it, dips to black and
+  back with the head unit's animation (19.4 s), holds until Android is ready (32.7 s), fades out, then the cards
+  light. A button fades straight to the cards. Same `kSync*Ms` timings as DUTTA SYNC.
+- BOOT SCREEN names: DUTTA -> DUTTA SHORT, HONDA -> HONDA SHORT (DUTTA SYNC, HONDA SYNC, NONE). Stored values unchanged.
+- Head unit: `Media/headunit/bootswitch.sh`, a Termux command that swaps the unit's logo + boot animation between
+  DUTTA and HONDA from the USB stick left in the unit (via the vendor updater), so no laptop is needed.
+- Head-unit animation builder writes reproducible zips (fixed timestamps), so a rebuild keeps the same md5.
+- Simulator: a variable named `in` (a JavaScript keyword) broke the simulator copy of the DUTTA SYNC code; renamed.
+
 ## v1.0.25
 - BOOT SCREEN DUTTA SYNC (SETTINGS -> SYSTEM -> BOOT SCREEN): in step with the car's Android head unit, which
   now boots the same "dutta" (logo + boot animation built by `Media/headunit/bootanim/make_bootanim.py` from the

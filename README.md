@@ -8,7 +8,7 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 *The gauge installed on the A-pillar.*
 
-**Status: firmware v1.0.25**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
+**Status: firmware v1.0.26**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
 [CHANGELOG.md](CHANGELOG.md)).
 
 ### In the simulator
@@ -73,15 +73,19 @@ screen. How the code is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 LED and button spec: [docs/UX_SPEC.md](docs/UX_SPEC.md).
 
 ### Boot
-SETTINGS → SYSTEM → BOOT SCREEN picks one of four (TEST BOOT SCREEN plays it, then brings SETTINGS back on
+SETTINGS → SYSTEM → BOOT SCREEN picks one of five (TEST BOOT SCREEN plays it, then brings SETTINGS back on
 its row after the gauge appears):
 
-- **DUTTA** (default), below.
+- **DUTTA SHORT** (default), below.
 - **DUTTA SYNC**: in step with the car's Android head unit, which boots its own "dutta" logo and animation
   (`Media/headunit/`). Both screens show the still word (~6 s), fade to black together (19.4 s), run the
   particles, sweep the scan line, and zoom together (~33 s); timed from filmed cold starts (`kSync*Ms` in
   `theme.h`). Any button fades straight to the cards.
-- **HONDA**: the quiet WELCOME TO / HONDA card, white on black. It fades in with the backlight, holds, fades out, and the
+- **HONDA SYNC**: the WELCOME TO / HONDA card in step with the head unit's HONDA logo and animation: dark until the
+  logo (~6 s), a dip to black and back with its animation (19.4 s), held until Android is ready, then the cards.
+  Switch the head unit between its DUTTA and HONDA sets with `bootswitch` in Termux (`Media/headunit/bootswitch.sh`;
+  it uses the USB stick left in the unit, no laptop).
+- **HONDA SHORT**: the quiet WELCOME TO / HONDA card, white on black. It fades in with the backlight, holds, fades out, and the
   cards light up in place. No particles or LED sweep.
 - **NONE**: no splash and no LED sweep; all the cards fly in together as blocks while the backlight ramps up over 1.8 s.
 
@@ -185,7 +189,7 @@ SAVE LAST 20 MIN. A moves down the options (then on to the next page); B does th
 | CAR | RE-LEARN LEVEL, G CUTOFF, ELECTRICAL LOAD, RESET TRIP, CLEAR FAULT CODES |
 | RECORDING | VIEW RECORDINGS (the run list, charts and deleting runs, above), AUTO RECORD, STORAGE, LAP MARK |
 | ALTITUDE | I'M HOME, TRIM, RESET TO STANDARD |
-| SYSTEM | ABOUT, SOURCE QR, STORAGE, BOOT SCREEN (DUTTA / DUTTA SYNC / HONDA / NONE), TEST BOOT SCREEN, AUTO START GAUGE, RESET SETTINGS |
+| SYSTEM | ABOUT, SOURCE QR, STORAGE, BOOT SCREEN (DUTTA SHORT / DUTTA SYNC / HONDA SHORT / HONDA SYNC / NONE), TEST BOOT SCREEN, AUTO START GAUGE, RESET SETTINGS |
 | REMAP | placeholder page |
 
 - **ELECTRICAL LOAD:** what one electrical load costs at idle. Parked with the engine idling, B averages
@@ -230,8 +234,8 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.25_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.25_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.26_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.26_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings

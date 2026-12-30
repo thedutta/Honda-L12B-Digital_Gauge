@@ -137,6 +137,11 @@ static uint32_t s_cardMs = 0;                     // its clock (0 = starts at th
 static int      s_cardKey = -1;
 static constexpr int kCardInMs = 1100, kCardHoldMs = 1800, kCardOutMs = 700;
 static constexpr int kCardMs = kCardInMs + kCardHoldMs + kCardOutMs;
+// HONDA SYNC: the card in step with the head unit's HONDA logo + boot animation (times in ms since power-on)
+static bool     s_cardSync = false, s_cardDone = false;
+static uint32_t s_cardS = 0, s_cardF = 0, s_cardD = 0;   // lights / fades with the logo / dives with Android
+static uint32_t s_cardSkip = 0;                          // a button: fade out from here
+static float    s_cardA = 0.0f, s_cardA0 = 0.0f;
 static bool     s_testBoot = false;               // TEST BOOT SCREEN running
 static uint32_t s_testBackMs = 0;                 // ... SETTINGS comes back at this time (0 = not yet known)
 static uint32_t s_shutMs = 0;                      // SETTINGS shutter start (0 = none)
@@ -2148,6 +2153,30 @@ static void drawSplash(bool overlay) {   // one strip; overlay: the dive, drawn 
 //   WELCOME TO
 //   HONDA
 //   A I R L I N E S
+static float cardSyncA(uint32_t now) {
+    if (s_cardSkip) {                                    // a button: 250 ms out, then the cards
+        float k = clamp01((now - s_cardSkip) / 250.0f);
+        if (k >= 1.0f) s_cardDone = true;
+        return s_cardA0 * (1.0f - k);
+    }
+    float a;
+    if ((int32_t)(now - s_cardS) < 0) a = 0.0f;                                   // dark: the head unit isn't up yet
+    else if ((int32_t)(now - s_cardF) < 0) a = easeInOutSine(clamp01((now - s_cardS) / 300.0f));   // with its logo
+    else {
+        int32_t t = (int32_t)(now - s_cardF);
+        if (t < 400) a = 1.0f - t / 400.0f;                                     // its logo -> black
+        else if (t < 1500) a = easeInOutSine((t - 400) / 1100.0f);              // its animation fades the card in
+        else if ((int32_t)(now - s_cardD) < 0) a = 1.0f;                       // held until Android is ready
+        else {
+            float k = clamp01((now - s_cardD) / (float)kCardOutMs);             // out with its fade into Android
+            if (k >= 1.0f) s_cardDone = true;
+            a = 1.0f - easeInOutSine(k);
+        }
+    }
+    s_cardA = a;
+    return a;
+}
+
 static void drawCard(float a) {                   // BOOT SCREEN HONDA: white type on full black, fade only
     spr.fillSprite(theme::kBg);
     s_cFill = theme::kBg; s_cFill2 = theme::kBg;      // text edges blend into black
@@ -3070,6 +3099,19 @@ static void bootBegin(uint32_t fadeAt) {
         return;
     }
     if (s_bootStyle == BOOT_NONE) { s_bootPlain = true; s_blRampMs = 1800; return; }
+    s_cardSync = false;
+    if (s_bootStyle == BOOT_HSYNC) {               // HONDA SYNC: the HONDA card, timed to the head unit
+        s_bootStyle = BOOT_HONDA;
+        s_card = true; s_cardMs = 0; s_cardKey = -1;
+        s_cardSync = true; s_cardDone = false; s_cardSkip = 0; s_cardA = 0.0f;
+        if (fadeAt == (uint32_t)theme::kSyncFadeAtMs) {          // power-on: the filmed head-unit times
+            s_cardS = theme::kSyncStillAtMs; s_cardF = fadeAt; s_cardD = theme::kSyncDiveAtMs;
+        } else {                                                  // TEST BOOT SCREEN: same shape, short holds
+            s_cardS = fadeAt - theme::kSyncTestMs; s_cardF = fadeAt;
+            s_cardD = fadeAt + 400 + kCardInMs + kCardHoldMs;
+        }
+        return;
+    }
     if (s_bootStyle == BOOT_HONDA) { s_card = true; s_cardMs = 0; s_cardKey = -1; s_blRampMs = kCardInMs; return; }
     s_splash = true; s_splashMs = 0;              // the clock starts at the first drawn frame (setup may still be busy)
     splashInit();
@@ -3088,11 +3130,12 @@ void testBoot(uint32_t now) {                     // SETTINGS -> SYSTEM -> TEST 
     s_forceFull = true;
 }
 bool inSplash(uint32_t now) {
-    if (s_card) return !s_cardMs || (now - s_cardMs) < (uint32_t)kCardMs;
+    if (s_card) return s_cardSync ? !s_cardDone : (!s_cardMs || (now - s_cardMs) < (uint32_t)kCardMs);
     if (s_syncPre) return true;
     return s_splash && (!s_splashMs || (now - s_splashMs) < (uint32_t)(kAsmMs + s_holdMs + kZoomMs));
 }
 void skipSplash(uint32_t now) {                   // any button
+    if (s_card && s_cardSync) { if (!s_cardSkip) { s_cardSkip = now ? now : 1; s_cardA0 = s_cardA; } return; }
     if (s_card) { uint32_t t0 = now - kCardMs; s_cardMs = t0 ? t0 : 1; return; }
     if (s_syncPre) { if (!s_syncSkipMs) s_syncSkipMs = now ? now : 1; return; }   // fade to the cards (no particles, no dive)
     if (s_splash) { uint32_t t0 = now - (uint32_t)(kAsmMs + s_holdMs + kZoomMs); s_splashMs = t0 ? t0 : 1; }
@@ -3408,9 +3451,12 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
     if (s_card) {                                      // BOOT SCREEN HONDA: the coral card fades in, holds, fades out
         if (!s_cardMs) { s_cardMs = now ? now : 1; if (!s_testBoot) bootlog::stage(bootlog::B_FRAME1); }
         int t = (int)(now - s_cardMs);
-        if (t < kCardMs) {
-            float a = t < kCardInMs ? easeInOutSine(t / (float)kCardInMs)
+        bool on = t < kCardMs;
+        float a = 0.0f;
+        if (s_cardSync) { a = cardSyncA(now); on = !s_cardDone; }
+        else if (on) a = t < kCardInMs ? easeInOutSine(t / (float)kCardInMs)
                     : (t < kCardInMs + kCardHoldMs ? 1.0f : 1.0f - easeInOutSine((t - kCardInMs - kCardHoldMs) / (float)kCardOutMs));
+        if (on) {
             int key = (int)(a * 64.0f + 0.5f);
             if (key != s_cardKey || s_forceFull) {
                 for (s_bandY = 0; s_bandY < theme::kScreenH; s_bandY += theme::kBandH) {
@@ -3420,7 +3466,9 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
                 lcd::flush(tft);
                 s_cardKey = key; s_forceFull = false;
             }
-            backlightService(now);
+            if (!s_cardSync) backlightService(now);
+            else if (!s_cardSkip && (int32_t)(now - s_cardS) < 0) { if (s_blDuty != 0) backlight(0); }   // dark until the head unit's logo
+            else { s_blLive = true; backlightService(now); }      // the fades are in the type; the backlight stays up
             return;
         }
         s_card = false;                                // hand over: the cards light up in place, slowly, no flight
@@ -3455,8 +3503,8 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
             return;
         }
         // the still word: smooth fade-in, then hold; the fade-out starts from wherever the fade-in got to
-        float in = (int32_t)(now - s_syncShownMs) <= 0 ? 0.0f : clamp01((now - s_syncShownMs) / (float)s_syncInMs);
-        float lvl = powf(in, 2.2f);
+        float fin = (int32_t)(now - s_syncShownMs) <= 0 ? 0.0f : clamp01((now - s_syncShownMs) / (float)s_syncInMs);
+        float lvl = powf(fin, 2.2f);
         if (s_syncSkipMs) {                            // button: the word dims out in 250 ms, then the cards fade in
             float k = clamp01((now - s_syncSkipMs) / 250.0f);
             if (k < 1.0f) { uint8_t d = (uint8_t)(dutyNow() * lvl * (1.0f - k) + 0.5f); if (d != s_blDuty) backlight(d); return; }
@@ -3473,7 +3521,7 @@ void render(const TelemetryData& d, const InsightState& ins, uint32_t now) {
         uint8_t d = (uint8_t)(dutyNow() * lvl + 0.5f);
         if (d != s_blDuty) backlight(d);
         // ~0.7 s of particle set-up: only once the fade-in is done (it would stall the ramp), hidden behind the word
-        if (in >= 1.0f && !s_syncInit) { splashInit(); s_syncInit = true; return; }
+        if (fin >= 1.0f && !s_syncInit) { splashInit(); s_syncInit = true; return; }
         if ((int32_t)(now - s_syncFadeAt) < (int32_t)theme::kSyncFadeMs) return;
         if (!s_syncInit) { splashInit(); s_syncInit = true; }   // a fade that came before the fade-in finished (skip)
         backlight(0);
