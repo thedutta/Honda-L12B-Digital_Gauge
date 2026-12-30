@@ -208,20 +208,17 @@ d2 = frames(dutta_zoom_frame, ZOOM)
 write_zip(os.path.join(OUT, 'bootanimation_dutta.zip'), [('part0', d0), ('part1', d1), ('part2', d2)],
           f"{W} {H} {FPS}\nc 1 0 part0\np 0 0 part1\nc 1 0 part2\n")
 
-# honda (gauge HONDA SYNC, v1.0.26): the bootloader logo IS the card; part0 = logo -> black (400 ms) + card fades
-# in (1.1 s), part1 = card held until Android is ready, part2 = fade out (0.7 s) -- exactly the gauge's timeline
+# honda (gauge HONDA SYNC, v1.0.27): the bootloader logo IS the card; part0 = card -> black (400 ms, the same
+# moment DUTTA SYNC fades its still word), then exactly the dutta particle splash; part1/part2 as dutta
 card = honda_card(); black = Image.new('RGB', (W, H))
 card.save(os.path.join(HUDIR, 'honda_airlines_1280x720.png'))
 card.convert('RGBA').rotate(90, expand=True).save(os.path.join(HUDIR, 'zxdzlogo_honda.png'))
-h0 = [Image.blend(card, black, (k + 1) / (0.4 * FPS)) for k in range(int(0.4 * FPS))]
-h0 += [Image.blend(black, card, ease_in_out_sine((k + 1) / (1.1 * FPS))) for k in range(int(1.1 * FPS))]
-h1 = [card] * FPS
-h2 = [Image.blend(card, black, ease_in_out_sine((k + 1) / (0.7 * FPS))) for k in range(int(0.7 * FPS))]
-write_zip(os.path.join(OUT, 'bootanimation_honda.zip'), [('part0', h0), ('part1', h1), ('part2', h2)],
+h0 = [Image.blend(card, black, (k + 1) / (0.4 * FPS)) for k in range(int(0.4 * FPS))] + d0[len(fade):]
+write_zip(os.path.join(OUT, 'bootanimation_honda.zip'), [('part0', h0), ('part1', d1), ('part2', d2)],
           f"{W} {H} {FPS}\nc 1 0 part0\np 0 0 part1\nc 1 0 part2\n")
 
 # previews
-for name, fr in (('dutta', d0 + d2), ('honda', h0 + h2)):
+for name, fr in (('dutta', d0 + d2), ('honda', h0 + d2)):
     fr[0].save(os.path.join(OUT, f'preview_{name}.gif'), save_all=True, append_images=[f.resize((640, 360)) for f in fr[1::2]],
                duration=int(2000 / FPS), loop=0) if False else None
     strip = [fr[int(k * (len(fr) - 1) / 7)].resize((320, 180)) for k in range(8)]

@@ -63,7 +63,8 @@ void begin(uint32_t nowMs) {
     s_calm = false; s_mode = LED_STARTUP;
     s_waitSync = true;                         // the splash starts the sweep with its first frame
     s_dark = !settings::value(S_AUTOON);       // AUTO START GAUGE off: no sweep, dark from the first frame
-    s_noStartup = s_dark || (settings::value(S_BOOTANIM) != BOOT_DUTTA && settings::value(S_BOOTANIM) != BOOT_SYNC);  // the sweep belongs to "dutta"
+    s_noStartup = s_dark || (settings::value(S_BOOTANIM) != BOOT_DUTTA && settings::value(S_BOOTANIM) != BOOT_SYNC
+                                && settings::value(S_BOOTANIM) != BOOT_HSYNC);  // the sweep belongs to "dutta" (HONDA SYNC plays it too)
     if (s_dark) s_mode = LED_DARK;
     for (int i = 0; i < WS2812_COUNT; i++) for (int c = 0; c < 3; c++) { s_cur[i][c] = 0; s_tgt[i][c] = 0; }
 }

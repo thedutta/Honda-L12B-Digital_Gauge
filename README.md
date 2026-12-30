@@ -8,7 +8,7 @@ all on a 2.8" colour TFT with an 8-LED rev bar underneath. It also records drive
 
 *The gauge installed on the A-pillar.*
 
-**Status: firmware v1.0.26**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
+**Status: firmware v1.0.27**, running on the car (`FW_VERSION` in `Dev/include/config.h`; history in
 [CHANGELOG.md](CHANGELOG.md)).
 
 ### In the simulator
@@ -81,8 +81,9 @@ its row after the gauge appears):
   (`Media/headunit/`). Both screens show the still word (~6 s), fade to black together (19.4 s), run the
   particles, sweep the scan line, and zoom together (~33 s); timed from filmed cold starts (`kSync*Ms` in
   `theme.h`). Any button fades straight to the cards.
-- **HONDA SYNC**: the WELCOME TO / HONDA card in step with the head unit's HONDA logo and animation: dark until the
-  logo (~6 s), a dip to black and back with its animation (19.4 s), held until Android is ready, then the cards.
+- **HONDA SYNC**: DUTTA SYNC with the WELCOME TO / HONDA card as the opening still, matching the head unit's HONDA
+  logo: dark until the logo (~6 s), the card fades to black at 19.4 s, then the full DUTTA particle splash and LED
+  sweep, diving into the cards with Android (32.7 s).
   Switch the head unit between its DUTTA and HONDA sets with `bootswitch` in Termux (`Media/headunit/bootswitch.sh`;
   it uses the USB stick left in the unit, no laptop).
 - **HONDA SHORT**: the quiet WELCOME TO / HONDA card, white on black. It fades in with the backlight, holds, fades out, and the
@@ -234,8 +235,8 @@ Release images for the current version are in [Dev/release/](Dev/release/), with
 
 ```bash
 cd Dev
-python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.26_factory.bin       # first install
-python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.26_app.bin       # updates
+python -m esptool --chip esp32c3 write_flash 0x0 release/brio_gauge_v1.0.27_factory.bin       # first install
+python -m esptool --chip esp32c3 write_flash 0x10000 release/brio_gauge_v1.0.27_app.bin       # updates
 ```
 The factory image (at 0x0) is for a first install and resets settings and IMU calibration. For
 updates, flash the app image at 0x10000: it keeps settings, calibration and recordings. Recordings

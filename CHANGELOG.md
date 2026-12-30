@@ -4,6 +4,13 @@ Firmware version lives in one place: `FW_VERSION` in `Dev/include/config.h`. It 
 the splash and in SETTINGS → SYSTEM → ABOUT, written into every run summary, and names the release images
 (`Dev/tools/make_release.py`). Every build that goes to the car gets a new number here.
 
+## v1.0.27
+- HONDA SYNC: the HONDA card is now the opening still, fading at 19.4 s into the full DUTTA SYNC splash (particles,
+  scan line, LED sweep, dive at 32.7 s), as the head unit now does. A button still fades straight to the cards.
+- Head unit HONDA set: `bootanimation_honda.zip` opens on the HONDA card (= the HONDA logo, picked in the factory logo
+  menu from `/apd/logo/`), fades it to black, then plays the DUTTA particle animation. No hard cut from logo to animation.
+  Logos go to `/apd/logo/` through an `apd_brio/logo/` folder on the stick.
+
 ## v1.0.26
 - BOOT SCREEN HONDA SYNC: the WELCOME TO / HONDA card in step with the head unit's HONDA logo and boot animation
   (`Media/headunit/`, rebuilt from the same card): dark until the logo (5.8 s), lights with it, dips to black and

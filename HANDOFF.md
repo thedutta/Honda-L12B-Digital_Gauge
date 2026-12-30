@@ -2,7 +2,7 @@
 
 A single place to pick this project up cold: what it is, where everything lives, how to build, flash
 and test it, what was decided and why, and the facts about the car and the hardware.
-State as of **firmware v1.0.26** (December 2026). README.md is the public overview; this file is the
+State as of **firmware v1.0.27** (December 2026). README.md is the public overview; this file is the
 working context.
 
 ---
@@ -147,7 +147,7 @@ docs/                 UX_SPEC, ARCHITECTURE, HARDWARE, WIRING*, CAN_GUIDE, RECOR
   BOOT SCREEN (`S_BOOTANIM`): DUTTA = the particle splash (`splashLayout()`, per-letter origin + size, dive
   letter + window). HONDA SHORT (v1.0.24; DUTTA SHORT = DUTTA) = `drawCard()`, the v1.0.10 card in white on black, faded in/held/out (`s_card`,
   `kCard*Ms`), then the cards light in place (`s_revealSlow`). NONE = `s_bootPlain`: all cards fly in together
-  (`s_flyMs` 1200, no stagger) over a 1.8 s backlight ramp. Only DUTTA and DUTTA SYNC run the `revled` sweep. HONDA SYNC (v1.0.26, `BOOT_HSYNC`) = the card driven by `cardSyncA()` on the same `kSync*Ms` times (`s_cardSync`, `s_cardSkip`); the head unit's DUTTA/HONDA sets are swapped by `Media/headunit/bootswitch.sh` in Termux, which stages a set from the stick's `brio_boot/` for the vendor updater and clears it after the import. DUTTA SYNC (v1.0.25, `BOOT_SYNC`) = `s_syncPre`: the still word (dark until `kSyncStillAtMs`, the head unit's logo), backlight fade at `kSyncFadeAtMs`, then the normal splash with `s_holdMs` stretched to `kSyncDiveAtMs`; a button = `s_syncSkipMs` fade to the cards. The head-unit side (logo, `bootanimation.zip`, USB-stick import via the vendor updater, `debugdutta` shell) is in `Media/headunit/` (builder `bootanim/make_bootanim.py`). TEST BOOT SCREEN = `ui::testBoot`
+  (`s_flyMs` 1200, no stagger) over a 1.8 s backlight ramp. Only DUTTA, DUTTA SYNC and HONDA SYNC run the `revled` sweep. HONDA SYNC (v1.0.27, `BOOT_HSYNC`) = DUTTA SYNC with `s_syncCard`: the `s_syncPre` still is `drawCard(1)` instead of the word, then the same fade, splash, LED sweep and dive; the head unit's DUTTA/HONDA sets are swapped by `Media/headunit/bootswitch.sh` in Termux, which stages a set from the stick's `brio_boot/` for the vendor updater and clears it after the import. DUTTA SYNC (v1.0.25, `BOOT_SYNC`) = `s_syncPre`: the still word (dark until `kSyncStillAtMs`, the head unit's logo), backlight fade at `kSyncFadeAtMs`, then the normal splash with `s_holdMs` stretched to `kSyncDiveAtMs`; a button = `s_syncSkipMs` fade to the cards. The head-unit side (logo, `bootanimation.zip`, USB-stick import via the vendor updater, `debugdutta` shell) is in `Media/headunit/` (builder `bootanim/make_bootanim.py`). TEST BOOT SCREEN = `ui::testBoot`
   + `revled::replayStartup`; `shell::returnFromBootTest` reopens SETTINGS 1 s after. SETTINGS opens/closes as a
   shutter (`drawShutter`: shifted `drawSettings` above the edge, only newly uncovered gauge rows below).
 - **Pages**: A cycles DYNAMIC → MORE → ENGINE → RECORD (on RECORD it first steps down START / SAVE LAST 10 MIN /
