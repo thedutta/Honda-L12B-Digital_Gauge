@@ -16,6 +16,10 @@ The real firmware, running in the browser sim (`Dev/sim/dist/index.html`):
 
 <img src="Media/sim/rig.png" width="320" alt="The simulator: the gauge photo with the live screen and rev bar">
 
+<img src="Media/sync-dutta.jpg" width="600" alt="Cold start in the car: the head unit and the gauge showing the same dutta still">
+
+In the car, the boot screen starts in step with the aftermarket Android head unit. See [docs/HEAD_UNIT.md](docs/HEAD_UNIT.md).
+
 | | | | |
 |:-:|:-:|:-:|:-:|
 | <img src="Media/sim/boot-dutta-mid.png" width="200" alt="Boot"><br>Boot | <img src="Media/sim/boot-honda.png" width="200" alt="HONDA boot"><br>HONDA boot | <img src="Media/sim/page-dynamic.png" width="200" alt="DYNAMIC"><br>DYNAMIC | <img src="Media/sim/page-more.png" width="200" alt="MORE"><br>MORE |
